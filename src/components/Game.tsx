@@ -96,7 +96,13 @@ export default function Game() {
           setRoom(updated);
 
           const currentStatus = statusRef.current;
-          if (updated.status === "selecting_topics" && currentStatus === "waiting") {
+          if (updated.status === "selecting_topics" && (currentStatus === "waiting" || currentStatus === "finished")) {
+            setSelectedTopics([]);
+            setMyAnswer(null);
+            setPartnerAnswer(null);
+            setPartnerHasPicked(false);
+            setRoundResult(null);
+            setCountdown(null);
             setStatus("selecting_topics");
           }
           if (updated.status === "playing") {
@@ -350,6 +356,24 @@ export default function Game() {
     setStatus("playing");
   };
 
+  const playAgain = async () => {
+    // Reset game state but keep the room and players
+    if (playerNumber === 1) {
+      await supabase
+        .from("game_rooms")
+        .update({ status: "selecting_topics", current_question: 0, questions: [], heart_score: 50, selected_topics: [] })
+        .eq("id", room!.id);
+    }
+    setSelectedTopics([]);
+    setMyAnswer(null);
+    setPartnerAnswer(null);
+    setPartnerHasPicked(false);
+    setRoundResult(null);
+    setCountdown(null);
+    setHeartAnim("");
+    setStatus("selecting_topics");
+  };
+
   const resetGame = () => {
     setStatus("home");
     setRoom(null);
@@ -371,6 +395,18 @@ export default function Game() {
   return (
     <div className="relative min-h-screen flex flex-col items-center justify-start p-4 sm:p-6 z-10">
       <FloatingHearts />
+
+      {/* Room code top-right */}
+      {room && (roomCode || room.room_code) && (
+        <div className="fixed top-3 right-4 z-20">
+          <div className="pixel-border-sm bg-white/90 rounded px-3 py-1.5 text-center">
+            <p className="text-[7px] opacity-50">ROOM</p>
+            <p className="text-[10px] font-bold tracking-[0.2em]" style={{ color: "var(--pink-dark)" }}>
+              {roomCode || room.room_code}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Header */}
       <header className="text-center mb-6 sm:mb-8 mt-4 z-10">
@@ -724,10 +760,16 @@ export default function Game() {
             </div>
 
             <button
-              onClick={resetGame}
+              onClick={playAgain}
               className="pixel-btn w-full py-3 text-[10px] bg-pink text-white rounded"
             >
               Play Again!
+            </button>
+            <button
+              onClick={resetGame}
+              className="pixel-btn w-full py-2 text-[8px] bg-gray-200 rounded"
+            >
+              Leave Room
             </button>
           </div>
         </div>
