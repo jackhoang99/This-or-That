@@ -249,17 +249,55 @@ export default function Game() {
       return;
     }
     setError("");
+    const code = roomCode.trim().toUpperCase();
+    const name = playerName.trim();
+
+    // First, try to find the room
+    const { data: existingRoom } = await supabase
+      .from("game_rooms")
+      .select("*")
+      .eq("room_code", code)
+      .single();
+
+    if (!existingRoom) {
+      setError("Room not found!");
+      return;
+    }
+
+    // Check if rejoining as player 1
+    if (existingRoom.player1_name === name) {
+      setRoom(existingRoom);
+      setPlayerNumber(1);
+      setSelectedTopics(existingRoom.selected_topics || []);
+      setStatus(existingRoom.status === "waiting" ? "waiting" : existingRoom.status as GameStatus);
+      return;
+    }
+
+    // Check if rejoining as player 2
+    if (existingRoom.player2_name === name) {
+      setRoom(existingRoom);
+      setPlayerNumber(2);
+      setSelectedTopics(existingRoom.selected_topics || []);
+      setStatus(existingRoom.status as GameStatus);
+      return;
+    }
+
+    // New player joining — slot must be open
+    if (existingRoom.player2_name) {
+      setError("Room is already full!");
+      return;
+    }
 
     const { data, error: err } = await supabase
       .from("game_rooms")
-      .update({ player2_name: playerName.trim(), status: "selecting_topics" })
-      .eq("room_code", roomCode.trim().toUpperCase())
+      .update({ player2_name: name, status: "selecting_topics" })
+      .eq("id", existingRoom.id)
       .is("player2_name", null)
       .select()
       .single();
 
     if (err) {
-      setError("Room not found or already full!");
+      setError("Room is already full!");
       return;
     }
 
@@ -407,7 +445,7 @@ export default function Game() {
   const totalQuestions = room?.questions?.length || 0;
 
   return (
-    <div className="relative min-h-screen flex flex-col items-center justify-start p-4 sm:p-6 z-10">
+    <div className="relative min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 z-10">
       <FloatingHearts />
 
       {/* Room code top-right */}
@@ -423,7 +461,7 @@ export default function Game() {
       )}
 
       {/* Header */}
-      <header className="text-center mb-6 sm:mb-8 mt-4 z-10">
+      <header className="text-center mb-6 sm:mb-8 z-10">
         <h1
           className="text-xl sm:text-3xl tracking-tight"
           style={{ color: "var(--pink-dark)" }}
@@ -794,7 +832,7 @@ export default function Game() {
       )}
 
       {/* Footer */}
-      <footer className="mt-auto pt-8 pb-4 text-center z-10">
+      <footer className="pt-8 pb-4 text-center z-10">
         <p className="text-[7px] opacity-40">Made with love ♥</p>
       </footer>
     </div>
