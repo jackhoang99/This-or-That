@@ -6,6 +6,8 @@ import { topics, getRandomQuestions, Question } from "@/lib/questions";
 import PixelHeart from "./PixelHeart";
 import Confetti from "./Confetti";
 import FloatingHearts from "./FloatingHearts";
+import PixelHourglass from "./PixelHourglass";
+import PixelClouds from "./PixelClouds";
 
 type GameStatus = "home" | "creating" | "joining" | "waiting" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
 
@@ -564,15 +566,16 @@ export default function Game() {
   const totalQuestions = room?.questions?.length || 0;
 
   return (
-    <div className="relative h-[100dvh] flex flex-col items-center justify-center p-4 sm:p-6 z-10 overflow-hidden">
+    <div className="relative h-[100dvh] flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 z-10 overflow-hidden">
       <FloatingHearts />
+      <PixelClouds />
 
       {/* Room code top-right */}
       {room && (roomCode || room.room_code) && (
         <div className="fixed top-3 right-4 z-20 flex items-center gap-1.5">
-          <div className="pixel-border-sm bg-white/90 rounded px-3 py-1.5 text-center">
-            <p className="text-[7px] opacity-50">ROOM</p>
-            <p className="text-[10px] font-bold tracking-[0.2em]" style={{ color: "var(--pink-dark)" }}>
+          <div className="pixel-border-sm bg-white/90 rounded px-3 py-1.5 lg:px-4 lg:py-2 text-center">
+            <p className="text-[7px] lg:text-[9px] opacity-50">ROOM</p>
+            <p className="text-[10px] lg:text-xs font-bold tracking-[0.2em]" style={{ color: "var(--pink-dark)" }}>
               {roomCode || room.room_code}
             </p>
           </div>
@@ -589,42 +592,44 @@ export default function Game() {
       {/* Header */}
       <header className="text-center mb-3 sm:mb-4 z-10">
         <h1
-          className="text-xl sm:text-3xl tracking-tight"
+          className="text-xl sm:text-3xl lg:text-4xl tracking-tight flex items-center justify-center gap-1 lg:gap-2"
           style={{ color: "var(--pink-dark)" }}
         >
-          {"♥ Love Trang ♥"}
+          <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
+          {" Love Trang "}
+          <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
         </h1>
-        <p className="text-[8px] sm:text-[10px] mt-2 opacity-70">
+        <p className="text-[8px] sm:text-[10px] lg:text-sm mt-2 opacity-70">
           How well do you know each other?
         </p>
       </header>
 
       {/* HOME */}
       {status === "home" && (
-        <div className="w-full max-w-sm space-y-4 z-10">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
           {/* Pixel art couple */}
-          <div className="text-center text-4xl mb-6 heartbeat">💑</div>
+          <div className="flex justify-center mb-6"><PixelHourglass /></div>
 
-          <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4">
+          <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
             <input
               type="text"
               placeholder="Your name..."
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               maxLength={15}
-              className="w-full px-4 py-3 text-[10px] sm:text-xs pixel-border-sm rounded bg-cream focus:outline-none focus:border-pink"
+              className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream focus:outline-none focus:border-pink"
             />
 
             <button
               onClick={createRoom}
-              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-pink text-white rounded"
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-pink text-white rounded"
             >
               Create Room
             </button>
 
             <button
               onClick={() => { setError(""); setStatus("joining"); }}
-              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-purple text-white rounded"
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
             >
               Join Room
             </button>
@@ -638,26 +643,26 @@ export default function Game() {
 
       {/* CREATING */}
       {status === "creating" && (
-        <div className="w-full max-w-sm space-y-4 z-10">
-          <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4">
-            <p className="text-[10px] text-center">Enter your name to create a game room!</p>
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
+          <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
+            <p className="text-[10px] lg:text-sm text-center">Enter your name to create a game room!</p>
             <input
               type="text"
               placeholder="Your name..."
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               maxLength={15}
-              className="w-full px-4 py-3 text-[10px] sm:text-xs pixel-border-sm rounded bg-cream focus:outline-none"
+              className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream focus:outline-none"
             />
             <button
               onClick={createRoom}
-              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-pink text-white rounded"
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-pink text-white rounded"
             >
               Create!
             </button>
             <button
               onClick={() => setStatus("home")}
-              className="pixel-btn w-full py-2 text-[8px] bg-gray-200 rounded"
+              className="pixel-btn w-full py-2 text-[8px] lg:text-[10px] bg-gray-200 rounded"
             >
               Back
             </button>
@@ -668,16 +673,16 @@ export default function Game() {
 
       {/* JOINING */}
       {status === "joining" && (
-        <div className="w-full max-w-sm space-y-4 z-10">
-          <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4">
-            <p className="text-[10px] text-center">Enter the room code from your partner!</p>
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
+          <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
+            <p className="text-[10px] lg:text-sm text-center">Enter the room code from your partner!</p>
             <input
               type="text"
               placeholder="Your name..."
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               maxLength={15}
-              className="w-full px-4 py-3 text-[10px] sm:text-xs pixel-border-sm rounded bg-cream focus:outline-none"
+              className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream focus:outline-none"
             />
             <input
               type="text"
@@ -685,17 +690,17 @@ export default function Game() {
               value={roomCode}
               onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
               maxLength={5}
-              className="w-full px-4 py-3 text-[10px] sm:text-xs pixel-border-sm rounded bg-cream focus:outline-none text-center tracking-[0.3em]"
+              className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream focus:outline-none text-center tracking-[0.3em]"
             />
             <button
               onClick={joinRoom}
-              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-purple text-white rounded"
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
             >
               Join!
             </button>
             <button
               onClick={() => setStatus("home")}
-              className="pixel-btn w-full py-2 text-[8px] bg-gray-200 rounded"
+              className="pixel-btn w-full py-2 text-[8px] lg:text-[10px] bg-gray-200 rounded"
             >
               Back
             </button>
@@ -706,8 +711,8 @@ export default function Game() {
 
       {/* PICK PLAYER (rejoin) */}
       {status === "pick_player" && pendingRoom && (
-        <div className="w-full max-w-sm space-y-4 z-10">
-          <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
+          <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
             <div className="text-center">
               <div className="text-3xl mb-2">👋</div>
               <p className="text-[10px]">Who are you?</p>
@@ -715,21 +720,21 @@ export default function Game() {
 
             <button
               onClick={() => rejoinAs(1)}
-              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-pink text-white rounded"
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-pink text-white rounded"
             >
               {pendingRoom.player1_name}
             </button>
 
             <button
               onClick={() => rejoinAs(2)}
-              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-purple text-white rounded"
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
             >
               {pendingRoom.player2_name}
             </button>
 
             <button
               onClick={() => { setPendingRoom(null); setStatus("home"); }}
-              className="pixel-btn w-full py-2 text-[8px] bg-gray-200 rounded"
+              className="pixel-btn w-full py-2 text-[8px] lg:text-[10px] bg-gray-200 rounded"
             >
               Back
             </button>
@@ -739,8 +744,8 @@ export default function Game() {
 
       {/* WAITING FOR PARTNER */}
       {status === "waiting" && (
-        <div className="w-full max-w-sm space-y-6 z-10 text-center">
-          <div className="pixel-border bg-white/90 rounded-lg p-6 space-y-5">
+        <div className="w-full max-w-sm lg:max-w-md space-y-6 z-10 text-center">
+          <div className="pixel-border bg-white/90 rounded-lg p-6 lg:p-8 space-y-5 lg:space-y-6">
             <div className="text-3xl heartbeat">💌</div>
             <p className="text-[10px]">Share this code with your partner!</p>
             <div
@@ -756,7 +761,7 @@ export default function Game() {
               <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
             </div>
           </div>
-          <button onClick={resetGame} className="pixel-btn py-2 px-4 text-[8px] bg-gray-200 rounded">
+          <button onClick={resetGame} className="pixel-btn py-2 px-4 text-[8px] lg:text-[10px] bg-gray-200 rounded">
             Cancel
           </button>
         </div>
@@ -764,7 +769,7 @@ export default function Game() {
 
       {/* TOPIC SELECTION */}
       {status === "selecting_topics" && (
-        <div className="w-full max-w-md space-y-4 z-10">
+        <div className="w-full max-w-md lg:max-w-lg space-y-4 z-10">
           <div className="pixel-border bg-white/90 rounded-lg p-5">
             <div className="text-center mb-4">
               <p className="text-xs" style={{ color: "var(--pink-dark)" }}>
@@ -773,18 +778,18 @@ export default function Game() {
               <p className="text-[9px] mt-2 opacity-70">Pick your topics!</p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 lg:gap-4">
               {topics.map((topic) => (
                 <button
                   key={topic.id}
                   onClick={() => toggleTopic(topic.id)}
-                  className={`pixel-card pixel-border-sm rounded p-3 text-[8px] sm:text-[9px] text-center transition-colors ${
+                  className={`pixel-card pixel-border-sm rounded p-3 lg:p-4 text-[8px] sm:text-[9px] lg:text-xs text-center transition-colors ${
                     selectedTopics.includes(topic.id)
                       ? "bg-pink text-white"
                       : "bg-white hover:bg-pink-light/20"
                   }`}
                 >
-                  <div className="text-xl mb-1">
+                  <div className="text-xl lg:text-2xl mb-1">
                     {topic.id === "food" && "🍕"}
                     {topic.id === "travel" && "✈️"}
                     {topic.id === "movies" && "🎬"}
@@ -802,7 +807,7 @@ export default function Game() {
             {playerNumber === 1 ? (
               <button
                 onClick={startGame}
-                className="pixel-btn w-full py-3 mt-4 text-[10px] sm:text-xs bg-pink text-white rounded"
+                className="pixel-btn w-full py-3 mt-4 text-[10px] sm:text-xs lg:text-sm bg-pink text-white rounded"
               >
                 Start Game! ({selectedTopics.length} topics)
               </button>
@@ -818,9 +823,9 @@ export default function Game() {
 
       {/* PLAYING */}
       {status === "playing" && currentQuestion && (
-        <div className="w-full max-w-sm space-y-4 z-10">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
           {/* Score + Progress */}
-          <div className="flex items-center justify-between text-[8px] px-1">
+          <div className="flex items-center justify-between text-[8px] lg:text-xs px-1">
             <span>{room?.player1_name}</span>
             <span className="opacity-60">Q {questionNumber}/{totalQuestions}</span>
             <span>{room?.player2_name}</span>
@@ -840,8 +845,8 @@ export default function Game() {
           </div>
 
           {/* Question */}
-          <div className="pixel-border bg-white/90 rounded-lg p-4 sm:p-5">
-            <p className="text-[9px] sm:text-[10px] text-center leading-relaxed mb-4">
+          <div className="pixel-border bg-white/90 rounded-lg p-4 sm:p-5 lg:p-7">
+            <p className="text-[9px] sm:text-[10px] lg:text-sm text-center leading-relaxed mb-4">
               {currentQuestion.question}
             </p>
 
@@ -857,7 +862,7 @@ export default function Game() {
               <button
                 onClick={() => submitAnswer("A")}
                 disabled={!!myAnswer}
-                className={`pixel-btn w-full py-3 px-4 text-[8px] sm:text-[9px] rounded text-left leading-relaxed ${
+                className={`pixel-btn w-full py-3 px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-relaxed ${
                   myAnswer === "A"
                     ? "bg-pink text-white"
                     : myAnswer
@@ -871,7 +876,7 @@ export default function Game() {
               <button
                 onClick={() => submitAnswer("B")}
                 disabled={!!myAnswer}
-                className={`pixel-btn w-full py-3 px-4 text-[8px] sm:text-[9px] rounded text-left leading-relaxed ${
+                className={`pixel-btn w-full py-3 px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-relaxed ${
                   myAnswer === "B"
                     ? "bg-purple text-white"
                     : myAnswer
@@ -899,12 +904,12 @@ export default function Game() {
 
       {/* REVEALING */}
       {status === "revealing" && currentQuestion && (
-        <div className="w-full max-w-sm space-y-4 z-10">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
           <div className="flex justify-center">
             <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
           </div>
 
-          <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4 reveal-anim">
+          <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5 reveal-anim">
             {/* Result banner */}
             <div className={`text-center py-3 rounded ${roundResult === "match" ? "bg-pink/20" : "bg-purple/20"}`}>
               <div className="text-3xl mb-2">
@@ -916,7 +921,7 @@ export default function Game() {
             </div>
 
             {/* Answers */}
-            <div className="space-y-2 text-[9px]">
+            <div className="space-y-2 text-[9px] lg:text-xs">
               <p className="text-center opacity-60 text-[8px]">{currentQuestion.question}</p>
               <div className={`pixel-border-sm rounded p-3 ${myAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
                 <span className="font-bold">{playerNumber === 1 ? room?.player1_name : room?.player2_name}:</span>{" "}
@@ -946,10 +951,10 @@ export default function Game() {
 
       {/* FINISHED */}
       {status === "finished" && (
-        <div className="w-full max-w-sm space-y-4 z-10 text-center">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 text-center">
           <Confetti active={(room?.heart_score || 0) >= 70} />
 
-          <div className="pixel-border bg-white/90 rounded-lg p-6 space-y-5">
+          <div className="pixel-border bg-white/90 rounded-lg p-6 lg:p-8 space-y-5 lg:space-y-6">
             <div className="text-4xl mb-2">
               {(room?.heart_score || 0) >= 80 ? "💕" : (room?.heart_score || 0) >= 50 ? "💛" : "💙"}
             </div>
@@ -982,7 +987,7 @@ export default function Game() {
             </button>
             <button
               onClick={resetGame}
-              className="pixel-btn w-full py-2 text-[8px] bg-gray-200 rounded"
+              className="pixel-btn w-full py-2 text-[8px] lg:text-[10px] bg-gray-200 rounded"
             >
               Leave Room
             </button>
