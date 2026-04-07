@@ -43,6 +43,7 @@ export default function Game() {
   const [roundResult, setRoundResult] = useState<"match" | "miss" | null>(null);
   const [partnerHasPicked, setPartnerHasPicked] = useState(false);
   const [isReady, setIsReady] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
 
   // Refs to avoid stale closures in subscription callbacks
   const roomRef = useRef(room);
@@ -99,14 +100,17 @@ export default function Game() {
             setStatus("selecting_topics");
           }
           if (updated.status === "playing") {
-            if (currentStatus === "selecting_topics" || currentStatus === "waiting" || currentStatus === "revealing") {
-              // Reset answers when transitioning to playing (new question or game start)
+            if (currentStatus === "selecting_topics" || currentStatus === "waiting") {
+              // Starting the game — go straight to playing
               setMyAnswer(null);
               setPartnerAnswer(null);
               setPartnerHasPicked(false);
               setRoundResult(null);
+              setCountdown(null);
               setStatus("playing");
             }
+            // If currently revealing, don't interrupt — the auto-advance timer
+            // will handle the transition for both players
           }
           if (updated.status === "finished") {
             setStatus("finished");
@@ -166,11 +170,37 @@ export default function Game() {
         setShowConfetti(false);
       }, 2000);
 
-      // Auto-advance after 3 seconds — player 1 triggers the DB update,
-      // player 2 follows via the realtime subscription
+      // Start countdown: 3, 2, 1, then advance
+      setCountdown(3);
+      const countdownInterval = setInterval(() => {
+        setCountdown((prev) => {
+          if (prev === null || prev <= 1) {
+            clearInterval(countdownInterval);
+            return null;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+
+      // Auto-advance after 3 seconds
       setTimeout(() => {
+        // Player 1 updates DB, both players advance locally
         if (playerNumber === 1) {
           nextQuestion();
+        } else {
+          // Player 2 advances locally — room state already updated via realtime
+          const currentRoom = roomRef.current;
+          const nextIdx = (currentRoom?.current_question || 0) + 1;
+          if (nextIdx >= (currentRoom?.questions.length || 0)) {
+            setStatus("finished");
+          } else {
+            setMyAnswer(null);
+            setPartnerAnswer(null);
+            setPartnerHasPicked(false);
+            setRoundResult(null);
+            setCountdown(null);
+            setStatus("playing");
+          }
         }
       }, 3000);
     }
@@ -316,6 +346,7 @@ export default function Game() {
     setPartnerAnswer(null);
     setPartnerHasPicked(false);
     setRoundResult(null);
+    setCountdown(null);
     setStatus("playing");
   };
 
@@ -329,6 +360,7 @@ export default function Game() {
     setPartnerAnswer(null);
     setPartnerHasPicked(false);
     setRoundResult(null);
+    setCountdown(null);
     setHeartAnim("");
   };
 
@@ -647,13 +679,13 @@ export default function Game() {
 
             <div className="text-center mt-2">
               <p className="text-[8px] opacity-60">
-                {questionNumber >= totalQuestions ? "Results coming up..." : "Next question coming up..."}
+                {questionNumber >= totalQuestions ? "Results" : "Next question"} in...
               </p>
-              <div className="flex justify-center gap-1 mt-2">
-                <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
-                <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
-                <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
-              </div>
+              {countdown !== null && (
+                <p className="text-lg mt-1" style={{ color: "var(--pink-dark)" }}>
+                  {countdown}
+                </p>
+              )}
             </div>
           </div>
 
