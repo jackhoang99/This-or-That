@@ -992,7 +992,7 @@ export default function Game() {
 
       {/* Footer */}
       <footer className="pt-8 pb-4 text-center z-10">
-        <p className="text-[7px] opacity-40">Made with love ♥</p>
+        <p className="text-[7px] opacity-40">Made with love by us ♥</p>
       </footer>
     </div>
   );
