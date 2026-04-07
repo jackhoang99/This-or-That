@@ -7,7 +7,7 @@ import PixelHeart from "./PixelHeart";
 import Confetti from "./Confetti";
 import FloatingHearts from "./FloatingHearts";
 
-type GameStatus = "home" | "creating" | "joining" | "waiting" | "selecting_topics" | "playing" | "revealing" | "finished";
+type GameStatus = "home" | "creating" | "joining" | "waiting" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
 
 interface GameRoom {
   id: string;
@@ -64,6 +64,7 @@ export default function Game() {
   const [partnerHasPicked, setPartnerHasPicked] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [pendingRoom, setPendingRoom] = useState<GameRoom | null>(null);
 
   // Refs to avoid stale closures in subscription callbacks
   const roomRef = useRef(room);
@@ -343,56 +344,10 @@ export default function Game() {
       return;
     }
 
-    // Case-insensitive name matching for rejoin
-    const nameLower = name.toLowerCase();
-    const isPlayer1 = existingRoom.player1_name?.toLowerCase() === nameLower;
-    const isPlayer2 = existingRoom.player2_name?.toLowerCase() === nameLower;
-
-    if (isPlayer1 || isPlayer2) {
-      // Rejoining — restore full game state
-      const pNum = isPlayer1 ? 1 : 2;
-      setRoom(existingRoom);
-      setPlayerNumber(pNum as 1 | 2);
-      setSelectedTopics(existingRoom.selected_topics || []);
-
-      // Restore answer state if mid-game
-      if (existingRoom.status === "playing" && existingRoom.questions?.length > 0) {
-        const currentQ = existingRoom.questions[existingRoom.current_question];
-        if (currentQ) {
-          // Fetch our answer for the current question
-          const { data: myAns } = await supabase
-            .from("answers")
-            .select("answer")
-            .eq("room_id", existingRoom.id)
-            .eq("question_id", currentQ.id)
-            .eq("player_number", pNum)
-            .maybeSingle();
-
-          // Fetch partner's answer for the current question
-          const { data: partnerAns } = await supabase
-            .from("answers")
-            .select("answer")
-            .eq("room_id", existingRoom.id)
-            .eq("question_id", currentQ.id)
-            .eq("player_number", pNum === 1 ? 2 : 1)
-            .maybeSingle();
-
-          if (myAns) setMyAnswer(myAns.answer);
-          if (partnerAns) {
-            setPartnerHasPicked(true);
-            setPartnerAnswer(partnerAns.answer);
-          }
-        }
-      }
-
-      setStatus(existingRoom.status as GameStatus);
-      saveSession(existingRoom.id, pNum as 1 | 2, code);
-      return;
-    }
-
-    // New player joining — slot must be open
+    // If room is full, show pick-player screen to let them choose who they are
     if (existingRoom.player2_name) {
-      setError("Room is already full!");
+      setPendingRoom(existingRoom);
+      setStatus("pick_player");
       return;
     }
 
@@ -413,6 +368,50 @@ export default function Game() {
     setPlayerNumber(2);
     setStatus("selecting_topics");
     saveSession(data.id, 2, code);
+  };
+
+  const rejoinAs = async (pNum: 1 | 2) => {
+    const theRoom = pendingRoom;
+    if (!theRoom) return;
+
+    const code = theRoom.room_code;
+    setRoom(theRoom);
+    setPlayerNumber(pNum);
+    setRoomCode(code);
+    setPlayerName(pNum === 1 ? theRoom.player1_name : theRoom.player2_name || "");
+    setSelectedTopics(theRoom.selected_topics || []);
+    setPendingRoom(null);
+
+    // Restore answer state if mid-game
+    if (theRoom.status === "playing" && theRoom.questions?.length > 0) {
+      const currentQ = theRoom.questions[theRoom.current_question];
+      if (currentQ) {
+        const { data: myAns } = await supabase
+          .from("answers")
+          .select("answer")
+          .eq("room_id", theRoom.id)
+          .eq("question_id", currentQ.id)
+          .eq("player_number", pNum)
+          .maybeSingle();
+
+        const { data: partnerAns } = await supabase
+          .from("answers")
+          .select("answer")
+          .eq("room_id", theRoom.id)
+          .eq("question_id", currentQ.id)
+          .eq("player_number", pNum === 1 ? 2 : 1)
+          .maybeSingle();
+
+        if (myAns) setMyAnswer(myAns.answer);
+        if (partnerAns) {
+          setPartnerHasPicked(true);
+          setPartnerAnswer(partnerAns.answer);
+        }
+      }
+    }
+
+    setStatus(theRoom.status as GameStatus);
+    saveSession(theRoom.id, pNum, code);
   };
 
   const toggleTopic = async (topicId: string) => {
@@ -702,6 +701,39 @@ export default function Game() {
             </button>
           </div>
           {error && <p className="text-[9px] text-center text-coral">{error}</p>}
+        </div>
+      )}
+
+      {/* PICK PLAYER (rejoin) */}
+      {status === "pick_player" && pendingRoom && (
+        <div className="w-full max-w-sm space-y-4 z-10">
+          <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4">
+            <div className="text-center">
+              <div className="text-3xl mb-2">👋</div>
+              <p className="text-[10px]">Who are you?</p>
+            </div>
+
+            <button
+              onClick={() => rejoinAs(1)}
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-pink text-white rounded"
+            >
+              {pendingRoom.player1_name}
+            </button>
+
+            <button
+              onClick={() => rejoinAs(2)}
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-purple text-white rounded"
+            >
+              {pendingRoom.player2_name}
+            </button>
+
+            <button
+              onClick={() => { setPendingRoom(null); setStatus("home"); }}
+              className="pixel-btn w-full py-2 text-[8px] bg-gray-200 rounded"
+            >
+              Back
+            </button>
+          </div>
         </div>
       )}
 
