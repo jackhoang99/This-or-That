@@ -1,0 +1,617 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { supabase } from "@/lib/supabase";
+import { topics, getRandomQuestions, Question } from "@/lib/questions";
+import PixelHeart from "./PixelHeart";
+import Confetti from "./Confetti";
+import FloatingHearts from "./FloatingHearts";
+
+type GameStatus = "home" | "creating" | "joining" | "waiting" | "selecting_topics" | "playing" | "revealing" | "finished";
+
+interface GameRoom {
+  id: string;
+  room_code: string;
+  player1_name: string;
+  player2_name: string | null;
+  selected_topics: string[];
+  heart_score: number;
+  current_question: number;
+  questions: Question[];
+  status: string;
+}
+
+function generateRoomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 5; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
+export default function Game() {
+  const [status, setStatus] = useState<GameStatus>("home");
+  const [playerName, setPlayerName] = useState("");
+  const [roomCode, setRoomCode] = useState("");
+  const [room, setRoom] = useState<GameRoom | null>(null);
+  const [playerNumber, setPlayerNumber] = useState<1 | 2>(1);
+  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
+  const [myAnswer, setMyAnswer] = useState<string | null>(null);
+  const [partnerAnswer, setPartnerAnswer] = useState<string | null>(null);
+  const [heartAnim, setHeartAnim] = useState("");
+  const [showConfetti, setShowConfetti] = useState(false);
+  const [error, setError] = useState("");
+  const [roundResult, setRoundResult] = useState<"match" | "miss" | null>(null);
+  const [isReady, setIsReady] = useState(false);
+
+  // Subscribe to room changes
+  useEffect(() => {
+    if (!room?.id) return;
+
+    const channel = supabase
+      .channel(`room-${room.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "game_rooms", filter: `id=eq.${room.id}` },
+        (payload) => {
+          const updated = payload.new as GameRoom;
+          setRoom(updated);
+
+          if (updated.status === "selecting_topics" && status === "waiting") {
+            setStatus("selecting_topics");
+          }
+          if (updated.status === "playing" && (status === "selecting_topics" || status === "waiting")) {
+            setStatus("playing");
+          }
+          if (updated.status === "finished") {
+            setStatus("finished");
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "answers", filter: `room_id=eq.${room.id}` },
+        (payload) => {
+          const ans = payload.new as { player_number: number; answer: string; question_id: number };
+          if (ans.player_number !== playerNumber && room && ans.question_id === room.questions[room.current_question]?.id) {
+            setPartnerAnswer(ans.answer);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [room?.id, playerNumber, status, room]);
+
+  // Check for reveal condition
+  useEffect(() => {
+    if (myAnswer && partnerAnswer && status === "playing") {
+      setStatus("revealing");
+      const isMatch = myAnswer === partnerAnswer;
+      setRoundResult(isMatch ? "match" : "miss");
+      setHeartAnim(isMatch ? "heart-pop" : "heart-break");
+
+      if (isMatch) setShowConfetti(true);
+
+      const newScore = Math.max(0, Math.min(100, (room?.heart_score || 50) + (isMatch ? 8 : -5)));
+
+      // Update room score
+      supabase
+        .from("game_rooms")
+        .update({ heart_score: newScore })
+        .eq("id", room!.id)
+        .then();
+
+      setRoom((prev) => prev ? { ...prev, heart_score: newScore } : prev);
+
+      setTimeout(() => {
+        setHeartAnim("");
+        setShowConfetti(false);
+      }, 2000);
+    }
+  }, [myAnswer, partnerAnswer]);
+
+  const createRoom = async () => {
+    if (!playerName.trim()) {
+      setError("Enter your name!");
+      return;
+    }
+    setError("");
+    const code = generateRoomCode();
+
+    const { data, error: err } = await supabase
+      .from("game_rooms")
+      .insert({ room_code: code, player1_name: playerName.trim(), status: "waiting" })
+      .select()
+      .single();
+
+    if (err) {
+      setError("Couldn't create room. Try again!");
+      return;
+    }
+
+    setRoom(data);
+    setRoomCode(code);
+    setPlayerNumber(1);
+    setStatus("waiting");
+  };
+
+  const joinRoom = async () => {
+    if (!playerName.trim() || !roomCode.trim()) {
+      setError("Enter your name and room code!");
+      return;
+    }
+    setError("");
+
+    const { data, error: err } = await supabase
+      .from("game_rooms")
+      .update({ player2_name: playerName.trim(), status: "selecting_topics" })
+      .eq("room_code", roomCode.trim().toUpperCase())
+      .is("player2_name", null)
+      .select()
+      .single();
+
+    if (err) {
+      setError("Room not found or already full!");
+      return;
+    }
+
+    setRoom(data);
+    setPlayerNumber(2);
+    setStatus("selecting_topics");
+  };
+
+  const toggleTopic = (topicId: string) => {
+    setSelectedTopics((prev) =>
+      prev.includes(topicId) ? prev.filter((t) => t !== topicId) : [...prev, topicId]
+    );
+  };
+
+  const startGame = async () => {
+    if (selectedTopics.length === 0) {
+      setError("Pick at least one topic!");
+      return;
+    }
+    setError("");
+
+    const gameQuestions = getRandomQuestions(selectedTopics, 10);
+
+    await supabase
+      .from("game_rooms")
+      .update({
+        selected_topics: selectedTopics,
+        questions: gameQuestions,
+        status: "playing",
+        current_question: 0,
+      })
+      .eq("id", room!.id);
+
+    setRoom((prev) => prev ? { ...prev, questions: gameQuestions, status: "playing", current_question: 0, selected_topics: selectedTopics } : prev);
+    setStatus("playing");
+  };
+
+  const submitAnswer = async (answer: string) => {
+    if (myAnswer) return;
+    setMyAnswer(answer);
+
+    await supabase.from("answers").insert({
+      room_id: room!.id,
+      question_id: room!.questions[room!.current_question].id,
+      player_number: playerNumber,
+      answer,
+    });
+
+    // Check if partner already answered
+    const { data } = await supabase
+      .from("answers")
+      .select("answer")
+      .eq("room_id", room!.id)
+      .eq("question_id", room!.questions[room!.current_question].id)
+      .eq("player_number", playerNumber === 1 ? 2 : 1)
+      .single();
+
+    if (data) {
+      setPartnerAnswer(data.answer);
+    }
+  };
+
+  const nextQuestion = async () => {
+    const nextIdx = (room?.current_question || 0) + 1;
+    if (nextIdx >= (room?.questions.length || 0)) {
+      await supabase
+        .from("game_rooms")
+        .update({ status: "finished", current_question: nextIdx })
+        .eq("id", room!.id);
+      setStatus("finished");
+      return;
+    }
+
+    await supabase
+      .from("game_rooms")
+      .update({ current_question: nextIdx })
+      .eq("id", room!.id);
+
+    setRoom((prev) => prev ? { ...prev, current_question: nextIdx } : prev);
+    setMyAnswer(null);
+    setPartnerAnswer(null);
+    setRoundResult(null);
+    setStatus("playing");
+  };
+
+  const resetGame = () => {
+    setStatus("home");
+    setRoom(null);
+    setPlayerName("");
+    setRoomCode("");
+    setSelectedTopics([]);
+    setMyAnswer(null);
+    setPartnerAnswer(null);
+    setRoundResult(null);
+    setHeartAnim("");
+  };
+
+  const currentQuestion = room?.questions?.[room?.current_question || 0];
+  const questionNumber = (room?.current_question || 0) + 1;
+  const totalQuestions = room?.questions?.length || 0;
+
+  return (
+    <div className="relative min-h-screen flex flex-col items-center justify-start p-4 sm:p-6 z-10">
+      <FloatingHearts />
+
+      {/* Header */}
+      <header className="text-center mb-6 sm:mb-8 mt-4 z-10">
+        <h1
+          className="text-xl sm:text-3xl tracking-tight"
+          style={{ color: "var(--pink-dark)" }}
+        >
+          {"♥ Love Trang ♥"}
+        </h1>
+        <p className="text-[8px] sm:text-[10px] mt-2 opacity-70">
+          How well do you know each other?
+        </p>
+      </header>
+
+      {/* HOME */}
+      {status === "home" && (
+        <div className="w-full max-w-sm space-y-4 z-10">
+          {/* Pixel art couple */}
+          <div className="text-center text-4xl mb-6 heartbeat">💑</div>
+
+          <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4">
+            <input
+              type="text"
+              placeholder="Your name..."
+              value={playerName}
+              onChange={(e) => setPlayerName(e.target.value)}
+              maxLength={15}
+              className="w-full px-4 py-3 text-[10px] sm:text-xs pixel-border-sm rounded bg-cream focus:outline-none focus:border-pink"
+            />
+
+            <button
+              onClick={() => { setError(""); setStatus("creating"); }}
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-pink text-white rounded"
+            >
+              Create Room
+            </button>
+
+            <button
+              onClick={() => { setError(""); setStatus("joining"); }}
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-purple text-white rounded"
+            >
+              Join Room
+            </button>
+          </div>
+
+          {error && (
+            <p className="text-[9px] text-center text-coral">{error}</p>
+          )}
+        </div>
+      )}
+
+      {/* CREATING */}
+      {status === "creating" && (
+        <div className="w-full max-w-sm space-y-4 z-10">
+          <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4">
+            <p className="text-[10px] text-center">Enter your name to create a game room!</p>
+            <input
+              type="text"
+              placeholder="Your name..."
+              value={playerName}
+              onChange={(e) => setPlayerName(e.target.value)}
+              maxLength={15}
+              className="w-full px-4 py-3 text-[10px] sm:text-xs pixel-border-sm rounded bg-cream focus:outline-none"
+            />
+            <button
+              onClick={createRoom}
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-pink text-white rounded"
+            >
+              Create!
+            </button>
+            <button
+              onClick={() => setStatus("home")}
+              className="pixel-btn w-full py-2 text-[8px] bg-gray-200 rounded"
+            >
+              Back
+            </button>
+          </div>
+          {error && <p className="text-[9px] text-center text-coral">{error}</p>}
+        </div>
+      )}
+
+      {/* JOINING */}
+      {status === "joining" && (
+        <div className="w-full max-w-sm space-y-4 z-10">
+          <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4">
+            <p className="text-[10px] text-center">Enter the room code from your partner!</p>
+            <input
+              type="text"
+              placeholder="Your name..."
+              value={playerName}
+              onChange={(e) => setPlayerName(e.target.value)}
+              maxLength={15}
+              className="w-full px-4 py-3 text-[10px] sm:text-xs pixel-border-sm rounded bg-cream focus:outline-none"
+            />
+            <input
+              type="text"
+              placeholder="Room code..."
+              value={roomCode}
+              onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+              maxLength={5}
+              className="w-full px-4 py-3 text-[10px] sm:text-xs pixel-border-sm rounded bg-cream focus:outline-none text-center tracking-[0.3em]"
+            />
+            <button
+              onClick={joinRoom}
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-purple text-white rounded"
+            >
+              Join!
+            </button>
+            <button
+              onClick={() => setStatus("home")}
+              className="pixel-btn w-full py-2 text-[8px] bg-gray-200 rounded"
+            >
+              Back
+            </button>
+          </div>
+          {error && <p className="text-[9px] text-center text-coral">{error}</p>}
+        </div>
+      )}
+
+      {/* WAITING FOR PARTNER */}
+      {status === "waiting" && (
+        <div className="w-full max-w-sm space-y-6 z-10 text-center">
+          <div className="pixel-border bg-white/90 rounded-lg p-6 space-y-5">
+            <div className="text-3xl heartbeat">💌</div>
+            <p className="text-[10px]">Share this code with your partner!</p>
+            <div
+              className="pixel-border-sm bg-yellow/30 rounded py-4 px-6 text-2xl tracking-[0.4em] font-bold"
+              style={{ color: "var(--pink-dark)" }}
+            >
+              {roomCode}
+            </div>
+            <p className="text-[8px] opacity-60">Waiting for them to join...</p>
+            <div className="flex justify-center gap-1">
+              <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
+              <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
+              <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
+            </div>
+          </div>
+          <button onClick={resetGame} className="pixel-btn py-2 px-4 text-[8px] bg-gray-200 rounded">
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {/* TOPIC SELECTION */}
+      {status === "selecting_topics" && (
+        <div className="w-full max-w-md space-y-4 z-10">
+          <div className="pixel-border bg-white/90 rounded-lg p-5">
+            <div className="text-center mb-4">
+              <p className="text-xs" style={{ color: "var(--pink-dark)" }}>
+                {room?.player1_name} & {room?.player2_name}
+              </p>
+              <p className="text-[9px] mt-2 opacity-70">Pick your topics!</p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              {topics.map((topic) => (
+                <button
+                  key={topic.id}
+                  onClick={() => toggleTopic(topic.id)}
+                  className={`pixel-card pixel-border-sm rounded p-3 text-[8px] sm:text-[9px] text-center transition-colors ${
+                    selectedTopics.includes(topic.id)
+                      ? "bg-pink text-white"
+                      : "bg-white hover:bg-pink-light/20"
+                  }`}
+                >
+                  <div className="text-xl mb-1">
+                    {topic.id === "food" && "🍕"}
+                    {topic.id === "travel" && "✈️"}
+                    {topic.id === "movies" && "🎬"}
+                    {topic.id === "lifestyle" && "🌿"}
+                    {topic.id === "romance" && "💘"}
+                    {topic.id === "wouldyou" && "🤔"}
+                    {topic.id === "scenarios" && "🎭"}
+                    {topic.id === "dreams" && "🌙"}
+                  </div>
+                  {topic.name}
+                </button>
+              ))}
+            </div>
+
+            {playerNumber === 1 || playerNumber === 2 ? (
+              <button
+                onClick={startGame}
+                className="pixel-btn w-full py-3 mt-4 text-[10px] sm:text-xs bg-pink text-white rounded"
+              >
+                Start Game! ({selectedTopics.length} topics)
+              </button>
+            ) : null}
+          </div>
+          {error && <p className="text-[9px] text-center text-coral">{error}</p>}
+        </div>
+      )}
+
+      {/* PLAYING */}
+      {status === "playing" && currentQuestion && (
+        <div className="w-full max-w-sm space-y-4 z-10">
+          {/* Score + Progress */}
+          <div className="flex items-center justify-between text-[8px] px-1">
+            <span>{room?.player1_name}</span>
+            <span className="opacity-60">Q {questionNumber}/{totalQuestions}</span>
+            <span>{room?.player2_name}</span>
+          </div>
+
+          {/* Heart */}
+          <div className="flex justify-center">
+            <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
+          </div>
+
+          {/* Progress bar */}
+          <div className="pixel-progress h-3 rounded-full">
+            <div
+              className="pixel-progress-fill rounded-full"
+              style={{ width: `${(questionNumber / totalQuestions) * 100}%` }}
+            />
+          </div>
+
+          {/* Question */}
+          <div className="pixel-border bg-white/90 rounded-lg p-4 sm:p-5">
+            <p className="text-[9px] sm:text-[10px] text-center leading-relaxed mb-4">
+              {currentQuestion.question}
+            </p>
+
+            <div className="space-y-3">
+              <button
+                onClick={() => submitAnswer("A")}
+                disabled={!!myAnswer}
+                className={`pixel-btn w-full py-3 px-4 text-[8px] sm:text-[9px] rounded text-left leading-relaxed ${
+                  myAnswer === "A"
+                    ? "bg-pink text-white"
+                    : myAnswer
+                    ? "bg-gray-100 opacity-50"
+                    : "bg-peach/40 hover:bg-peach/70"
+                }`}
+              >
+                A: {currentQuestion.optionA}
+              </button>
+
+              <button
+                onClick={() => submitAnswer("B")}
+                disabled={!!myAnswer}
+                className={`pixel-btn w-full py-3 px-4 text-[8px] sm:text-[9px] rounded text-left leading-relaxed ${
+                  myAnswer === "B"
+                    ? "bg-purple text-white"
+                    : myAnswer
+                    ? "bg-gray-100 opacity-50"
+                    : "bg-baby-blue/40 hover:bg-baby-blue/70"
+                }`}
+              >
+                B: {currentQuestion.optionB}
+              </button>
+            </div>
+
+            {myAnswer && !partnerAnswer && (
+              <div className="text-center mt-4">
+                <p className="text-[8px] opacity-60">Waiting for your partner...</p>
+                <div className="flex justify-center gap-1 mt-2">
+                  <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
+                  <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
+                  <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* REVEALING */}
+      {status === "revealing" && currentQuestion && (
+        <div className="w-full max-w-sm space-y-4 z-10">
+          <div className="flex justify-center">
+            <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
+          </div>
+
+          <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4 reveal-anim">
+            {/* Result banner */}
+            <div className={`text-center py-3 rounded ${roundResult === "match" ? "bg-pink/20" : "bg-purple/20"}`}>
+              <div className="text-3xl mb-2">
+                {roundResult === "match" ? "💕" : "💔"}
+              </div>
+              <p className="text-xs" style={{ color: roundResult === "match" ? "var(--pink-dark)" : "var(--purple)" }}>
+                {roundResult === "match" ? "You matched!" : "Different vibes!"}
+              </p>
+            </div>
+
+            {/* Answers */}
+            <div className="space-y-2 text-[9px]">
+              <p className="text-center opacity-60 text-[8px]">{currentQuestion.question}</p>
+              <div className={`pixel-border-sm rounded p-3 ${myAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
+                <span className="font-bold">{playerNumber === 1 ? room?.player1_name : room?.player2_name}:</span>{" "}
+                {myAnswer === "A" ? currentQuestion.optionA : currentQuestion.optionB}
+              </div>
+              <div className={`pixel-border-sm rounded p-3 ${partnerAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
+                <span className="font-bold">{playerNumber === 1 ? room?.player2_name : room?.player1_name}:</span>{" "}
+                {partnerAnswer === "A" ? currentQuestion.optionA : currentQuestion.optionB}
+              </div>
+            </div>
+
+            <button
+              onClick={nextQuestion}
+              className="pixel-btn w-full py-3 text-[10px] bg-pink text-white rounded"
+            >
+              {questionNumber >= totalQuestions ? "See Results!" : "Next Question →"}
+            </button>
+          </div>
+
+          <Confetti active={showConfetti} />
+        </div>
+      )}
+
+      {/* FINISHED */}
+      {status === "finished" && (
+        <div className="w-full max-w-sm space-y-4 z-10 text-center">
+          <Confetti active={(room?.heart_score || 0) >= 70} />
+
+          <div className="pixel-border bg-white/90 rounded-lg p-6 space-y-5">
+            <div className="text-4xl mb-2">
+              {(room?.heart_score || 0) >= 80 ? "💕" : (room?.heart_score || 0) >= 50 ? "💛" : "💙"}
+            </div>
+
+            <PixelHeart percentage={room?.heart_score || 0} animClass="heartbeat" />
+
+            <div className="space-y-2">
+              <p className="text-xs" style={{ color: "var(--pink-dark)" }}>
+                {room?.player1_name} & {room?.player2_name}
+              </p>
+              {(room?.heart_score || 0) >= 80 && (
+                <p className="text-[10px]">Soulmates! You two are perfectly in sync!</p>
+              )}
+              {(room?.heart_score || 0) >= 60 && (room?.heart_score || 0) < 80 && (
+                <p className="text-[10px]">Great connection! You know each other well!</p>
+              )}
+              {(room?.heart_score || 0) >= 40 && (room?.heart_score || 0) < 60 && (
+                <p className="text-[10px]">Good start! Keep learning about each other!</p>
+              )}
+              {(room?.heart_score || 0) < 40 && (
+                <p className="text-[10px]">Opposites attract! Time for more date nights!</p>
+              )}
+            </div>
+
+            <button
+              onClick={resetGame}
+              className="pixel-btn w-full py-3 text-[10px] bg-pink text-white rounded"
+            >
+              Play Again!
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Footer */}
+      <footer className="mt-auto pt-8 pb-4 text-center z-10">
+        <p className="text-[7px] opacity-40">Made with love ♥</p>
+      </footer>
+    </div>
+  );
+}

@@ -1,26 +1,256 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'PixelFont';
+  src: url('https://fonts.gstatic.com/s/pressstart2p/v15/e3t4euO8T-267oIAQAu6jDQyK3nVivM.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --pink: #ff6b9d;
+  --pink-light: #ff9ec5;
+  --pink-dark: #e84578;
+  --purple: #c084fc;
+  --lavender: #e8d5f5;
+  --cream: #fff5f7;
+  --peach: #ffcba4;
+  --mint: #a8e6cf;
+  --baby-blue: #a8d8ea;
+  --coral: #ff8a80;
+  --yellow: #ffe66d;
+  --bg-gradient-start: #fce4ec;
+  --bg-gradient-end: #f3e5f5;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-pink: var(--pink);
+  --color-pink-light: var(--pink-light);
+  --color-pink-dark: var(--pink-dark);
+  --color-purple: var(--purple);
+  --color-lavender: var(--lavender);
+  --color-cream: var(--cream);
+  --color-peach: var(--peach);
+  --color-mint: var(--mint);
+  --color-baby-blue: var(--baby-blue);
+  --color-coral: var(--coral);
+  --color-yellow: var(--yellow);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: 'PixelFont', monospace;
+  background: linear-gradient(135deg, var(--bg-gradient-start) 0%, var(--bg-gradient-end) 50%, #e8eaf6 100%);
+  min-height: 100vh;
+  color: #4a3548;
+  image-rendering: pixelated;
+  overflow-x: hidden;
+}
+
+/* Pixel border utility */
+.pixel-border {
+  border: 4px solid #4a3548;
+  box-shadow:
+    4px 4px 0px #4a3548,
+    inset -2px -2px 0px rgba(0,0,0,0.1);
+}
+
+.pixel-border-sm {
+  border: 3px solid #4a3548;
+  box-shadow: 3px 3px 0px #4a3548;
+}
+
+/* Pixel button */
+.pixel-btn {
+  font-family: 'PixelFont', monospace;
+  border: 4px solid #4a3548;
+  box-shadow: 4px 4px 0px #4a3548;
+  transition: all 0.1s;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  position: relative;
+}
+
+.pixel-btn:active {
+  box-shadow: 0px 0px 0px #4a3548;
+  transform: translate(4px, 4px);
+}
+
+.pixel-btn:hover {
+  filter: brightness(1.1);
+}
+
+/* Heart animation */
+@keyframes heartbeat {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.15); }
+  50% { transform: scale(1); }
+  75% { transform: scale(1.1); }
+}
+
+.heartbeat {
+  animation: heartbeat 1.5s ease-in-out infinite;
+}
+
+@keyframes heartPop {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.4); }
+  60% { transform: scale(0.9); }
+  100% { transform: scale(1); }
+}
+
+.heart-pop {
+  animation: heartPop 0.5s ease-out;
+}
+
+@keyframes heartBreak {
+  0% { transform: scale(1) rotate(0deg); }
+  25% { transform: scale(1.1) rotate(-3deg); }
+  50% { transform: scale(0.9) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.heart-break {
+  animation: heartBreak 0.5s ease-out;
+}
+
+/* Floating hearts background */
+@keyframes floatUp {
+  0% {
+    opacity: 0;
+    transform: translateY(100vh) scale(0.5);
+  }
+  10% {
+    opacity: 0.7;
+  }
+  90% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-20vh) scale(1);
+  }
+}
+
+.floating-heart {
+  position: fixed;
+  pointer-events: none;
+  z-index: 0;
+  animation: floatUp linear infinite;
+  font-size: 20px;
+  opacity: 0;
+}
+
+/* Sparkle animation */
+@keyframes sparkle {
+  0%, 100% { opacity: 0; transform: scale(0) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1) rotate(180deg); }
+}
+
+.sparkle {
+  animation: sparkle 1.5s ease-in-out infinite;
+}
+
+/* Progress bar pixel style */
+.pixel-progress {
+  background: #f0e0e8;
+  border: 3px solid #4a3548;
+  position: relative;
+  overflow: hidden;
+}
+
+.pixel-progress-fill {
+  background: linear-gradient(90deg, var(--pink), var(--coral));
+  height: 100%;
+  transition: width 0.5s ease-out;
+  position: relative;
+}
+
+.pixel-progress-fill::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40%;
+  background: rgba(255,255,255,0.3);
+}
+
+/* Card hover */
+.pixel-card {
+  transition: transform 0.2s;
+}
+
+.pixel-card:hover {
+  transform: translateY(-4px);
+}
+
+.pixel-card:active {
+  transform: translateY(0px);
+}
+
+/* Reveal animation */
+@keyframes revealSlide {
+  0% { transform: scaleY(0); opacity: 0; }
+  100% { transform: scaleY(1); opacity: 1; }
+}
+
+.reveal-anim {
+  animation: revealSlide 0.4s ease-out forwards;
+  transform-origin: top;
+}
+
+/* Confetti */
+@keyframes confettiFall {
+  0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+}
+
+.confetti {
+  position: fixed;
+  pointer-events: none;
+  z-index: 50;
+  animation: confettiFall linear forwards;
+}
+
+/* Waiting dots */
+@keyframes dots {
+  0%, 20% { content: '.'; }
+  40% { content: '..'; }
+  60%, 100% { content: '...'; }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--lavender);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--pink-light);
+  border: 2px solid #4a3548;
+}
+
+/* Mobile fixes */
+@media (max-width: 640px) {
+  .pixel-btn {
+    border-width: 3px;
+    box-shadow: 3px 3px 0px #4a3548;
+  }
+  .pixel-btn:active {
+    box-shadow: 0px 0px 0px #4a3548;
+    transform: translate(3px, 3px);
+  }
+  .pixel-border {
+    border-width: 3px;
+    box-shadow: 3px 3px 0px #4a3548;
+  }
 }
