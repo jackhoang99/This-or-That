@@ -165,6 +165,14 @@ export default function Game() {
         setHeartAnim("");
         setShowConfetti(false);
       }, 2000);
+
+      // Auto-advance after 3 seconds — player 1 triggers the DB update,
+      // player 2 follows via the realtime subscription
+      setTimeout(() => {
+        if (playerNumber === 1) {
+          nextQuestion();
+        }
+      }, 3000);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myAnswer, partnerAnswer]);
@@ -637,18 +645,16 @@ export default function Game() {
               </div>
             </div>
 
-            {playerNumber === 1 ? (
-              <button
-                onClick={nextQuestion}
-                className="pixel-btn w-full py-3 text-[10px] bg-pink text-white rounded"
-              >
-                {questionNumber >= totalQuestions ? "See Results!" : "Next Question →"}
-              </button>
-            ) : (
-              <p className="text-[9px] text-center opacity-60 mt-2">
-                Waiting for {room?.player1_name} to continue...
+            <div className="text-center mt-2">
+              <p className="text-[8px] opacity-60">
+                {questionNumber >= totalQuestions ? "Results coming up..." : "Next question coming up..."}
               </p>
-            )}
+              <div className="flex justify-center gap-1 mt-2">
+                <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
+                <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
+                <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
+              </div>
+            </div>
           </div>
 
           <Confetti active={showConfetti} />
