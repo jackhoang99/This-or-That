@@ -28,6 +28,26 @@ function generateRoomCode() {
   return code;
 }
 
+const SESSION_KEY = "love-trang-session";
+
+function saveSession(roomId: string, playerNumber: 1 | 2, roomCode: string) {
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ roomId, playerNumber, roomCode }));
+}
+
+function loadSession(): { roomId: string; playerNumber: 1 | 2; roomCode: string } | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function clearSession() {
+  localStorage.removeItem(SESSION_KEY);
+}
+
 export default function Game() {
   const [status, setStatus] = useState<GameStatus>("home");
   const [playerName, setPlayerName] = useState("");
@@ -52,6 +72,64 @@ export default function Game() {
   useEffect(() => { roomRef.current = room; }, [room]);
   useEffect(() => { playerNumberRef.current = playerNumber; }, [playerNumber]);
   useEffect(() => { statusRef.current = status; }, [status]);
+
+  // Auto-rejoin from localStorage on mount
+  useEffect(() => {
+    const session = loadSession();
+    if (!session) return;
+
+    const rejoin = async () => {
+      const { data: existingRoom } = await supabase
+        .from("game_rooms")
+        .select("*")
+        .eq("id", session.roomId)
+        .single();
+
+      if (!existingRoom || existingRoom.status === "finished") {
+        clearSession();
+        return;
+      }
+
+      const pNum = session.playerNumber;
+      setRoom(existingRoom);
+      setPlayerNumber(pNum);
+      setRoomCode(session.roomCode);
+      setPlayerName(pNum === 1 ? existingRoom.player1_name : existingRoom.player2_name || "");
+      setSelectedTopics(existingRoom.selected_topics || []);
+
+      // Restore answer state if mid-game
+      if (existingRoom.status === "playing" && existingRoom.questions?.length > 0) {
+        const currentQ = existingRoom.questions[existingRoom.current_question];
+        if (currentQ) {
+          const { data: myAns } = await supabase
+            .from("answers")
+            .select("answer")
+            .eq("room_id", existingRoom.id)
+            .eq("question_id", currentQ.id)
+            .eq("player_number", pNum)
+            .maybeSingle();
+
+          const { data: partnerAns } = await supabase
+            .from("answers")
+            .select("answer")
+            .eq("room_id", existingRoom.id)
+            .eq("question_id", currentQ.id)
+            .eq("player_number", pNum === 1 ? 2 : 1)
+            .maybeSingle();
+
+          if (myAns) setMyAnswer(myAns.answer);
+          if (partnerAns) {
+            setPartnerHasPicked(true);
+            setPartnerAnswer(partnerAns.answer);
+          }
+        }
+      }
+
+      setStatus(existingRoom.status as GameStatus);
+    };
+
+    rejoin();
+  }, []);
 
   // Polling fallback: if we submitted our answer but haven't received partner's,
   // periodically check the database in case the realtime event was missed
@@ -241,6 +319,7 @@ export default function Game() {
     setRoomCode(code);
     setPlayerNumber(1);
     setStatus("waiting");
+    saveSession(data.id, 1, code);
   };
 
   const joinRoom = async () => {
@@ -307,6 +386,7 @@ export default function Game() {
       }
 
       setStatus(existingRoom.status as GameStatus);
+      saveSession(existingRoom.id, pNum as 1 | 2, code);
       return;
     }
 
@@ -332,6 +412,7 @@ export default function Game() {
     setRoom(data);
     setPlayerNumber(2);
     setStatus("selecting_topics");
+    saveSession(data.id, 2, code);
   };
 
   const toggleTopic = async (topicId: string) => {
@@ -465,6 +546,7 @@ export default function Game() {
   };
 
   const resetGame = () => {
+    clearSession();
     setStatus("home");
     setRoom(null);
     setPlayerName("");
