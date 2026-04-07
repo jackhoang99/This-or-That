@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+html, body {
+  overflow: hidden;
+  height: 100dvh;
+  position: fixed;
+  width: 100%;
+}
+
 @font-face {
   font-family: 'PixelFont';
   src: url('https://fonts.gstatic.com/s/pressstart2p/v15/e3t4euO8T-267oIAQAu6jDQyK3nVivM.woff2') format('woff2');

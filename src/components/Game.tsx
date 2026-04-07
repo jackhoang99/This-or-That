@@ -564,7 +564,7 @@ export default function Game() {
   const totalQuestions = room?.questions?.length || 0;
 
   return (
-    <div className="relative min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 z-10">
+    <div className="relative h-[100dvh] flex flex-col items-center justify-center p-4 sm:p-6 z-10 overflow-hidden">
       <FloatingHearts />
 
       {/* Room code top-right */}
@@ -587,7 +587,7 @@ export default function Game() {
       )}
 
       {/* Header */}
-      <header className="text-center mb-6 sm:mb-8 z-10">
+      <header className="text-center mb-3 sm:mb-4 z-10">
         <h1
           className="text-xl sm:text-3xl tracking-tight"
           style={{ color: "var(--pink-dark)" }}
