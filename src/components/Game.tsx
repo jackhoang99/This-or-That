@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { topics, getRandomQuestions, Question } from "@/lib/questions";
 import PixelHeart from "./PixelHeart";
@@ -41,26 +41,72 @@ export default function Game() {
   const [showConfetti, setShowConfetti] = useState(false);
   const [error, setError] = useState("");
   const [roundResult, setRoundResult] = useState<"match" | "miss" | null>(null);
+  const [partnerHasPicked, setPartnerHasPicked] = useState(false);
   const [isReady, setIsReady] = useState(false);
 
-  // Subscribe to room changes
+  // Refs to avoid stale closures in subscription callbacks
+  const roomRef = useRef(room);
+  const playerNumberRef = useRef(playerNumber);
+  const statusRef = useRef(status);
+  useEffect(() => { roomRef.current = room; }, [room]);
+  useEffect(() => { playerNumberRef.current = playerNumber; }, [playerNumber]);
+  useEffect(() => { statusRef.current = status; }, [status]);
+
+  // Polling fallback: if we submitted our answer but haven't received partner's,
+  // periodically check the database in case the realtime event was missed
+  useEffect(() => {
+    if (!myAnswer || partnerAnswer || status !== "playing" || !room) return;
+
+    const questionId = room.questions[room.current_question]?.id;
+    if (!questionId) return;
+
+    const pollForPartnerAnswer = async () => {
+      const { data } = await supabase
+        .from("answers")
+        .select("answer")
+        .eq("room_id", room.id)
+        .eq("question_id", questionId)
+        .eq("player_number", playerNumber === 1 ? 2 : 1)
+        .maybeSingle();
+
+      if (data) {
+        setPartnerHasPicked(true);
+        setPartnerAnswer(data.answer);
+      }
+    };
+
+    // Poll every 3 seconds as a fallback
+    const interval = setInterval(pollForPartnerAnswer, 3000);
+    return () => clearInterval(interval);
+  }, [myAnswer, partnerAnswer, status, room?.id, room?.current_question, playerNumber]);
+
+  // Subscribe to room changes — only re-subscribe when room ID changes
   useEffect(() => {
     if (!room?.id) return;
+    const roomId = room.id;
 
     const channel = supabase
-      .channel(`room-${room.id}`)
+      .channel(`room-${roomId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "game_rooms", filter: `id=eq.${room.id}` },
+        { event: "*", schema: "public", table: "game_rooms", filter: `id=eq.${roomId}` },
         (payload) => {
           const updated = payload.new as GameRoom;
           setRoom(updated);
 
-          if (updated.status === "selecting_topics" && status === "waiting") {
+          const currentStatus = statusRef.current;
+          if (updated.status === "selecting_topics" && currentStatus === "waiting") {
             setStatus("selecting_topics");
           }
-          if (updated.status === "playing" && (status === "selecting_topics" || status === "waiting")) {
-            setStatus("playing");
+          if (updated.status === "playing") {
+            if (currentStatus === "selecting_topics" || currentStatus === "waiting" || currentStatus === "revealing") {
+              // Reset answers when transitioning to playing (new question or game start)
+              setMyAnswer(null);
+              setPartnerAnswer(null);
+              setPartnerHasPicked(false);
+              setRoundResult(null);
+              setStatus("playing");
+            }
           }
           if (updated.status === "finished") {
             setStatus("finished");
@@ -69,10 +115,17 @@ export default function Game() {
       )
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "answers", filter: `room_id=eq.${room.id}` },
+        { event: "INSERT", schema: "public", table: "answers", filter: `room_id=eq.${roomId}` },
         (payload) => {
           const ans = payload.new as { player_number: number; answer: string; question_id: number };
-          if (ans.player_number !== playerNumber && room && ans.question_id === room.questions[room.current_question]?.id) {
+          const currentRoom = roomRef.current;
+          const currentPlayerNumber = playerNumberRef.current;
+          if (
+            ans.player_number !== currentPlayerNumber &&
+            currentRoom &&
+            ans.question_id === currentRoom.questions[currentRoom.current_question]?.id
+          ) {
+            setPartnerHasPicked(true);
             setPartnerAnswer(ans.answer);
           }
         }
@@ -82,7 +135,8 @@ export default function Game() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [room?.id, playerNumber, status, room]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.id]);
 
   // Check for reveal condition
   useEffect(() => {
@@ -96,12 +150,14 @@ export default function Game() {
 
       const newScore = Math.max(0, Math.min(100, (room?.heart_score || 50) + (isMatch ? 8 : -5)));
 
-      // Update room score
-      supabase
-        .from("game_rooms")
-        .update({ heart_score: newScore })
-        .eq("id", room!.id)
-        .then();
+      // Only player 1 updates the score to avoid race conditions
+      if (playerNumber === 1) {
+        supabase
+          .from("game_rooms")
+          .update({ heart_score: newScore })
+          .eq("id", room!.id)
+          .then();
+      }
 
       setRoom((prev) => prev ? { ...prev, heart_score: newScore } : prev);
 
@@ -110,6 +166,7 @@ export default function Game() {
         setShowConfetti(false);
       }, 2000);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myAnswer, partnerAnswer]);
 
   const createRoom = async () => {
@@ -195,28 +252,42 @@ export default function Game() {
     if (myAnswer) return;
     setMyAnswer(answer);
 
-    await supabase.from("answers").insert({
+    const questionId = room!.questions[room!.current_question].id;
+
+    const { error: insertErr } = await supabase.from("answers").insert({
       room_id: room!.id,
-      question_id: room!.questions[room!.current_question].id,
+      question_id: questionId,
       player_number: playerNumber,
       answer,
     });
 
-    // Check if partner already answered
+    if (insertErr) {
+      // If insert failed, reset so user can retry
+      setMyAnswer(null);
+      setError("Failed to submit answer. Try again!");
+      return;
+    }
+
+    // Check if partner already answered (use maybeSingle to avoid error when no rows)
     const { data } = await supabase
       .from("answers")
       .select("answer")
       .eq("room_id", room!.id)
-      .eq("question_id", room!.questions[room!.current_question].id)
+      .eq("question_id", questionId)
       .eq("player_number", playerNumber === 1 ? 2 : 1)
-      .single();
+      .maybeSingle();
 
     if (data) {
+      setPartnerHasPicked(true);
       setPartnerAnswer(data.answer);
     }
   };
 
   const nextQuestion = async () => {
+    // Only player 1 advances the question to avoid race conditions.
+    // Player 2 will receive the update via the realtime subscription.
+    if (playerNumber !== 1) return;
+
     const nextIdx = (room?.current_question || 0) + 1;
     if (nextIdx >= (room?.questions.length || 0)) {
       await supabase
@@ -229,12 +300,13 @@ export default function Game() {
 
     await supabase
       .from("game_rooms")
-      .update({ current_question: nextIdx })
+      .update({ current_question: nextIdx, status: "playing" })
       .eq("id", room!.id);
 
     setRoom((prev) => prev ? { ...prev, current_question: nextIdx } : prev);
     setMyAnswer(null);
     setPartnerAnswer(null);
+    setPartnerHasPicked(false);
     setRoundResult(null);
     setStatus("playing");
   };
@@ -247,6 +319,7 @@ export default function Game() {
     setSelectedTopics([]);
     setMyAnswer(null);
     setPartnerAnswer(null);
+    setPartnerHasPicked(false);
     setRoundResult(null);
     setHeartAnim("");
   };
@@ -289,7 +362,7 @@ export default function Game() {
             />
 
             <button
-              onClick={() => { setError(""); setStatus("creating"); }}
+              onClick={createRoom}
               className="pixel-btn w-full py-3 text-[10px] sm:text-xs bg-pink text-white rounded"
             >
               Create Room
@@ -481,6 +554,14 @@ export default function Game() {
               {currentQuestion.question}
             </p>
 
+            {!myAnswer && partnerHasPicked && (
+              <div className="text-center mb-3 py-2 rounded bg-purple/10">
+                <p className="text-[8px]" style={{ color: "var(--purple)" }}>
+                  {playerNumber === 1 ? room?.player2_name : room?.player1_name} has picked! Your turn!
+                </p>
+              </div>
+            )}
+
             <div className="space-y-3">
               <button
                 onClick={() => submitAnswer("A")}
@@ -556,12 +637,18 @@ export default function Game() {
               </div>
             </div>
 
-            <button
-              onClick={nextQuestion}
-              className="pixel-btn w-full py-3 text-[10px] bg-pink text-white rounded"
-            >
-              {questionNumber >= totalQuestions ? "See Results!" : "Next Question →"}
-            </button>
+            {playerNumber === 1 ? (
+              <button
+                onClick={nextQuestion}
+                className="pixel-btn w-full py-3 text-[10px] bg-pink text-white rounded"
+              >
+                {questionNumber >= totalQuestions ? "See Results!" : "Next Question →"}
+              </button>
+            ) : (
+              <p className="text-[9px] text-center opacity-60 mt-2">
+                Waiting for {room?.player1_name} to continue...
+              </p>
+            )}
           </div>
 
           <Confetti active={showConfetti} />
