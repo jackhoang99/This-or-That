@@ -570,13 +570,20 @@ export default function Game() {
 
       {/* Room code top-right */}
       {room && (roomCode || room.room_code) && (
-        <div className="fixed top-3 right-4 z-20">
+        <div className="fixed top-3 right-4 z-20 flex items-center gap-1.5">
           <div className="pixel-border-sm bg-white/90 rounded px-3 py-1.5 text-center">
             <p className="text-[7px] opacity-50">ROOM</p>
             <p className="text-[10px] font-bold tracking-[0.2em]" style={{ color: "var(--pink-dark)" }}>
               {roomCode || room.room_code}
             </p>
           </div>
+          <button
+            onClick={resetGame}
+            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 hover:bg-red-50 transition-opacity"
+            title="Leave room"
+          >
+            x
+          </button>
         </div>
       )}
 
