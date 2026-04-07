@@ -264,20 +264,48 @@ export default function Game() {
       return;
     }
 
-    // Check if rejoining as player 1
-    if (existingRoom.player1_name === name) {
-      setRoom(existingRoom);
-      setPlayerNumber(1);
-      setSelectedTopics(existingRoom.selected_topics || []);
-      setStatus(existingRoom.status === "waiting" ? "waiting" : existingRoom.status as GameStatus);
-      return;
-    }
+    // Case-insensitive name matching for rejoin
+    const nameLower = name.toLowerCase();
+    const isPlayer1 = existingRoom.player1_name?.toLowerCase() === nameLower;
+    const isPlayer2 = existingRoom.player2_name?.toLowerCase() === nameLower;
 
-    // Check if rejoining as player 2
-    if (existingRoom.player2_name === name) {
+    if (isPlayer1 || isPlayer2) {
+      // Rejoining — restore full game state
+      const pNum = isPlayer1 ? 1 : 2;
       setRoom(existingRoom);
-      setPlayerNumber(2);
+      setPlayerNumber(pNum as 1 | 2);
       setSelectedTopics(existingRoom.selected_topics || []);
+
+      // Restore answer state if mid-game
+      if (existingRoom.status === "playing" && existingRoom.questions?.length > 0) {
+        const currentQ = existingRoom.questions[existingRoom.current_question];
+        if (currentQ) {
+          // Fetch our answer for the current question
+          const { data: myAns } = await supabase
+            .from("answers")
+            .select("answer")
+            .eq("room_id", existingRoom.id)
+            .eq("question_id", currentQ.id)
+            .eq("player_number", pNum)
+            .maybeSingle();
+
+          // Fetch partner's answer for the current question
+          const { data: partnerAns } = await supabase
+            .from("answers")
+            .select("answer")
+            .eq("room_id", existingRoom.id)
+            .eq("question_id", currentQ.id)
+            .eq("player_number", pNum === 1 ? 2 : 1)
+            .maybeSingle();
+
+          if (myAns) setMyAnswer(myAns.answer);
+          if (partnerAns) {
+            setPartnerHasPicked(true);
+            setPartnerAnswer(partnerAns.answer);
+          }
+        }
+      }
+
       setStatus(existingRoom.status as GameStatus);
       return;
     }
@@ -350,18 +378,28 @@ export default function Game() {
 
     const questionId = room!.questions[room!.current_question].id;
 
-    const { error: insertErr } = await supabase.from("answers").insert({
-      room_id: room!.id,
-      question_id: questionId,
-      player_number: playerNumber,
-      answer,
-    });
+    // Check if we already answered this question (e.g. after rejoin)
+    const { data: existing } = await supabase
+      .from("answers")
+      .select("id")
+      .eq("room_id", room!.id)
+      .eq("question_id", questionId)
+      .eq("player_number", playerNumber)
+      .maybeSingle();
 
-    if (insertErr) {
-      // If insert failed, reset so user can retry
-      setMyAnswer(null);
-      setError("Failed to submit answer. Try again!");
-      return;
+    if (!existing) {
+      const { error: insertErr } = await supabase.from("answers").insert({
+        room_id: room!.id,
+        question_id: questionId,
+        player_number: playerNumber,
+        answer,
+      });
+
+      if (insertErr) {
+        setMyAnswer(null);
+        setError("Failed to submit answer. Try again!");
+        return;
+      }
     }
 
     // Check if partner already answered (use maybeSingle to avoid error when no rows)
