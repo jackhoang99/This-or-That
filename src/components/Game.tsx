@@ -276,7 +276,7 @@ export default function Game() {
     }
     setError("");
 
-    const gameQuestions = getRandomQuestions(selectedTopics, 10);
+    const gameQuestions = getRandomQuestions(selectedTopics, 8);
 
     await supabase
       .from("game_rooms")
