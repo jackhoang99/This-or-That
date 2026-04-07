@@ -95,6 +95,11 @@ export default function Game() {
           const updated = payload.new as GameRoom;
           setRoom(updated);
 
+          // Sync topic selections from the other player
+          if (updated.selected_topics) {
+            setSelectedTopics(updated.selected_topics);
+          }
+
           const currentStatus = statusRef.current;
           if (updated.status === "selecting_topics" && (currentStatus === "waiting" || currentStatus === "finished")) {
             setSelectedTopics([]);
@@ -263,10 +268,19 @@ export default function Game() {
     setStatus("selecting_topics");
   };
 
-  const toggleTopic = (topicId: string) => {
-    setSelectedTopics((prev) =>
-      prev.includes(topicId) ? prev.filter((t) => t !== topicId) : [...prev, topicId]
-    );
+  const toggleTopic = async (topicId: string) => {
+    const updated = selectedTopics.includes(topicId)
+      ? selectedTopics.filter((t) => t !== topicId)
+      : [...selectedTopics, topicId];
+    setSelectedTopics(updated);
+
+    // Sync to DB so the other player sees the selection
+    if (room) {
+      await supabase
+        .from("game_rooms")
+        .update({ selected_topics: updated })
+        .eq("id", room.id);
+    }
   };
 
   const startGame = async () => {
@@ -588,14 +602,18 @@ export default function Game() {
               ))}
             </div>
 
-            {playerNumber === 1 || playerNumber === 2 ? (
+            {playerNumber === 1 ? (
               <button
                 onClick={startGame}
                 className="pixel-btn w-full py-3 mt-4 text-[10px] sm:text-xs bg-pink text-white rounded"
               >
                 Start Game! ({selectedTopics.length} topics)
               </button>
-            ) : null}
+            ) : (
+              <p className="text-[9px] text-center opacity-60 mt-4">
+                Waiting for {room?.player1_name} to start the game...
+              </p>
+            )}
           </div>
           {error && <p className="text-[9px] text-center text-coral">{error}</p>}
         </div>
