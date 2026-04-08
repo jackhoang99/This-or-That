@@ -11,8 +11,8 @@ create table if not exists game_rooms (
   current_question integer default 0,
   questions jsonb default '[]',
   status text default 'waiting', -- waiting, customizing, selecting_topics, playing, finished
-  player1_outfit text default 'pink_hoodie',
-  player2_outfit text default 'blue_tee',
+  player1_outfit text default 'red_puffer',
+  player2_outfit text default 'blue_puffer',
   player1_pet text default 'cat',
   player2_pet text default 'dog',
   player1_room text default 'pink_cozy',

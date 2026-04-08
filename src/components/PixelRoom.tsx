@@ -4,7 +4,6 @@ export interface OutfitOption {
   id: string;
   label: string;
   color: string;
-  emoji: string;
 }
 
 export interface PetOption {
@@ -47,17 +46,18 @@ export const CHARACTERS: CharacterOption[] = [
   { id: "zara",  label: "Zara",  skin: "#5c3317", hair: "#2d1a05", hairStyle: "bun"      },
 ];
 
-// Unified wardrobe — both players choose from the same list
+// Unified wardrobe — pixel-art garment sprites; both players pick from this list.
+// `color` drives the character's body fill in the room scene.
 export const OUTFITS: OutfitOption[] = [
-  { id: "pink_hoodie", label: "Pink", color: "#ff6b9d", emoji: "👚" },
-  { id: "purple_top", label: "Purple", color: "#c084fc", emoji: "👚" },
-  { id: "red_dress", label: "Red", color: "#ef5350", emoji: "👗" },
-  { id: "green_top", label: "Green", color: "#66bb6a", emoji: "👚" },
-  { id: "yellow_top", label: "Yellow", color: "#ffd54f", emoji: "👕" },
-  { id: "blue_tee", label: "Blue", color: "#42a5f5", emoji: "👕" },
-  { id: "white_tee", label: "White", color: "#fafafa", emoji: "👕" },
-  { id: "brown_jacket", label: "Jacket", color: "#8d6e63", emoji: "🧥" },
-  { id: "black_tee", label: "Black", color: "#424242", emoji: "👕" },
+  { id: "red_puffer",   label: "Red Puffer",   color: "#ef5350" },
+  { id: "blue_puffer",  label: "Blue Puffer",  color: "#5c6bc0" },
+  { id: "denim_shirt",  label: "Denim Shirt",  color: "#5e84b0" },
+  { id: "heart_tee",    label: "Heart Tee",    color: "#fafafa" },
+  { id: "leather",      label: "Leather",      color: "#2a2a2a" },
+  { id: "pink_dress",   label: "Pink Dress",   color: "#ff6b9d" },
+  { id: "yellow_dress", label: "Sun Dress",    color: "#ffd54f" },
+  { id: "overalls",     label: "Overalls",     color: "#4a6fa5" },
+  { id: "denim_shorts", label: "Shorts",       color: "#5e84b0" },
 ];
 
 export const PETS: PetOption[] = [
@@ -470,6 +470,314 @@ export function PetSprite({ petId }: { petId: string }) {
       style={{ imageRendering: "pixelated" }}
     >
       <PetGroup petId={petId} />
+    </svg>
+  );
+}
+
+// =====================================================================
+// OUTFIT SPRITES — pixel-art garments. Each ~14x14 SVG group.
+// =====================================================================
+
+const OUTLINE = "#3d2818";
+
+function PufferJacket({ main, dark, hood }: { main: string; dark: string; hood: string }) {
+  return (
+    <g>
+      {/* hood */}
+      <rect x="4" y="0" width="6" height="1" fill={OUTLINE} />
+      <rect x="3" y="1" width="8" height="1" fill={OUTLINE} />
+      <rect x="4" y="1" width="6" height="1" fill={hood} />
+      {/* shoulders */}
+      <rect x="2" y="2" width="10" height="1" fill={OUTLINE} />
+      {/* sleeves */}
+      <rect x="0" y="3" width="1" height="6" fill={OUTLINE} />
+      <rect x="13" y="3" width="1" height="6" fill={OUTLINE} />
+      <rect x="0" y="2" width="2" height="1" fill={OUTLINE} />
+      <rect x="12" y="2" width="2" height="1" fill={OUTLINE} />
+      <rect x="1" y="3" width="1" height="6" fill={main} />
+      <rect x="12" y="3" width="1" height="6" fill={main} />
+      {/* cuffs */}
+      <rect x="0" y="9" width="2" height="1" fill={OUTLINE} />
+      <rect x="12" y="9" width="2" height="1" fill={OUTLINE} />
+      {/* body */}
+      <rect x="2" y="3" width="10" height="9" fill={main} />
+      <rect x="1" y="3" width="1" height="9" fill={OUTLINE} />
+      <rect x="12" y="3" width="1" height="9" fill={OUTLINE} />
+      <rect x="2" y="12" width="10" height="1" fill={OUTLINE} />
+      {/* quilted seams */}
+      <rect x="2" y="6" width="10" height="1" fill={dark} />
+      <rect x="2" y="9" width="10" height="1" fill={dark} />
+      {/* zipper */}
+      <rect x="6" y="3" width="1" height="9" fill={OUTLINE} />
+      <rect x="7" y="3" width="1" height="9" fill={dark} />
+      {/* highlight */}
+      <rect x="3" y="3" width="3" height="1" fill="#fff" opacity="0.25" />
+    </g>
+  );
+}
+
+function RedPufferSprite()  { return <PufferJacket main="#ef5350" dark="#b71c1c" hood="#ef5350" />; }
+function BluePufferSprite() { return <PufferJacket main="#5c6bc0" dark="#283593" hood="#5c6bc0" />; }
+
+function DenimShirtSprite() {
+  const B = "#5e84b0", DB = "#3a5680", W = "#fafafa";
+  return (
+    <g>
+      {/* collar */}
+      <rect x="5" y="0" width="2" height="1" fill={OUTLINE} />
+      <rect x="7" y="0" width="2" height="1" fill={OUTLINE} />
+      <rect x="4" y="1" width="2" height="1" fill={B} />
+      <rect x="8" y="1" width="2" height="1" fill={B} />
+      <rect x="4" y="1" width="1" height="1" fill={OUTLINE} />
+      <rect x="9" y="1" width="1" height="1" fill={OUTLINE} />
+      <rect x="6" y="1" width="2" height="1" fill={W} />
+      {/* shoulders */}
+      <rect x="2" y="2" width="10" height="1" fill={OUTLINE} />
+      {/* sleeves */}
+      <rect x="0" y="2" width="2" height="1" fill={OUTLINE} />
+      <rect x="12" y="2" width="2" height="1" fill={OUTLINE} />
+      <rect x="0" y="3" width="1" height="6" fill={OUTLINE} />
+      <rect x="13" y="3" width="1" height="6" fill={OUTLINE} />
+      <rect x="1" y="3" width="1" height="6" fill={B} />
+      <rect x="12" y="3" width="1" height="6" fill={B} />
+      <rect x="0" y="9" width="2" height="1" fill={OUTLINE} />
+      <rect x="12" y="9" width="2" height="1" fill={OUTLINE} />
+      {/* body */}
+      <rect x="1" y="3" width="1" height="10" fill={OUTLINE} />
+      <rect x="12" y="3" width="1" height="10" fill={OUTLINE} />
+      <rect x="2" y="3" width="10" height="9" fill={B} />
+      <rect x="2" y="12" width="10" height="1" fill={OUTLINE} />
+      {/* shading */}
+      <rect x="2" y="3" width="1" height="9" fill={DB} />
+      <rect x="11" y="3" width="1" height="9" fill={DB} />
+      {/* button placket */}
+      <rect x="6" y="3" width="2" height="9" fill={DB} />
+      <rect x="6" y="4" width="1" height="1" fill={W} />
+      <rect x="6" y="6" width="1" height="1" fill={W} />
+      <rect x="6" y="8" width="1" height="1" fill={W} />
+      <rect x="6" y="10" width="1" height="1" fill={W} />
+      {/* chest pocket */}
+      <rect x="3" y="5" width="2" height="2" fill={DB} />
+    </g>
+  );
+}
+
+function HeartTeeSprite() {
+  const W = "#fafafa", G = "#dcdcdc", R = "#ef5350";
+  return (
+    <g>
+      {/* neckline */}
+      <rect x="5" y="0" width="4" height="1" fill={OUTLINE} />
+      <rect x="5" y="1" width="4" height="1" fill={G} />
+      {/* shoulders */}
+      <rect x="2" y="1" width="3" height="1" fill={OUTLINE} />
+      <rect x="9" y="1" width="3" height="1" fill={OUTLINE} />
+      {/* sleeves */}
+      <rect x="0" y="2" width="2" height="1" fill={OUTLINE} />
+      <rect x="12" y="2" width="2" height="1" fill={OUTLINE} />
+      <rect x="0" y="3" width="1" height="3" fill={OUTLINE} />
+      <rect x="13" y="3" width="1" height="3" fill={OUTLINE} />
+      <rect x="1" y="3" width="1" height="3" fill={W} />
+      <rect x="12" y="3" width="1" height="3" fill={W} />
+      <rect x="0" y="6" width="2" height="1" fill={OUTLINE} />
+      <rect x="12" y="6" width="2" height="1" fill={OUTLINE} />
+      {/* body */}
+      <rect x="1" y="2" width="1" height="11" fill={OUTLINE} />
+      <rect x="12" y="2" width="1" height="11" fill={OUTLINE} />
+      <rect x="2" y="2" width="10" height="10" fill={W} />
+      <rect x="2" y="12" width="10" height="1" fill={OUTLINE} />
+      {/* shading */}
+      <rect x="2" y="2" width="1" height="10" fill={G} />
+      {/* heart */}
+      <rect x="5" y="5" width="1" height="1" fill={R} />
+      <rect x="8" y="5" width="1" height="1" fill={R} />
+      <rect x="4" y="6" width="6" height="2" fill={R} />
+      <rect x="5" y="8" width="4" height="1" fill={R} />
+      <rect x="6" y="9" width="2" height="1" fill={R} />
+    </g>
+  );
+}
+
+function LeatherJacketSprite() {
+  const B = "#2a2a2a", DG = "#0a0a0a", S = "#9e9e9e";
+  return (
+    <g>
+      {/* collar/lapels (popped) */}
+      <rect x="3" y="1" width="3" height="2" fill={OUTLINE} />
+      <rect x="8" y="1" width="3" height="2" fill={OUTLINE} />
+      <rect x="3" y="2" width="2" height="1" fill={B} />
+      <rect x="9" y="2" width="2" height="1" fill={B} />
+      {/* shoulders */}
+      <rect x="2" y="2" width="10" height="1" fill={OUTLINE} />
+      {/* sleeves */}
+      <rect x="0" y="2" width="2" height="1" fill={OUTLINE} />
+      <rect x="12" y="2" width="2" height="1" fill={OUTLINE} />
+      <rect x="0" y="3" width="1" height="6" fill={OUTLINE} />
+      <rect x="13" y="3" width="1" height="6" fill={OUTLINE} />
+      <rect x="1" y="3" width="1" height="6" fill={B} />
+      <rect x="12" y="3" width="1" height="6" fill={B} />
+      <rect x="0" y="9" width="2" height="1" fill={S} />
+      <rect x="12" y="9" width="2" height="1" fill={S} />
+      {/* body */}
+      <rect x="1" y="3" width="1" height="10" fill={OUTLINE} />
+      <rect x="12" y="3" width="1" height="10" fill={OUTLINE} />
+      <rect x="2" y="3" width="10" height="9" fill={B} />
+      <rect x="2" y="12" width="10" height="1" fill={OUTLINE} />
+      {/* shoulder highlight */}
+      <rect x="3" y="3" width="8" height="1" fill="#3d3d3d" />
+      <rect x="3" y="3" width="3" height="1" fill={S} opacity="0.5" />
+      {/* lapels */}
+      <rect x="5" y="3" width="1" height="4" fill={DG} />
+      <rect x="8" y="3" width="1" height="4" fill={DG} />
+      {/* asymmetric zipper */}
+      <rect x="8" y="4" width="1" height="8" fill={S} />
+      {/* zipper teeth dots */}
+      <rect x="8" y="5" width="1" height="1" fill={DG} />
+      <rect x="8" y="7" width="1" height="1" fill={DG} />
+      <rect x="8" y="9" width="1" height="1" fill={DG} />
+      {/* belt */}
+      <rect x="2" y="11" width="10" height="1" fill={DG} />
+    </g>
+  );
+}
+
+function DressSprite({ main, dark, light }: { main: string; dark: string; light: string }) {
+  return (
+    <g>
+      {/* straps */}
+      <rect x="4" y="0" width="2" height="2" fill={OUTLINE} />
+      <rect x="8" y="0" width="2" height="2" fill={OUTLINE} />
+      <rect x="4" y="0" width="2" height="2" fill={main} />
+      <rect x="8" y="0" width="2" height="2" fill={main} />
+      <rect x="4" y="0" width="1" height="2" fill={OUTLINE} />
+      <rect x="9" y="0" width="1" height="2" fill={OUTLINE} />
+      {/* bodice top */}
+      <rect x="3" y="2" width="8" height="1" fill={OUTLINE} />
+      <rect x="2" y="3" width="10" height="1" fill={OUTLINE} />
+      <rect x="2" y="3" width="1" height="3" fill={OUTLINE} />
+      <rect x="11" y="3" width="1" height="3" fill={OUTLINE} />
+      <rect x="3" y="3" width="8" height="3" fill={main} />
+      {/* bodice highlight */}
+      <rect x="3" y="3" width="1" height="3" fill={light} />
+      {/* waistband */}
+      <rect x="2" y="6" width="10" height="1" fill={dark} />
+      {/* skirt — A-line flare */}
+      <rect x="2" y="7" width="10" height="1" fill={OUTLINE} />
+      <rect x="1" y="7" width="1" height="1" fill={OUTLINE} />
+      <rect x="12" y="7" width="1" height="1" fill={OUTLINE} />
+      <rect x="1" y="8" width="12" height="3" fill={main} />
+      <rect x="0" y="8" width="1" height="3" fill={OUTLINE} />
+      <rect x="13" y="8" width="1" height="3" fill={OUTLINE} />
+      <rect x="0" y="11" width="14" height="1" fill={OUTLINE} />
+      <rect x="0" y="11" width="14" height="1" fill={dark} />
+      <rect x="0" y="12" width="14" height="1" fill={OUTLINE} />
+      {/* skirt highlight */}
+      <rect x="1" y="8" width="2" height="3" fill={light} />
+      {/* skirt shading */}
+      <rect x="11" y="8" width="2" height="3" fill={dark} />
+    </g>
+  );
+}
+
+function PinkDressSprite()   { return <DressSprite main="#ff6b9d" dark="#c2185b" light="#ffb3cc" />; }
+function YellowDressSprite() { return <DressSprite main="#ffd54f" dark="#f9a825" light="#fff59d" />; }
+
+function OverallsSprite() {
+  const B = "#4a6fa5", DB = "#283b6b", S = "#c2a878";
+  return (
+    <g>
+      {/* shoulder straps */}
+      <rect x="3" y="0" width="2" height="6" fill={OUTLINE} />
+      <rect x="9" y="0" width="2" height="6" fill={OUTLINE} />
+      <rect x="3" y="0" width="2" height="6" fill={B} />
+      <rect x="9" y="0" width="2" height="6" fill={B} />
+      <rect x="3" y="0" width="1" height="6" fill={DB} />
+      <rect x="9" y="0" width="1" height="6" fill={DB} />
+      {/* buckles */}
+      <rect x="3" y="2" width="2" height="1" fill={S} />
+      <rect x="9" y="2" width="2" height="1" fill={S} />
+      {/* bib */}
+      <rect x="4" y="3" width="6" height="1" fill={OUTLINE} />
+      <rect x="4" y="4" width="6" height="3" fill={B} />
+      <rect x="4" y="4" width="1" height="3" fill={DB} />
+      {/* pocket on bib */}
+      <rect x="6" y="5" width="2" height="1" fill={DB} />
+      {/* waist */}
+      <rect x="2" y="6" width="10" height="1" fill={OUTLINE} />
+      <rect x="1" y="7" width="12" height="1" fill={OUTLINE} />
+      {/* pants */}
+      <rect x="1" y="8" width="12" height="4" fill={B} />
+      <rect x="0" y="8" width="1" height="4" fill={OUTLINE} />
+      <rect x="13" y="8" width="1" height="4" fill={OUTLINE} />
+      {/* leg gap */}
+      <rect x="6" y="8" width="2" height="4" fill={OUTLINE} />
+      <rect x="7" y="8" width="1" height="4" fill={DB} />
+      {/* cuffs */}
+      <rect x="0" y="12" width="14" height="1" fill={OUTLINE} />
+      {/* shading */}
+      <rect x="1" y="8" width="1" height="4" fill={DB} />
+      <rect x="12" y="8" width="1" height="4" fill={DB} />
+    </g>
+  );
+}
+
+function DenimShortsSprite() {
+  const B = "#5e84b0", DB = "#3a5680", R = "#ef5350";
+  return (
+    <g>
+      {/* waistband */}
+      <rect x="1" y="2" width="12" height="1" fill={OUTLINE} />
+      <rect x="1" y="3" width="12" height="2" fill={B} />
+      <rect x="1" y="3" width="12" height="1" fill={DB} />
+      {/* drawstring */}
+      <rect x="6" y="2" width="2" height="1" fill={R} />
+      <rect x="5" y="3" width="1" height="1" fill={R} />
+      <rect x="8" y="3" width="1" height="1" fill={R} />
+      <rect x="6" y="4" width="2" height="1" fill={R} />
+      {/* shorts body */}
+      <rect x="0" y="5" width="14" height="1" fill={OUTLINE} />
+      <rect x="0" y="5" width="1" height="6" fill={OUTLINE} />
+      <rect x="13" y="5" width="1" height="6" fill={OUTLINE} />
+      <rect x="1" y="5" width="12" height="6" fill={B} />
+      <rect x="0" y="11" width="14" height="1" fill={OUTLINE} />
+      {/* leg split */}
+      <rect x="6" y="6" width="2" height="6" fill={OUTLINE} />
+      <rect x="7" y="6" width="1" height="5" fill={DB} />
+      {/* shading */}
+      <rect x="1" y="5" width="1" height="6" fill={DB} />
+      <rect x="12" y="5" width="1" height="6" fill={DB} />
+      {/* pockets */}
+      <rect x="2" y="6" width="2" height="2" fill={DB} />
+      <rect x="10" y="6" width="2" height="2" fill={DB} />
+    </g>
+  );
+}
+
+export function OutfitGroup({ outfitId }: { outfitId: string }) {
+  switch (outfitId) {
+    case "red_puffer":   return <RedPufferSprite />;
+    case "blue_puffer":  return <BluePufferSprite />;
+    case "denim_shirt":  return <DenimShirtSprite />;
+    case "heart_tee":    return <HeartTeeSprite />;
+    case "leather":      return <LeatherJacketSprite />;
+    case "pink_dress":   return <PinkDressSprite />;
+    case "yellow_dress": return <YellowDressSprite />;
+    case "overalls":     return <OverallsSprite />;
+    case "denim_shorts": return <DenimShortsSprite />;
+    default:             return <RedPufferSprite />;
+  }
+}
+
+// Standalone outfit sprite for picker tiles. Pure SVG, scales with parent.
+export function OutfitSprite({ outfitId }: { outfitId: string }) {
+  return (
+    <svg
+      viewBox="0 0 14 14"
+      shapeRendering="crispEdges"
+      className="w-full h-full"
+      style={{ imageRendering: "pixelated" }}
+    >
+      <OutfitGroup outfitId={outfitId} />
     </svg>
   );
 }
