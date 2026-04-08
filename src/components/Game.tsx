@@ -8,7 +8,7 @@ import Confetti from "./Confetti";
 import FloatingHearts from "./FloatingHearts";
 import PixelHourglass from "./PixelHourglass";
 import PixelClouds from "./PixelClouds";
-import PixelRoom, { HER_OUTFITS, HIS_OUTFITS, PETS } from "./PixelRoom";
+import PixelRoom, { OUTFITS, PETS, ROOM_THEMES } from "./PixelRoom";
 
 type GameStatus = "home" | "creating" | "joining" | "waiting" | "customizing" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
 
@@ -26,6 +26,8 @@ interface GameRoom {
   player2_outfit?: string;
   player1_pet?: string;
   player2_pet?: string;
+  player1_room?: string;
+  player2_room?: string;
   player1_ready?: boolean;
   player2_ready?: boolean;
 }
@@ -445,6 +447,13 @@ export default function Game() {
     await supabase.from("game_rooms").update({ [field]: petId }).eq("id", room.id);
   };
 
+  const updateRoomTheme = async (themeId: string) => {
+    if (!room) return;
+    const field = playerNumber === 1 ? "player1_room" : "player2_room";
+    setRoom((prev) => (prev ? { ...prev, [field]: themeId } : prev));
+    await supabase.from("game_rooms").update({ [field]: themeId }).eq("id", room.id);
+  };
+
   const toggleReady = async () => {
     if (!room) return;
     const field = playerNumber === 1 ? "player1_ready" : "player2_ready";
@@ -822,10 +831,9 @@ export default function Game() {
 
       {/* CUSTOMIZING (Scene 2) */}
       {status === "customizing" && room && (() => {
-        const mySide: "her" | "his" = playerNumber === 1 ? "her" : "his";
-        const myOutfitList = mySide === "her" ? HER_OUTFITS : HIS_OUTFITS;
         const myOutfitId = playerNumber === 1 ? (room.player1_outfit || "pink_hoodie") : (room.player2_outfit || "blue_tee");
         const myPetId = playerNumber === 1 ? (room.player1_pet || "cat") : (room.player2_pet || "dog");
+        const myThemeId = playerNumber === 1 ? (room.player1_room || "pink_cozy") : (room.player2_room || "blue_chill");
         const meReady = playerNumber === 1 ? !!room.player1_ready : !!room.player2_ready;
         const partnerReady = playerNumber === 1 ? !!room.player2_ready : !!room.player1_ready;
 
@@ -836,18 +844,15 @@ export default function Game() {
                 Connecting Love...
               </p>
               <p className="text-[7px] lg:text-[10px] opacity-60 mt-0.5">
-                Customize your side!
+                Pick your bedroom!
               </p>
             </div>
 
             {/* Side-by-side rooms */}
             <div className="grid grid-cols-2 gap-2 lg:gap-4">
               <div className="space-y-1">
-                <p className="text-[7px] lg:text-[10px] text-center opacity-70 tracking-wide">
-                  HER SIDE — BEDROOM
-                </p>
                 <PixelRoom
-                  side="her"
+                  themeId={room.player1_room || "pink_cozy"}
                   outfitId={room.player1_outfit || "pink_hoodie"}
                   petId={room.player1_pet || "cat"}
                   playerName={room.player1_name}
@@ -858,11 +863,8 @@ export default function Game() {
                 )}
               </div>
               <div className="space-y-1">
-                <p className="text-[7px] lg:text-[10px] text-center opacity-70 tracking-wide">
-                  HIS SIDE — LIVING ROOM
-                </p>
                 <PixelRoom
-                  side="his"
+                  themeId={room.player2_room || "blue_chill"}
                   outfitId={room.player2_outfit || "blue_tee"}
                   petId={room.player2_pet || "dog"}
                   playerName={room.player2_name || "..."}
@@ -877,9 +879,29 @@ export default function Game() {
             {/* My customization controls */}
             <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-4 space-y-3">
               <div>
+                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">BEDROOM</p>
+                <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-1">
+                  {ROOM_THEMES.map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => updateRoomTheme(t.id)}
+                      disabled={meReady}
+                      className={`shrink-0 pixel-border-sm rounded w-9 h-9 lg:w-11 lg:h-11 flex flex-col items-center justify-center text-[6px] lg:text-[7px] ${
+                        myThemeId === t.id ? "ring-2 ring-pink-dark" : ""
+                      } ${meReady ? "opacity-50" : "hover:brightness-110"}`}
+                      style={{ backgroundColor: t.swatch, color: "#fff", textShadow: "1px 1px 0 rgba(0,0,0,0.4)" }}
+                      title={t.name}
+                    >
+                      {t.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
                 <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">WARDROBE</p>
                 <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-1">
-                  {myOutfitList.map((o) => (
+                  {OUTFITS.map((o) => (
                     <button
                       key={o.id}
                       onClick={() => updateOutfit(o.id)}

@@ -1,7 +1,5 @@
 "use client";
 
-export type RoomSide = "her" | "his";
-
 export interface OutfitOption {
   id: string;
   label: string;
@@ -13,186 +11,385 @@ export interface PetOption {
   id: string;
   label: string;
   emoji: string;
+  body: string;
+  belly: string;
+  ear: string;
 }
 
-export const HER_OUTFITS: OutfitOption[] = [
-  { id: "pink_hoodie", label: "Pink Hoodie", color: "#ff6b9d", emoji: "👚" },
-  { id: "purple_top", label: "Purple Top", color: "#c084fc", emoji: "👚" },
-  { id: "red_dress", label: "Red Dress", color: "#ef5350", emoji: "👗" },
-  { id: "green_top", label: "Green Top", color: "#66bb6a", emoji: "👚" },
-  { id: "yellow_top", label: "Yellow Top", color: "#ffd54f", emoji: "👚" },
-  { id: "blue_top", label: "Blue Top", color: "#64b5f6", emoji: "👚" },
-];
+export interface RoomTheme {
+  id: string;
+  name: string;
+  swatch: string;
+  wall: string;
+  wallStripe: string;
+  floor: string;
+  floorPlank: string;
+  bedFrame: string;
+  bedSheet: string;
+  bedPillow: string;
+  bedQuilt: string;
+  rug: string;
+  rugAccent: string;
+}
 
-export const HIS_OUTFITS: OutfitOption[] = [
-  { id: "blue_tee", label: "Blue Tee", color: "#42a5f5", emoji: "👕" },
-  { id: "white_tee", label: "White Tee", color: "#fafafa", emoji: "👕" },
+// Unified wardrobe — both players choose from the same list
+export const OUTFITS: OutfitOption[] = [
+  { id: "pink_hoodie", label: "Pink", color: "#ff6b9d", emoji: "👚" },
+  { id: "purple_top", label: "Purple", color: "#c084fc", emoji: "👚" },
+  { id: "red_dress", label: "Red", color: "#ef5350", emoji: "👗" },
+  { id: "green_top", label: "Green", color: "#66bb6a", emoji: "👚" },
+  { id: "yellow_top", label: "Yellow", color: "#ffd54f", emoji: "👕" },
+  { id: "blue_tee", label: "Blue", color: "#42a5f5", emoji: "👕" },
+  { id: "white_tee", label: "White", color: "#fafafa", emoji: "👕" },
   { id: "brown_jacket", label: "Jacket", color: "#8d6e63", emoji: "🧥" },
-  { id: "green_tee", label: "Green Tee", color: "#66bb6a", emoji: "👕" },
-  { id: "red_tee", label: "Red Tee", color: "#ef5350", emoji: "👕" },
-  { id: "black_tee", label: "Black Tee", color: "#424242", emoji: "👕" },
+  { id: "black_tee", label: "Black", color: "#424242", emoji: "👕" },
 ];
 
 export const PETS: PetOption[] = [
-  { id: "cat", label: "Cat", emoji: "🐱" },
-  { id: "dog", label: "Dog", emoji: "🐶" },
-  { id: "bunny", label: "Bunny", emoji: "🐰" },
-  { id: "hamster", label: "Hamster", emoji: "🐹" },
-  { id: "fox", label: "Fox", emoji: "🦊" },
-  { id: "panda", label: "Panda", emoji: "🐼" },
+  { id: "cat", label: "Cat", emoji: "🐱", body: "#ffa726", belly: "#fff5e1", ear: "#ef6c00" },
+  { id: "dog", label: "Dog", emoji: "🐶", body: "#deb887", belly: "#fff5e1", ear: "#8b4513" },
+  { id: "bunny", label: "Bunny", emoji: "🐰", body: "#fafafa", belly: "#ffd6e4", ear: "#e0e0e0" },
+  { id: "hamster", label: "Hamster", emoji: "🐹", body: "#d4a574", belly: "#fff5e1", ear: "#8b6435" },
+  { id: "fox", label: "Fox", emoji: "🦊", body: "#ef6c00", belly: "#fff5e1", ear: "#bf360c" },
+  { id: "panda", label: "Panda", emoji: "🐼", body: "#fafafa", belly: "#fafafa", ear: "#1a1a1a" },
 ];
 
-export function getOutfit(side: RoomSide, id: string): OutfitOption {
-  const list = side === "her" ? HER_OUTFITS : HIS_OUTFITS;
-  return list.find((o) => o.id === id) ?? list[0];
+export const ROOM_THEMES: RoomTheme[] = [
+  {
+    id: "pink_cozy",
+    name: "Pink",
+    swatch: "#ff6b9d",
+    wall: "#ffd6e4",
+    wallStripe: "#ff9ec5",
+    floor: "#d4a574",
+    floorPlank: "#a87a52",
+    bedFrame: "#8b4513",
+    bedSheet: "#ffb3cc",
+    bedPillow: "#ffe4ec",
+    bedQuilt: "#ff6b9d",
+    rug: "#c084fc",
+    rugAccent: "#e8d5f5",
+  },
+  {
+    id: "purple_dream",
+    name: "Purple",
+    swatch: "#c084fc",
+    wall: "#e8d5f5",
+    wallStripe: "#c084fc",
+    floor: "#7b4f2a",
+    floorPlank: "#5d2f0a",
+    bedFrame: "#3d1f4f",
+    bedSheet: "#d4b3f5",
+    bedPillow: "#fff5e1",
+    bedQuilt: "#9b59b6",
+    rug: "#ff6b9d",
+    rugAccent: "#ffd6e4",
+  },
+  {
+    id: "blue_chill",
+    name: "Blue",
+    swatch: "#42a5f5",
+    wall: "#d6e8f5",
+    wallStripe: "#a8d8ea",
+    floor: "#cfd8dc",
+    floorPlank: "#90a4ae",
+    bedFrame: "#37474f",
+    bedSheet: "#a8d8ea",
+    bedPillow: "#ffffff",
+    bedQuilt: "#5fa8d3",
+    rug: "#37474f",
+    rugAccent: "#a8d8ea",
+  },
+  {
+    id: "green_garden",
+    name: "Green",
+    swatch: "#66bb6a",
+    wall: "#d4e6c1",
+    wallStripe: "#a8e6cf",
+    floor: "#c19068",
+    floorPlank: "#8b6435",
+    bedFrame: "#3d2818",
+    bedSheet: "#a8e6cf",
+    bedPillow: "#ffffff",
+    bedQuilt: "#66bb6a",
+    rug: "#7cb342",
+    rugAccent: "#fffa90",
+  },
+  {
+    id: "yellow_sunny",
+    name: "Yellow",
+    swatch: "#ffd54f",
+    wall: "#fff5c4",
+    wallStripe: "#ffe66d",
+    floor: "#deb887",
+    floorPlank: "#a87a52",
+    bedFrame: "#8b4513",
+    bedSheet: "#ffe66d",
+    bedPillow: "#ffffff",
+    bedQuilt: "#ffa726",
+    rug: "#ffcba4",
+    rugAccent: "#ff8a80",
+  },
+  {
+    id: "red_bold",
+    name: "Red",
+    swatch: "#ef5350",
+    wall: "#ffcdd2",
+    wallStripe: "#ef5350",
+    floor: "#5d2f0a",
+    floorPlank: "#3d1f0a",
+    bedFrame: "#1a0a05",
+    bedSheet: "#ef9a9a",
+    bedPillow: "#fff5e1",
+    bedQuilt: "#b71c1c",
+    rug: "#212121",
+    rugAccent: "#ef5350",
+  },
+];
+
+export function getOutfit(id: string): OutfitOption {
+  return OUTFITS.find((o) => o.id === id) ?? OUTFITS[0];
 }
 
 export function getPet(id: string): PetOption {
   return PETS.find((p) => p.id === id) ?? PETS[0];
 }
 
+export function getRoomTheme(id: string): RoomTheme {
+  return ROOM_THEMES.find((t) => t.id === id) ?? ROOM_THEMES[0];
+}
+
 interface PixelRoomProps {
-  side: RoomSide;
+  themeId: string;
   outfitId: string;
   petId: string;
   playerName: string;
   isMe?: boolean;
 }
 
-export default function PixelRoom({ side, outfitId, petId, playerName, isMe }: PixelRoomProps) {
-  const outfit = getOutfit(side, outfitId);
+// 80x70 viewBox — each unit is one "pixel"; image-rendering: pixelated keeps it crisp.
+export default function PixelRoom({ themeId, outfitId, petId, playerName, isMe }: PixelRoomProps) {
+  const theme = getRoomTheme(themeId);
+  const outfit = getOutfit(outfitId);
   const pet = getPet(petId);
-
-  const wallStyle =
-    side === "her"
-      ? {
-          background:
-            "repeating-linear-gradient(0deg, #ffd6e0 0 8px, #f5c4d2 8px 9px)",
-        }
-      : {
-          background:
-            "repeating-linear-gradient(0deg, #f5e6c8 0 8px, #e8d5b0 8px 9px)",
-        };
-
-  const floorStyle =
-    side === "her"
-      ? {
-          background:
-            "repeating-linear-gradient(90deg, #c19068 0 14px, #a87a52 14px 16px)",
-        }
-      : {
-          background:
-            "repeating-linear-gradient(90deg, #6b4423 0 14px, #523318 14px 16px)",
-        };
+  const dark = "#3d2818";
 
   return (
     <div
-      className={`relative w-full aspect-[5/4] pixel-border-sm rounded-lg overflow-hidden ${
-        isMe ? "ring-2 ring-pink ring-offset-2 ring-offset-white/40" : ""
+      className={`relative pixel-border-sm rounded-lg overflow-hidden ${
+        isMe ? "ring-2 ring-pink-dark ring-offset-2 ring-offset-white/40" : ""
       }`}
-      style={{ imageRendering: "pixelated" }}
     >
-      {/* Wall */}
-      <div className="absolute top-0 left-0 right-0 h-[62%]" style={wallStyle} />
-      {/* Floor */}
-      <div className="absolute bottom-0 left-0 right-0 h-[38%]" style={floorStyle} />
+      <svg
+        viewBox="0 0 80 70"
+        shapeRendering="crispEdges"
+        className="block w-full h-auto"
+        style={{ imageRendering: "pixelated" }}
+      >
+        {/* WALL */}
+        <rect x="0" y="0" width="80" height="28" fill={theme.wall} />
+        {Array.from({ length: 20 }).map((_, i) => (
+          <rect key={`ws-${i}`} x={i * 4 + 1} y="0" width="1" height="28" fill={theme.wallStripe} />
+        ))}
 
-      {side === "her" ? (
-        <>
-          {/* Fairy lights string */}
-          <div className="absolute top-1 left-2 right-2 flex justify-between text-[10px]">
-            <span>✨</span>
-            <span>•</span>
-            <span>✨</span>
-            <span>•</span>
-            <span>✨</span>
-            <span>•</span>
-            <span>✨</span>
-          </div>
+        {/* WALL/FLOOR BORDER */}
+        <rect x="0" y="28" width="80" height="2" fill={dark} />
 
-          {/* Window with star */}
-          <div className="absolute top-3 right-3 w-10 h-10 border-[3px] border-[#4a3548] bg-[#1a2350] flex items-center justify-center">
-            <span className="text-yellow-200 text-[10px]">★</span>
-            <div className="absolute inset-0 border-r-[3px] border-b-[3px] border-[#4a3548]" style={{ borderRightWidth: 0, borderBottomWidth: 0 }} />
-            <div className="absolute top-1/2 left-0 right-0 h-[2px] bg-[#4a3548]" />
-            <div className="absolute left-1/2 top-0 bottom-0 w-[2px] bg-[#4a3548]" />
-          </div>
+        {/* FLOOR */}
+        <rect x="0" y="30" width="80" height="40" fill={theme.floor} />
+        {[38, 46, 54, 62].map((y) => (
+          <rect key={`fp-${y}`} x="0" y={y} width="80" height="1" fill={theme.floorPlank} />
+        ))}
 
-          {/* Lamp on side */}
-          <div className="absolute top-8 left-2 flex flex-col items-center">
-            <div className="w-6 h-3 bg-[#ffe66d] border-[2px] border-[#4a3548] rounded-t-full" />
-            <div className="w-[3px] h-3 bg-[#4a3548]" />
-            <div className="w-4 h-1 bg-[#4a3548]" />
-          </div>
+        {/* WINDOW */}
+        <g>
+          {/* sky */}
+          <rect x="14" y="4" width="20" height="14" fill="#6dc1ed" />
+          {/* grass strip */}
+          <rect x="14" y="18" width="20" height="6" fill="#7ac74f" />
+          {/* clouds */}
+          <rect x="16" y="6" width="3" height="1" fill="#fff" />
+          <rect x="15" y="7" width="5" height="1" fill="#fff" />
+          <rect x="27" y="9" width="4" height="1" fill="#fff" />
+          <rect x="26" y="10" width="6" height="1" fill="#fff" />
+          {/* sun */}
+          <rect x="29" y="5" width="3" height="3" fill="#ffe66d" />
+          <rect x="28" y="6" width="1" height="1" fill="#ffe66d" />
+          <rect x="32" y="6" width="1" height="1" fill="#ffe66d" />
+          {/* tree */}
+          <rect x="17" y="14" width="2" height="4" fill="#5d2f0a" />
+          <rect x="15" y="11" width="6" height="4" fill="#3d8b3d" />
+          {/* frame */}
+          <rect x="13" y="3" width="22" height="2" fill={dark} />
+          <rect x="13" y="23" width="22" height="2" fill={dark} />
+          <rect x="13" y="3" width="2" height="22" fill={dark} />
+          <rect x="33" y="3" width="2" height="22" fill={dark} />
+          <rect x="23" y="3" width="2" height="22" fill={dark} />
+          <rect x="13" y="13" width="22" height="2" fill={dark} />
+        </g>
 
-          {/* Bed */}
-          <div className="absolute bottom-1 right-2 w-[55%] h-[42%]">
-            {/* Pillow */}
-            <div className="absolute -top-1 left-1 w-6 h-3 bg-pink-100 border-[2px] border-[#4a3548] rounded-sm" />
-            {/* Quilt */}
-            <div
-              className="absolute top-1 left-0 right-0 bottom-0 border-[3px] border-[#4a3548] rounded-sm"
-              style={{
-                background:
-                  "repeating-linear-gradient(45deg, #d97b8a 0 6px, #c66575 6px 8px)",
-              }}
-            />
-            {/* Pet on bed */}
-            <div className="absolute -top-1 right-2 text-base">{pet.emoji}</div>
-          </div>
+        {/* HEART PICTURE FRAME */}
+        <g>
+          <rect x="42" y="6" width="14" height="12" fill="#8b4513" />
+          <rect x="43" y="7" width="12" height="10" fill="#fff5e1" />
+          <rect x="46" y="9" width="2" height="1" fill="#ff6b9d" />
+          <rect x="50" y="9" width="2" height="1" fill="#ff6b9d" />
+          <rect x="45" y="10" width="4" height="1" fill="#ff6b9d" />
+          <rect x="49" y="10" width="4" height="1" fill="#ff6b9d" />
+          <rect x="45" y="11" width="8" height="1" fill="#ff6b9d" />
+          <rect x="46" y="12" width="6" height="1" fill="#ff6b9d" />
+          <rect x="47" y="13" width="4" height="1" fill="#ff6b9d" />
+          <rect x="48" y="14" width="2" height="1" fill="#ff6b9d" />
+        </g>
 
-          {/* Character */}
-          <div className="absolute bottom-2 left-[18%] flex flex-col items-center">
-            <div className="text-2xl leading-none">👩</div>
-            <div
-              className="w-7 h-8 -mt-1 border-[3px] border-[#4a3548] rounded-sm"
-              style={{ backgroundColor: outfit.color }}
-            />
-          </div>
-        </>
-      ) : (
-        <>
-          {/* Bookshelf */}
-          <div className="absolute top-2 left-2 w-12 h-14 border-[3px] border-[#4a3548] bg-[#8d6e63]">
-            <div className="absolute top-1 left-1 right-1 h-2 bg-[#5d4037] border-b-[2px] border-[#4a3548]" />
-            <div className="absolute top-4 left-1 right-1 h-2 bg-[#5d4037] border-b-[2px] border-[#4a3548]" />
-            <div className="absolute top-7 left-1 right-1 h-2 bg-[#5d4037]" />
-          </div>
+        {/* BOOKSHELF */}
+        <g>
+          <rect x="62" y="4" width="14" height="22" fill="#5d2f0a" />
+          <rect x="62" y="9" width="14" height="1" fill="#3d1a05" />
+          <rect x="62" y="15" width="14" height="1" fill="#3d1a05" />
+          <rect x="62" y="21" width="14" height="1" fill="#3d1a05" />
+          {/* row 1 books */}
+          <rect x="63" y="5" width="2" height="4" fill="#ef5350" />
+          <rect x="65" y="5" width="2" height="4" fill="#42a5f5" />
+          <rect x="67" y="5" width="2" height="4" fill="#ffe66d" />
+          <rect x="69" y="6" width="2" height="3" fill="#66bb6a" />
+          <rect x="71" y="5" width="2" height="4" fill="#c084fc" />
+          <rect x="73" y="5" width="2" height="4" fill="#ff6b9d" />
+          {/* row 2 */}
+          <rect x="63" y="11" width="2" height="4" fill="#42a5f5" />
+          <rect x="65" y="11" width="2" height="4" fill="#ff6b9d" />
+          <rect x="67" y="12" width="2" height="3" fill="#ffe66d" />
+          <rect x="69" y="11" width="2" height="4" fill="#ef5350" />
+          <rect x="71" y="11" width="2" height="4" fill="#66bb6a" />
+          <rect x="73" y="11" width="2" height="4" fill="#c084fc" />
+          {/* row 3 */}
+          <rect x="63" y="17" width="2" height="4" fill="#66bb6a" />
+          <rect x="65" y="18" width="2" height="3" fill="#c084fc" />
+          <rect x="67" y="17" width="2" height="4" fill="#ef5350" />
+          <rect x="69" y="17" width="2" height="4" fill="#42a5f5" />
+          <rect x="71" y="17" width="2" height="4" fill="#ffe66d" />
+          <rect x="73" y="17" width="2" height="4" fill="#ff6b9d" />
+          {/* shelf base */}
+          <rect x="62" y="25" width="14" height="1" fill={dark} />
+        </g>
 
-          {/* Plant */}
-          <div className="absolute top-2 right-3 flex flex-col items-center">
-            <div className="text-xl leading-none">🪴</div>
-          </div>
+        {/* BED */}
+        <g>
+          {/* frame */}
+          <rect x="4" y="32" width="26" height="26" fill={theme.bedFrame} />
+          {/* mattress */}
+          <rect x="5" y="33" width="24" height="24" fill={theme.bedSheet} />
+          {/* pillow */}
+          <rect x="7" y="35" width="12" height="6" fill={theme.bedFrame} />
+          <rect x="8" y="36" width="10" height="4" fill={theme.bedPillow} />
+          {/* quilt */}
+          <rect x="5" y="44" width="24" height="13" fill={theme.bedQuilt} />
+          {[0, 1, 2].map((r) =>
+            [0, 1, 2, 3].map((c) => (
+              <rect
+                key={`q-${r}-${c}`}
+                x={6 + c * 6}
+                y={45 + r * 4}
+                width="4"
+                height="2"
+                fill={theme.bedSheet}
+                opacity="0.55"
+              />
+            ))
+          )}
+          {/* edge highlight */}
+          <rect x="4" y="32" width="26" height="1" fill="#fff" opacity="0.2" />
+        </g>
 
-          {/* TV / coffee table area on floor */}
-          <div className="absolute bottom-2 left-3 w-10 h-5 border-[3px] border-[#4a3548] bg-[#3e2723] flex items-center justify-center">
-            <span className="text-[6px] text-yellow-100">📺</span>
-          </div>
+        {/* DESK */}
+        <g>
+          {/* monitor */}
+          <rect x="56" y="28" width="14" height="10" fill="#1a1a1a" />
+          <rect x="57" y="29" width="12" height="8" fill="#5fa8d3" />
+          <rect x="58" y="30" width="3" height="2" fill="#fff" opacity="0.6" />
+          <rect x="62" y="38" width="2" height="2" fill="#1a1a1a" />
+          <rect x="59" y="40" width="8" height="1" fill="#1a1a1a" />
+          {/* desk top */}
+          <rect x="50" y="41" width="26" height="3" fill="#a0522d" />
+          <rect x="50" y="44" width="26" height="6" fill="#8b4513" />
+          {/* keyboard */}
+          <rect x="55" y="42" width="14" height="2" fill="#ddd" />
+          {/* legs */}
+          <rect x="51" y="50" width="2" height="6" fill="#5d2f0a" />
+          <rect x="73" y="50" width="2" height="6" fill="#5d2f0a" />
+          {/* lamp */}
+          <rect x="71" y="38" width="3" height="3" fill="#8b4513" />
+          <rect x="72" y="34" width="1" height="4" fill="#8b4513" />
+          <rect x="69" y="31" width="6" height="4" fill="#ffe66d" />
+          <rect x="70" y="32" width="4" height="2" fill="#fff5a3" />
+        </g>
 
-          {/* Sofa */}
-          <div className="absolute bottom-1 right-2 w-[55%] h-[40%]">
-            {/* back */}
-            <div className="absolute top-0 left-0 right-0 h-3 bg-[#66bb6a] border-[3px] border-[#4a3548] rounded-t-sm" />
-            {/* seat */}
-            <div className="absolute top-3 left-0 right-0 bottom-0 bg-[#4caf50] border-[3px] border-[#4a3548] rounded-sm" />
-            {/* Pet beside sofa */}
-            <div className="absolute -bottom-1 -left-5 text-base">{pet.emoji}</div>
-          </div>
+        {/* RUG */}
+        <g>
+          <rect x="30" y="55" width="24" height="14" fill={theme.rug} />
+          <rect x="32" y="56" width="20" height="12" fill={theme.rugAccent} />
+          <rect x="33" y="57" width="18" height="10" fill={theme.rug} opacity="0.4" />
+          {/* diamond pattern */}
+          <rect x="41" y="59" width="2" height="1" fill={theme.rugAccent} />
+          <rect x="40" y="60" width="4" height="1" fill={theme.rugAccent} />
+          <rect x="39" y="61" width="6" height="2" fill={theme.rugAccent} />
+          <rect x="40" y="63" width="4" height="1" fill={theme.rugAccent} />
+          <rect x="41" y="64" width="2" height="1" fill={theme.rugAccent} />
+        </g>
 
-          {/* Character */}
-          <div className="absolute bottom-2 left-[35%] flex flex-col items-center">
-            <div className="text-2xl leading-none">👨</div>
-            <div
-              className="w-7 h-8 -mt-1 border-[3px] border-[#4a3548] rounded-sm"
-              style={{ backgroundColor: outfit.color }}
-            />
-          </div>
-        </>
-      )}
+        {/* CHARACTER (centered on rug, ~6w x 14h) */}
+        <g transform="translate(35, 47)">
+          {/* hair back */}
+          <rect x="0" y="0" width="6" height="2" fill="#3d2818" />
+          {/* head */}
+          <rect x="0" y="2" width="6" height="4" fill="#ffd6b3" />
+          <rect x="0" y="2" width="1" height="2" fill="#3d2818" />
+          <rect x="5" y="2" width="1" height="2" fill="#3d2818" />
+          {/* eyes */}
+          <rect x="1" y="3" width="1" height="1" fill="#1a1a1a" />
+          <rect x="4" y="3" width="1" height="1" fill="#1a1a1a" />
+          {/* mouth */}
+          <rect x="2" y="5" width="2" height="1" fill="#ef5350" />
+          {/* body (outfit color) */}
+          <rect x="0" y="6" width="6" height="5" fill={outfit.color} />
+          <rect x="0" y="6" width="6" height="1" fill="#fff" opacity="0.25" />
+          {/* arms */}
+          <rect x="-1" y="6" width="1" height="4" fill={outfit.color} />
+          <rect x="6" y="6" width="1" height="4" fill={outfit.color} />
+          {/* legs */}
+          <rect x="0" y="11" width="2" height="3" fill="#3d2818" />
+          <rect x="4" y="11" width="2" height="3" fill="#3d2818" />
+        </g>
+
+        {/* PET (next to character, ~6w x 6h) */}
+        <g transform="translate(46, 56)">
+          {/* ears */}
+          <rect x="0" y="0" width="2" height="2" fill={pet.ear} />
+          <rect x="4" y="0" width="2" height="2" fill={pet.ear} />
+          {/* head/body */}
+          <rect x="0" y="1" width="6" height="4" fill={pet.body} />
+          {/* belly */}
+          <rect x="1" y="3" width="4" height="2" fill={pet.belly} />
+          {/* eyes */}
+          <rect x="1" y="2" width="1" height="1" fill="#1a1a1a" />
+          <rect x="4" y="2" width="1" height="1" fill="#1a1a1a" />
+          {/* nose */}
+          <rect x="2" y="3" width="2" height="1" fill="#1a1a1a" />
+          {/* tail */}
+          <rect x="6" y="2" width="1" height="2" fill={pet.body} />
+        </g>
+
+        {/* DOOR (bottom edge, peeking) */}
+        <g>
+          <rect x="2" y="62" width="10" height="8" fill="#5d2f0a" />
+          <rect x="3" y="63" width="8" height="7" fill="#8b4513" />
+          <rect x="9" y="66" width="1" height="1" fill="#ffd700" />
+        </g>
+      </svg>
 
       {/* Name tag */}
-      <div className="absolute top-1 left-1 pixel-border-sm bg-white/90 px-1.5 py-0.5 rounded text-[7px] tracking-wide">
-        {playerName || (side === "her" ? "Her" : "Him")}
+      <div className="absolute top-1 left-1 pixel-border-sm bg-white/90 px-1.5 py-0.5 rounded text-[7px] tracking-wide z-10">
+        {playerName || "..."}
       </div>
     </div>
   );
