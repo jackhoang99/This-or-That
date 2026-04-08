@@ -145,6 +145,10 @@ function svgTile(
   layerH: number,
   key: string,
 ) {
+  // NOTE: do NOT set overflow="visible" here. A nested <svg>'s viewBox only
+  // clips when overflow is hidden (the default). Setting overflow="visible"
+  // exposes the entire underlying sprite sheet — every body frame, every
+  // pants frame, etc. — instead of just the desired tile.
   return (
     <svg
       key={key}
@@ -153,7 +157,6 @@ function svgTile(
       width={layerW}
       height={layerH}
       viewBox={`${frameX} ${frameY} ${layerW} ${layerH}`}
-      overflow="visible"
     >
       <image
         href={sheet.url}
