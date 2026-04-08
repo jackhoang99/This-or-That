@@ -843,7 +843,6 @@ interface PixelRoomProps {
 // 80x70 viewBox — each unit is one "pixel"; image-rendering: pixelated keeps it crisp.
 export default function PixelRoom({ themeId, outfitId, petId, characterId, playerName, isMe }: PixelRoomProps) {
   const theme = getRoomTheme(themeId);
-  const outfit = getOutfit(outfitId);
   const character = getCharacter(characterId);
   const dark = "#3d2818";
 
@@ -1010,73 +1009,74 @@ export default function PixelRoom({ themeId, outfitId, petId, characterId, playe
           <rect x="41" y="64" width="2" height="1" fill={theme.rugAccent} />
         </g>
 
-        {/* CHARACTER (centered on rug, ~6w x 14h) */}
-        <g transform="translate(35, 47)">
-          {/* long hair down to shoulders */}
-          {character.hairStyle === "long" && (
-            <>
-              <rect x="-1" y="2" width="1" height="6" fill={character.hair} />
-              <rect x="6" y="2" width="1" height="6" fill={character.hair} />
-              <rect x="0" y="6" width="6" height="1" fill={character.hair} />
-            </>
-          )}
-          {/* curly side puffs */}
-          {character.hairStyle === "curly" && (
-            <>
-              <rect x="-1" y="0" width="1" height="3" fill={character.hair} />
-              <rect x="6" y="0" width="1" height="3" fill={character.hair} />
-            </>
-          )}
-          {/* hair top base */}
-          <rect x="0" y="0" width="6" height="2" fill={character.hair} />
-          {/* spikes */}
-          {character.hairStyle === "spiky" && (
-            <>
-              <rect x="0" y="-1" width="1" height="1" fill={character.hair} />
-              <rect x="2" y="-1" width="1" height="1" fill={character.hair} />
-              <rect x="4" y="-1" width="1" height="1" fill={character.hair} />
-            </>
-          )}
-          {/* bun on top */}
-          {character.hairStyle === "bun" && (
-            <>
-              <rect x="2" y="-2" width="2" height="2" fill={character.hair} />
-              <rect x="1" y="-1" width="1" height="1" fill={character.hair} />
-              <rect x="4" y="-1" width="1" height="1" fill={character.hair} />
-            </>
-          )}
-          {/* ponytail behind */}
-          {character.hairStyle === "ponytail" && (
-            <>
-              <rect x="6" y="2" width="1" height="4" fill={character.hair} />
-              <rect x="7" y="3" width="1" height="2" fill={character.hair} />
-            </>
-          )}
-          {/* head (skin) */}
-          <rect x="0" y="2" width="6" height="4" fill={character.skin} />
-          {/* side hair framing face */}
-          <rect x="0" y="2" width="1" height="1" fill={character.hair} />
-          <rect x="5" y="2" width="1" height="1" fill={character.hair} />
-          {/* eyes */}
-          <rect x="1" y="3" width="1" height="1" fill="#1a1a1a" />
-          <rect x="4" y="3" width="1" height="1" fill="#1a1a1a" />
-          {/* mouth */}
-          <rect x="2" y="5" width="2" height="1" fill="#ef5350" />
-          {/* body (outfit color) */}
-          <rect x="0" y="6" width="6" height="5" fill={outfit.color} />
-          <rect x="0" y="6" width="6" height="1" fill="#fff" opacity="0.25" />
-          {/* arms — hand pixels show skin */}
-          <rect x="-1" y="6" width="1" height="3" fill={outfit.color} />
-          <rect x="-1" y="9" width="1" height="1" fill={character.skin} />
-          <rect x="6" y="6" width="1" height="3" fill={outfit.color} />
-          <rect x="6" y="9" width="1" height="1" fill={character.skin} />
-          {/* legs */}
-          <rect x="0" y="11" width="2" height="3" fill="#3d2818" />
-          <rect x="4" y="11" width="2" height="3" fill="#3d2818" />
+        {/* CHARACTER — bigger sprite (14w × 23h) with the outfit sprite as the torso */}
+        <g transform="translate(31, 41)">
+          {/* HEAD GROUP — 6w × 6h, centered above the 14w outfit (offset +4) */}
+          <g transform="translate(4, 0)">
+            {/* long hair drape onto shoulders (extends below head into outfit) */}
+            {character.hairStyle === "long" && (
+              <>
+                <rect x="-1" y="2" width="1" height="7" fill={character.hair} />
+                <rect x="6" y="2" width="1" height="7" fill={character.hair} />
+                <rect x="0" y="6" width="6" height="1" fill={character.hair} />
+              </>
+            )}
+            {/* curly side puffs */}
+            {character.hairStyle === "curly" && (
+              <>
+                <rect x="-1" y="0" width="1" height="3" fill={character.hair} />
+                <rect x="6" y="0" width="1" height="3" fill={character.hair} />
+              </>
+            )}
+            {/* hair top base */}
+            <rect x="0" y="0" width="6" height="2" fill={character.hair} />
+            {/* spikes */}
+            {character.hairStyle === "spiky" && (
+              <>
+                <rect x="0" y="-1" width="1" height="1" fill={character.hair} />
+                <rect x="2" y="-1" width="1" height="1" fill={character.hair} />
+                <rect x="4" y="-1" width="1" height="1" fill={character.hair} />
+              </>
+            )}
+            {/* bun on top */}
+            {character.hairStyle === "bun" && (
+              <>
+                <rect x="2" y="-2" width="2" height="2" fill={character.hair} />
+                <rect x="1" y="-1" width="1" height="1" fill={character.hair} />
+                <rect x="4" y="-1" width="1" height="1" fill={character.hair} />
+              </>
+            )}
+            {/* ponytail behind */}
+            {character.hairStyle === "ponytail" && (
+              <>
+                <rect x="6" y="2" width="1" height="4" fill={character.hair} />
+                <rect x="7" y="3" width="1" height="2" fill={character.hair} />
+              </>
+            )}
+            {/* head (skin) */}
+            <rect x="0" y="2" width="6" height="4" fill={character.skin} />
+            {/* side hair framing face */}
+            <rect x="0" y="2" width="1" height="1" fill={character.hair} />
+            <rect x="5" y="2" width="1" height="1" fill={character.hair} />
+            {/* eyes */}
+            <rect x="1" y="3" width="1" height="1" fill="#1a1a1a" />
+            <rect x="4" y="3" width="1" height="1" fill="#1a1a1a" />
+            {/* mouth */}
+            <rect x="2" y="5" width="2" height="1" fill="#ef5350" />
+          </g>
+
+          {/* OUTFIT (14w × 14h) sits as the torso right below the head */}
+          <g transform="translate(0, 6)">
+            <OutfitGroup outfitId={outfitId} />
+          </g>
+
+          {/* LEGS — 2 legs, centered under the outfit */}
+          <rect x="4" y="20" width="2" height="3" fill="#3d2818" />
+          <rect x="8" y="20" width="2" height="3" fill="#3d2818" />
         </g>
 
-        {/* PET — nested SVG keeps the sprite at its native 14×14 grid */}
-        <svg x="44" y="54" width="14" height="14" viewBox="0 0 14 14" shapeRendering="crispEdges">
+        {/* PET — smaller than the character (~8 units), beside them on the rug */}
+        <svg x="46" y="60" width="8" height="8" viewBox="0 0 14 14" shapeRendering="crispEdges">
           <PetGroup petId={petId} />
         </svg>
 
