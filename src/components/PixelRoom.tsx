@@ -1267,11 +1267,13 @@ interface PixelRoomProps {
   speechText?: string | null;
   /** "match" → pink/happy, "miss" → purple/sad. Defaults to neutral dark. */
   speechTone?: "match" | "miss" | null;
+  /** When true the in-room name tag is hidden — caller renders the name externally. */
+  hideNameTag?: boolean;
 }
 
 // 80x70 viewBox — each unit is one "pixel"; image-rendering: pixelated keeps it crisp.
 export default function PixelRoom({
-  themeId, petId, gender, hairIdx, shirtIdx, pantsIdx, hatIdx, playerName, isMe, speechText, speechTone,
+  themeId, petId, gender, hairIdx, shirtIdx, pantsIdx, hatIdx, playerName, isMe, speechText, speechTone, hideNameTag,
 }: PixelRoomProps) {
   const theme = getRoomTheme(themeId);
   const dark = "#3d2818";
@@ -1506,10 +1508,12 @@ export default function PixelRoom({
         </g>
       </svg>
 
-      {/* Name tag */}
-      <div className="absolute top-1 left-1 pixel-border-sm bg-white/90 px-1.5 py-0.5 rounded text-[7px] tracking-wide z-10">
-        {playerName || "..."}
-      </div>
+      {/* Name tag — hidden when caller renders the name externally */}
+      {!hideNameTag && (
+        <div className="absolute top-1 left-1 pixel-border-sm bg-white/90 px-1.5 py-0.5 rounded text-[7px] tracking-wide z-10">
+          {playerName || "..."}
+        </div>
+      )}
     </div>
   );
 }

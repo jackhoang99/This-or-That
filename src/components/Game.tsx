@@ -1179,32 +1179,44 @@ export default function Game() {
           </div>
 
           {/* Room — Heart — Room flanking layout */}
-          <div className="grid grid-cols-[1fr_auto_1fr] gap-2 lg:gap-3 items-center max-w-xl mx-auto w-full">
-            <PixelRoom
-              themeId={room.player1_room || "pink_cozy"}
-              petId={room.player1_pet || "cat"}
-              gender={(room.player1_gender ?? "male") as "male" | "female"}
-              hairIdx={room.player1_hair ?? 0}
-              shirtIdx={room.player1_shirt ?? 1}
-              pantsIdx={room.player1_pants ?? 0}
-              hatIdx={room.player1_hat ?? -1}
-              playerName={room.player1_name}
-              isMe={playerNumber === 1}
-            />
-            <div className="flex flex-col items-center justify-center shrink-0">
+          <div className="grid grid-cols-[1fr_auto_1fr] gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
+            <div className="flex flex-col">
+              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-start truncate max-w-full" style={{ color: "var(--pink-dark)" }}>
+                {room.player1_name}
+              </p>
+              <PixelRoom
+                themeId={room.player1_room || "pink_cozy"}
+                petId={room.player1_pet || "cat"}
+                gender={(room.player1_gender ?? "male") as "male" | "female"}
+                hairIdx={room.player1_hair ?? 0}
+                shirtIdx={room.player1_shirt ?? 1}
+                pantsIdx={room.player1_pants ?? 0}
+                hatIdx={room.player1_hat ?? -1}
+                playerName={room.player1_name}
+                isMe={playerNumber === 1}
+                hideNameTag
+              />
+            </div>
+            <div className="flex flex-col items-center justify-end shrink-0 pb-1">
               <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
             </div>
-            <PixelRoom
-              themeId={room.player2_room || "blue_chill"}
-              petId={room.player2_pet || "dog"}
-              gender={(room.player2_gender ?? "female") as "male" | "female"}
-              hairIdx={room.player2_hair ?? 16}
-              shirtIdx={room.player2_shirt ?? 5}
-              pantsIdx={room.player2_pants ?? 1}
-              hatIdx={room.player2_hat ?? -1}
-              playerName={room.player2_name || "..."}
-              isMe={playerNumber === 2}
-            />
+            <div className="flex flex-col">
+              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-end truncate max-w-full text-right" style={{ color: "var(--pink-dark)" }}>
+                {room.player2_name || "..."}
+              </p>
+              <PixelRoom
+                themeId={room.player2_room || "blue_chill"}
+                petId={room.player2_pet || "dog"}
+                gender={(room.player2_gender ?? "female") as "male" | "female"}
+                hairIdx={room.player2_hair ?? 16}
+                shirtIdx={room.player2_shirt ?? 5}
+                pantsIdx={room.player2_pants ?? 1}
+                hatIdx={room.player2_hat ?? -1}
+                playerName={room.player2_name || "..."}
+                isMe={playerNumber === 2}
+                hideNameTag
+              />
+            </div>
           </div>
 
           {/* Progress bar */}
@@ -1277,36 +1289,48 @@ export default function Game() {
       {status === "revealing" && currentQuestion && room && (
         <div className="w-full max-w-sm lg:max-w-2xl mx-auto space-y-2 lg:space-y-3 z-10">
           {/* Room — Heart — Room flanking layout (with speech bubbles) */}
-          <div className="grid grid-cols-[1fr_auto_1fr] gap-2 lg:gap-3 items-center max-w-xl mx-auto w-full">
-            <PixelRoom
-              themeId={room.player1_room || "pink_cozy"}
-              petId={room.player1_pet || "cat"}
-              gender={(room.player1_gender ?? "male") as "male" | "female"}
-              hairIdx={room.player1_hair ?? 0}
-              shirtIdx={room.player1_shirt ?? 1}
-              pantsIdx={room.player1_pants ?? 0}
-              hatIdx={room.player1_hat ?? -1}
-              playerName={room.player1_name}
-              isMe={playerNumber === 1}
-              speechText={matchSpeech}
-              speechTone={roundResult}
-            />
-            <div className="flex flex-col items-center justify-center shrink-0">
+          <div className="grid grid-cols-[1fr_auto_1fr] gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
+            <div className="flex flex-col">
+              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-start truncate max-w-full" style={{ color: "var(--pink-dark)" }}>
+                {room.player1_name}
+              </p>
+              <PixelRoom
+                themeId={room.player1_room || "pink_cozy"}
+                petId={room.player1_pet || "cat"}
+                gender={(room.player1_gender ?? "male") as "male" | "female"}
+                hairIdx={room.player1_hair ?? 0}
+                shirtIdx={room.player1_shirt ?? 1}
+                pantsIdx={room.player1_pants ?? 0}
+                hatIdx={room.player1_hat ?? -1}
+                playerName={room.player1_name}
+                isMe={playerNumber === 1}
+                speechText={matchSpeech}
+                speechTone={roundResult}
+                hideNameTag
+              />
+            </div>
+            <div className="flex flex-col items-center justify-end shrink-0 pb-1">
               <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
             </div>
-            <PixelRoom
-              themeId={room.player2_room || "blue_chill"}
-              petId={room.player2_pet || "dog"}
-              gender={(room.player2_gender ?? "female") as "male" | "female"}
-              hairIdx={room.player2_hair ?? 16}
-              shirtIdx={room.player2_shirt ?? 5}
-              pantsIdx={room.player2_pants ?? 1}
-              hatIdx={room.player2_hat ?? -1}
-              playerName={room.player2_name || "..."}
-              isMe={playerNumber === 2}
-              speechText={matchSpeech}
-              speechTone={roundResult}
-            />
+            <div className="flex flex-col">
+              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-end truncate max-w-full text-right" style={{ color: "var(--pink-dark)" }}>
+                {room.player2_name || "..."}
+              </p>
+              <PixelRoom
+                themeId={room.player2_room || "blue_chill"}
+                petId={room.player2_pet || "dog"}
+                gender={(room.player2_gender ?? "female") as "male" | "female"}
+                hairIdx={room.player2_hair ?? 16}
+                shirtIdx={room.player2_shirt ?? 5}
+                pantsIdx={room.player2_pants ?? 1}
+                hatIdx={room.player2_hat ?? -1}
+                playerName={room.player2_name || "..."}
+                isMe={playerNumber === 2}
+                speechText={matchSpeech}
+                speechTone={roundResult}
+                hideNameTag
+              />
+            </div>
           </div>
 
           <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 space-y-3 lg:space-y-4 reveal-anim max-w-md mx-auto w-full">
@@ -1355,10 +1379,6 @@ export default function Game() {
           <Confetti active={(room?.heart_score || 0) >= 70} />
 
           <div className="pixel-border bg-white/90 rounded-lg p-6 lg:p-8 space-y-5 lg:space-y-6">
-            <div className="text-4xl mb-2">
-              {(room?.heart_score || 0) >= 80 ? "💕" : (room?.heart_score || 0) >= 50 ? "💛" : "💙"}
-            </div>
-
             <PixelHeart percentage={room?.heart_score || 0} animClass="heartbeat" />
 
             <div className="space-y-2">
