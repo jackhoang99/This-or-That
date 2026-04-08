@@ -1263,14 +1263,22 @@ interface PixelRoomProps {
   hatIdx: number;
   playerName: string;
   isMe?: boolean;
+  /** Optional short word shown in a speech bubble above the character. */
+  speechText?: string | null;
 }
 
 // 80x70 viewBox — each unit is one "pixel"; image-rendering: pixelated keeps it crisp.
 export default function PixelRoom({
-  themeId, petId, gender, hairIdx, shirtIdx, pantsIdx, hatIdx, playerName, isMe,
+  themeId, petId, gender, hairIdx, shirtIdx, pantsIdx, hatIdx, playerName, isMe, speechText,
 }: PixelRoomProps) {
   const theme = getRoomTheme(themeId);
   const dark = "#3d2818";
+
+  // Speech bubble width scales with text length so short and long words both
+  // look balanced. Bubble sits above the character at translate(32, 32).
+  const bubbleWidth = speechText ? Math.max(12, speechText.length * 3 + 6) : 0;
+  const bubbleX = 40 - bubbleWidth / 2;
+  const bubbleY = 22;
 
   return (
     <div
@@ -1450,6 +1458,39 @@ export default function PixelRoom({
         <svg x="46" y="60" width="8" height="8" viewBox="0 0 14 14" shapeRendering="crispEdges">
           <PetGroup petId={petId} />
         </svg>
+
+        {/* SPEECH BUBBLE — appears above the character's head when speechText is set */}
+        {speechText && (
+          <g className="speech-pop">
+            <rect
+              x={bubbleX}
+              y={bubbleY}
+              width={bubbleWidth}
+              height="8"
+              fill="#fff"
+              stroke={dark}
+              strokeWidth="0.6"
+              rx="1.5"
+            />
+            <path
+              d={`M ${39} ${bubbleY + 8} L ${40} ${bubbleY + 11} L ${41} ${bubbleY + 8} Z`}
+              fill="#fff"
+              stroke={dark}
+              strokeWidth="0.6"
+            />
+            <text
+              x="40"
+              y={bubbleY + 6}
+              textAnchor="middle"
+              fontSize="5"
+              fill={dark}
+              fontFamily="'PixelFont', monospace"
+              fontWeight="bold"
+            >
+              {speechText}
+            </text>
+          </g>
+        )}
 
         {/* DOOR (bottom edge, peeking) */}
         <g>

@@ -73,10 +73,11 @@ function clearSession() {
   localStorage.removeItem(SESSION_KEY);
 }
 
-// Shared button class for every customization picker tile so they all
-// share the same 48×48 footprint and selection styling.
+// Shared button class for every customization picker tile. Same square
+// footprint across categories so the rows line up — smaller on mobile so
+// long rows stay on screen.
 function tileBtnClass(selected: boolean, disabled: boolean): string {
-  const base = "shrink-0 pixel-border-sm rounded w-12 h-12 flex items-center justify-center p-1 transition-all";
+  const base = "shrink-0 pixel-border-sm rounded w-9 h-9 lg:w-12 lg:h-12 flex items-center justify-center p-0.5 lg:p-1 transition-all overflow-hidden";
   const state = selected
     ? "bg-pink-light/60 ring-2 ring-pink-dark scale-105"
     : "bg-cream hover:bg-pink-light/30";
@@ -97,6 +98,7 @@ export default function Game() {
   const [showConfetti, setShowConfetti] = useState(false);
   const [error, setError] = useState("");
   const [roundResult, setRoundResult] = useState<"match" | "miss" | null>(null);
+  const [matchSpeech, setMatchSpeech] = useState<string | null>(null);
   const [partnerHasPicked, setPartnerHasPicked] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -208,7 +210,26 @@ export default function Game() {
         { event: "*", schema: "public", table: "game_rooms", filter: `id=eq.${roomId}` },
         (payload) => {
           const updated = payload.new as GameRoom;
-          setRoom(updated);
+
+          // MERGE — keep my own per-player fields from local state. Otherwise
+          // a stale realtime echo for an earlier write can clobber a later
+          // optimistic local update (e.g. clicking pet right after shirt
+          // would briefly revert the shirt). Only fields I personally write
+          // through optimistic update need this protection: my player_X_*
+          // customization fields. Everything else (status, partner fields,
+          // shared game state) comes from the payload as authoritative.
+          const me = playerNumberRef.current;
+          const myPrefix = `player${me}_`;
+          setRoom((prev) => {
+            if (!prev) return updated;
+            const merged: Record<string, unknown> = { ...(updated as unknown as Record<string, unknown>) };
+            for (const key of Object.keys(prev as unknown as Record<string, unknown>)) {
+              if (key.startsWith(myPrefix)) {
+                merged[key] = (prev as unknown as Record<string, unknown>)[key];
+              }
+            }
+            return merged as unknown as GameRoom;
+          });
 
           // Sync topic selections from the other player
           if (updated.selected_topics) {
@@ -279,7 +300,13 @@ export default function Game() {
       setRoundResult(isMatch ? "match" : "miss");
       setHeartAnim(isMatch ? "heart-pop" : "heart-break");
 
-      if (isMatch) setShowConfetti(true);
+      if (isMatch) {
+        setShowConfetti(true);
+        const cheers = ["WOW!", "YES!", "MATCH!", "OMG!", "BOOM!", "COOL!", "LOVE!"];
+        setMatchSpeech(cheers[Math.floor(Math.random() * cheers.length)]);
+      } else {
+        setMatchSpeech(null);
+      }
 
       const newScore = Math.max(0, Math.min(100, (room?.heart_score || 50) + (isMatch ? 8 : -5)));
 
@@ -297,6 +324,7 @@ export default function Game() {
       setTimeout(() => {
         setHeartAnim("");
         setShowConfetti(false);
+        setMatchSpeech(null);
       }, 2000);
 
       // Start countdown: 3, 2, 1, then advance
@@ -1142,8 +1170,8 @@ export default function Game() {
       )}
 
       {/* PLAYING */}
-      {status === "playing" && currentQuestion && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
+      {status === "playing" && currentQuestion && room && (
+        <div className="w-full max-w-md lg:max-w-2xl space-y-3 z-10">
           {/* Score + Progress */}
           <div className="flex items-center justify-between text-[8px] lg:text-xs px-1">
             <span>{room?.player1_name}</span>
@@ -1161,6 +1189,32 @@ export default function Game() {
             <div
               className="pixel-progress-fill rounded-full"
               style={{ width: `${(questionNumber / totalQuestions) * 100}%` }}
+            />
+          </div>
+
+          {/* Side-by-side rooms */}
+          <div className="grid grid-cols-2 gap-2">
+            <PixelRoom
+              themeId={room.player1_room || "pink_cozy"}
+              petId={room.player1_pet || "cat"}
+              gender={(room.player1_gender ?? "male") as "male" | "female"}
+              hairIdx={room.player1_hair ?? 0}
+              shirtIdx={room.player1_shirt ?? 1}
+              pantsIdx={room.player1_pants ?? 0}
+              hatIdx={room.player1_hat ?? -1}
+              playerName={room.player1_name}
+              isMe={playerNumber === 1}
+            />
+            <PixelRoom
+              themeId={room.player2_room || "blue_chill"}
+              petId={room.player2_pet || "dog"}
+              gender={(room.player2_gender ?? "female") as "male" | "female"}
+              hairIdx={room.player2_hair ?? 16}
+              shirtIdx={room.player2_shirt ?? 5}
+              pantsIdx={room.player2_pants ?? 1}
+              hatIdx={room.player2_hat ?? -1}
+              playerName={room.player2_name || "..."}
+              isMe={playerNumber === 2}
             />
           </div>
 
@@ -1223,10 +1277,38 @@ export default function Game() {
       )}
 
       {/* REVEALING */}
-      {status === "revealing" && currentQuestion && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
+      {status === "revealing" && currentQuestion && room && (
+        <div className="w-full max-w-md lg:max-w-2xl space-y-3 z-10">
           <div className="flex justify-center">
             <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
+          </div>
+
+          {/* Side-by-side rooms with speech bubble on match */}
+          <div className="grid grid-cols-2 gap-2">
+            <PixelRoom
+              themeId={room.player1_room || "pink_cozy"}
+              petId={room.player1_pet || "cat"}
+              gender={(room.player1_gender ?? "male") as "male" | "female"}
+              hairIdx={room.player1_hair ?? 0}
+              shirtIdx={room.player1_shirt ?? 1}
+              pantsIdx={room.player1_pants ?? 0}
+              hatIdx={room.player1_hat ?? -1}
+              playerName={room.player1_name}
+              isMe={playerNumber === 1}
+              speechText={roundResult === "match" ? matchSpeech : null}
+            />
+            <PixelRoom
+              themeId={room.player2_room || "blue_chill"}
+              petId={room.player2_pet || "dog"}
+              gender={(room.player2_gender ?? "female") as "male" | "female"}
+              hairIdx={room.player2_hair ?? 16}
+              shirtIdx={room.player2_shirt ?? 5}
+              pantsIdx={room.player2_pants ?? 1}
+              hatIdx={room.player2_hat ?? -1}
+              playerName={room.player2_name || "..."}
+              isMe={playerNumber === 2}
+              speechText={roundResult === "match" ? matchSpeech : null}
+            />
           </div>
 
           <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5 reveal-anim">
