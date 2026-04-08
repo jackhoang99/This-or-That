@@ -8,7 +8,7 @@ import Confetti from "./Confetti";
 import FloatingHearts from "./FloatingHearts";
 import PixelHourglass from "./PixelHourglass";
 import PixelClouds from "./PixelClouds";
-import PixelRoom, { OUTFITS, PETS, ROOM_THEMES, CHARACTERS, CharacterHead } from "./PixelRoom";
+import PixelRoom, { OUTFITS, PETS, ROOM_THEMES, CHARACTERS, CharacterHead, PetSprite } from "./PixelRoom";
 
 type GameStatus = "home" | "creating" | "joining" | "waiting" | "customizing" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
 
@@ -957,12 +957,12 @@ export default function Game() {
                       key={p.id}
                       onClick={() => updatePet(p.id)}
                       disabled={meReady}
-                      className={`shrink-0 pixel-border-sm rounded w-9 h-9 lg:w-11 lg:h-11 flex items-center justify-center text-base lg:text-lg bg-cream ${
+                      className={`shrink-0 pixel-border-sm rounded w-9 h-9 lg:w-11 lg:h-11 flex items-center justify-center bg-cream p-1 ${
                         myPetId === p.id ? "ring-2 ring-pink-dark" : ""
                       } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
                       title={p.label}
                     >
-                      {p.emoji}
+                      <PetSprite petId={p.id} />
                     </button>
                   ))}
                 </div>
