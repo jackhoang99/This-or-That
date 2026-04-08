@@ -8,7 +8,7 @@ import Confetti from "./Confetti";
 import FloatingHearts from "./FloatingHearts";
 import PixelHourglass from "./PixelHourglass";
 import PixelClouds from "./PixelClouds";
-import PixelRoom, { OUTFITS, PETS, ROOM_THEMES } from "./PixelRoom";
+import PixelRoom, { OUTFITS, PETS, ROOM_THEMES, CHARACTERS, CharacterHead } from "./PixelRoom";
 
 type GameStatus = "home" | "creating" | "joining" | "waiting" | "customizing" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
 
@@ -28,6 +28,8 @@ interface GameRoom {
   player2_pet?: string;
   player1_room?: string;
   player2_room?: string;
+  player1_character?: string;
+  player2_character?: string;
   player1_ready?: boolean;
   player2_ready?: boolean;
 }
@@ -454,6 +456,13 @@ export default function Game() {
     await supabase.from("game_rooms").update({ [field]: themeId }).eq("id", room.id);
   };
 
+  const updateCharacter = async (characterId: string) => {
+    if (!room) return;
+    const field = playerNumber === 1 ? "player1_character" : "player2_character";
+    setRoom((prev) => (prev ? { ...prev, [field]: characterId } : prev));
+    await supabase.from("game_rooms").update({ [field]: characterId }).eq("id", room.id);
+  };
+
   const toggleReady = async () => {
     if (!room) return;
     const field = playerNumber === 1 ? "player1_ready" : "player2_ready";
@@ -834,6 +843,7 @@ export default function Game() {
         const myOutfitId = playerNumber === 1 ? (room.player1_outfit || "pink_hoodie") : (room.player2_outfit || "blue_tee");
         const myPetId = playerNumber === 1 ? (room.player1_pet || "cat") : (room.player2_pet || "dog");
         const myThemeId = playerNumber === 1 ? (room.player1_room || "pink_cozy") : (room.player2_room || "blue_chill");
+        const myCharacterId = playerNumber === 1 ? (room.player1_character || "alex") : (room.player2_character || "mia");
         const meReady = playerNumber === 1 ? !!room.player1_ready : !!room.player2_ready;
         const partnerReady = playerNumber === 1 ? !!room.player2_ready : !!room.player1_ready;
 
@@ -855,6 +865,7 @@ export default function Game() {
                   themeId={room.player1_room || "pink_cozy"}
                   outfitId={room.player1_outfit || "pink_hoodie"}
                   petId={room.player1_pet || "cat"}
+                  characterId={room.player1_character || "alex"}
                   playerName={room.player1_name}
                   isMe={playerNumber === 1}
                 />
@@ -867,6 +878,7 @@ export default function Game() {
                   themeId={room.player2_room || "blue_chill"}
                   outfitId={room.player2_outfit || "blue_tee"}
                   petId={room.player2_pet || "dog"}
+                  characterId={room.player2_character || "mia"}
                   playerName={room.player2_name || "..."}
                   isMe={playerNumber === 2}
                 />
@@ -878,6 +890,25 @@ export default function Game() {
 
             {/* My customization controls */}
             <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-4 space-y-3">
+              <div>
+                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">CHARACTER</p>
+                <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-1">
+                  {CHARACTERS.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => updateCharacter(c.id)}
+                      disabled={meReady}
+                      className={`shrink-0 pixel-border-sm rounded w-9 h-9 lg:w-11 lg:h-11 flex items-center justify-center bg-cream p-1 ${
+                        myCharacterId === c.id ? "ring-2 ring-pink-dark" : ""
+                      } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
+                      title={c.label}
+                    >
+                      <CharacterHead characterId={c.id} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div>
                 <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">BEDROOM</p>
                 <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-1">

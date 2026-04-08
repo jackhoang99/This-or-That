@@ -17,6 +17,8 @@ create table if not exists game_rooms (
   player2_pet text default 'dog',
   player1_room text default 'pink_cozy',
   player2_room text default 'blue_chill',
+  player1_character text default 'alex',
+  player2_character text default 'mia',
   player1_ready boolean default false,
   player2_ready boolean default false,
   created_at timestamp with time zone default now()

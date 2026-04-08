@@ -32,6 +32,25 @@ export interface RoomTheme {
   rugAccent: string;
 }
 
+export type HairStyle = "short" | "long" | "ponytail" | "bun" | "spiky" | "curly";
+
+export interface CharacterOption {
+  id: string;
+  label: string;
+  skin: string;
+  hair: string;
+  hairStyle: HairStyle;
+}
+
+export const CHARACTERS: CharacterOption[] = [
+  { id: "alex",  label: "Alex",  skin: "#ffd6b3", hair: "#5d3318", hairStyle: "short"    },
+  { id: "mia",   label: "Mia",   skin: "#ffd6b3", hair: "#e6b800", hairStyle: "long"     },
+  { id: "kai",   label: "Kai",   skin: "#8b5a2b", hair: "#1a1a1a", hairStyle: "spiky"    },
+  { id: "luna",  label: "Luna",  skin: "#c68863", hair: "#1a1a1a", hairStyle: "long"     },
+  { id: "rio",   label: "Rio",   skin: "#deb887", hair: "#d84315", hairStyle: "ponytail" },
+  { id: "zara",  label: "Zara",  skin: "#5c3317", hair: "#2d1a05", hairStyle: "bun"      },
+];
+
 // Unified wardrobe — both players choose from the same list
 export const OUTFITS: OutfitOption[] = [
   { id: "pink_hoodie", label: "Pink", color: "#ff6b9d", emoji: "👚" },
@@ -159,19 +178,74 @@ export function getRoomTheme(id: string): RoomTheme {
   return ROOM_THEMES.find((t) => t.id === id) ?? ROOM_THEMES[0];
 }
 
+export function getCharacter(id: string): CharacterOption {
+  return CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0];
+}
+
+// Reusable head-only sprite for picker tiles. Pure SVG, scales with parent.
+export function CharacterHead({ characterId }: { characterId: string }) {
+  const c = getCharacter(characterId);
+  const { skin, hair, hairStyle } = c;
+  return (
+    <svg
+      viewBox="-2 -3 10 10"
+      shapeRendering="crispEdges"
+      className="w-full h-full"
+      style={{ imageRendering: "pixelated" }}
+    >
+      {/* long hair sides */}
+      {hairStyle === "long" && (
+        <>
+          <rect x="-1" y="2" width="1" height="5" fill={hair} />
+          <rect x="6" y="2" width="1" height="5" fill={hair} />
+        </>
+      )}
+      {/* hair top */}
+      <rect x="0" y="0" width="6" height="2" fill={hair} />
+      {hairStyle === "spiky" && (
+        <>
+          <rect x="0" y="-1" width="1" height="1" fill={hair} />
+          <rect x="2" y="-1" width="1" height="1" fill={hair} />
+          <rect x="4" y="-1" width="1" height="1" fill={hair} />
+        </>
+      )}
+      {hairStyle === "bun" && <rect x="2" y="-2" width="2" height="2" fill={hair} />}
+      {hairStyle === "ponytail" && <rect x="6" y="2" width="1" height="3" fill={hair} />}
+      {hairStyle === "curly" && (
+        <>
+          <rect x="-1" y="0" width="1" height="2" fill={hair} />
+          <rect x="6" y="0" width="1" height="2" fill={hair} />
+        </>
+      )}
+      {/* head */}
+      <rect x="0" y="2" width="6" height="4" fill={skin} />
+      {/* side hair */}
+      <rect x="0" y="2" width="1" height="1" fill={hair} />
+      <rect x="5" y="2" width="1" height="1" fill={hair} />
+      {/* eyes */}
+      <rect x="1" y="3" width="1" height="1" fill="#1a1a1a" />
+      <rect x="4" y="3" width="1" height="1" fill="#1a1a1a" />
+      {/* mouth */}
+      <rect x="2" y="5" width="2" height="1" fill="#ef5350" />
+    </svg>
+  );
+}
+
 interface PixelRoomProps {
   themeId: string;
   outfitId: string;
   petId: string;
+  characterId: string;
   playerName: string;
   isMe?: boolean;
 }
 
 // 80x70 viewBox — each unit is one "pixel"; image-rendering: pixelated keeps it crisp.
-export default function PixelRoom({ themeId, outfitId, petId, playerName, isMe }: PixelRoomProps) {
+export default function PixelRoom({ themeId, outfitId, petId, characterId, playerName, isMe }: PixelRoomProps) {
   const theme = getRoomTheme(themeId);
   const outfit = getOutfit(outfitId);
   const pet = getPet(petId);
+  const character = getCharacter(characterId);
   const dark = "#3d2818";
 
   return (
@@ -339,12 +413,51 @@ export default function PixelRoom({ themeId, outfitId, petId, playerName, isMe }
 
         {/* CHARACTER (centered on rug, ~6w x 14h) */}
         <g transform="translate(35, 47)">
-          {/* hair back */}
-          <rect x="0" y="0" width="6" height="2" fill="#3d2818" />
-          {/* head */}
-          <rect x="0" y="2" width="6" height="4" fill="#ffd6b3" />
-          <rect x="0" y="2" width="1" height="2" fill="#3d2818" />
-          <rect x="5" y="2" width="1" height="2" fill="#3d2818" />
+          {/* long hair down to shoulders */}
+          {character.hairStyle === "long" && (
+            <>
+              <rect x="-1" y="2" width="1" height="6" fill={character.hair} />
+              <rect x="6" y="2" width="1" height="6" fill={character.hair} />
+              <rect x="0" y="6" width="6" height="1" fill={character.hair} />
+            </>
+          )}
+          {/* curly side puffs */}
+          {character.hairStyle === "curly" && (
+            <>
+              <rect x="-1" y="0" width="1" height="3" fill={character.hair} />
+              <rect x="6" y="0" width="1" height="3" fill={character.hair} />
+            </>
+          )}
+          {/* hair top base */}
+          <rect x="0" y="0" width="6" height="2" fill={character.hair} />
+          {/* spikes */}
+          {character.hairStyle === "spiky" && (
+            <>
+              <rect x="0" y="-1" width="1" height="1" fill={character.hair} />
+              <rect x="2" y="-1" width="1" height="1" fill={character.hair} />
+              <rect x="4" y="-1" width="1" height="1" fill={character.hair} />
+            </>
+          )}
+          {/* bun on top */}
+          {character.hairStyle === "bun" && (
+            <>
+              <rect x="2" y="-2" width="2" height="2" fill={character.hair} />
+              <rect x="1" y="-1" width="1" height="1" fill={character.hair} />
+              <rect x="4" y="-1" width="1" height="1" fill={character.hair} />
+            </>
+          )}
+          {/* ponytail behind */}
+          {character.hairStyle === "ponytail" && (
+            <>
+              <rect x="6" y="2" width="1" height="4" fill={character.hair} />
+              <rect x="7" y="3" width="1" height="2" fill={character.hair} />
+            </>
+          )}
+          {/* head (skin) */}
+          <rect x="0" y="2" width="6" height="4" fill={character.skin} />
+          {/* side hair framing face */}
+          <rect x="0" y="2" width="1" height="1" fill={character.hair} />
+          <rect x="5" y="2" width="1" height="1" fill={character.hair} />
           {/* eyes */}
           <rect x="1" y="3" width="1" height="1" fill="#1a1a1a" />
           <rect x="4" y="3" width="1" height="1" fill="#1a1a1a" />
@@ -353,9 +466,11 @@ export default function PixelRoom({ themeId, outfitId, petId, playerName, isMe }
           {/* body (outfit color) */}
           <rect x="0" y="6" width="6" height="5" fill={outfit.color} />
           <rect x="0" y="6" width="6" height="1" fill="#fff" opacity="0.25" />
-          {/* arms */}
-          <rect x="-1" y="6" width="1" height="4" fill={outfit.color} />
-          <rect x="6" y="6" width="1" height="4" fill={outfit.color} />
+          {/* arms — hand pixels show skin */}
+          <rect x="-1" y="6" width="1" height="3" fill={outfit.color} />
+          <rect x="-1" y="9" width="1" height="1" fill={character.skin} />
+          <rect x="6" y="6" width="1" height="3" fill={outfit.color} />
+          <rect x="6" y="9" width="1" height="1" fill={character.skin} />
           {/* legs */}
           <rect x="0" y="11" width="2" height="3" fill="#3d2818" />
           <rect x="4" y="11" width="2" height="3" fill="#3d2818" />
