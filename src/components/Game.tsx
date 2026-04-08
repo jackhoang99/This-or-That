@@ -73,6 +73,17 @@ function clearSession() {
   localStorage.removeItem(SESSION_KEY);
 }
 
+// Shared button class for every customization picker tile so they all
+// share the same 48×48 footprint and selection styling.
+function tileBtnClass(selected: boolean, disabled: boolean): string {
+  const base = "shrink-0 pixel-border-sm rounded w-12 h-12 flex items-center justify-center p-1 transition-all";
+  const state = selected
+    ? "bg-pink-light/60 ring-2 ring-pink-dark scale-105"
+    : "bg-cream hover:bg-pink-light/30";
+  const dim = disabled ? "opacity-50 pointer-events-none" : "";
+  return `${base} ${state} ${dim}`;
+}
+
 export default function Game() {
   const [status, setStatus] = useState<GameStatus>("home");
   const [playerName, setPlayerName] = useState("");
@@ -959,12 +970,10 @@ export default function Game() {
                       key={i}
                       onClick={() => updateField("hair", i)}
                       disabled={meReady}
-                      className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
-                        me.hair === i ? "ring-2 ring-pink-dark" : ""
-                      } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
+                      className={tileBtnClass(me.hair === i, meReady)}
                       title={`Hair ${i}`}
                     >
-                      <HairTile hairIdx={i} scale={1} />
+                      <HairTile hairIdx={i} scale={2} />
                     </button>
                   ))}
                 </div>
@@ -978,12 +987,10 @@ export default function Game() {
                       key={i}
                       onClick={() => updateField("shirt", i)}
                       disabled={meReady}
-                      className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
-                        me.shirt === i ? "ring-2 ring-pink-dark" : ""
-                      } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
+                      className={tileBtnClass(me.shirt === i, meReady)}
                       title={`Shirt ${i}`}
                     >
-                      <ShirtTile shirtIdx={i} scale={3} />
+                      <ShirtTile shirtIdx={i} scale={4} />
                     </button>
                   ))}
                 </div>
@@ -997,41 +1004,30 @@ export default function Game() {
                       key={i}
                       onClick={() => updateField("pants", i)}
                       disabled={meReady}
-                      className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
-                        me.pants === i ? "ring-2 ring-pink-dark" : ""
-                      } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
+                      className={tileBtnClass(me.pants === i, meReady)}
                       title={`Pants ${i}`}
                     >
-                      <PantsTile pantsIdx={i} gender={me.gender} scale={1} />
+                      <PantsTile pantsIdx={i} gender={me.gender} scale={2} />
                     </button>
                   ))}
                 </div>
               </div>
 
               <div>
-                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">HAT</p>
+                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">
+                  HAT <span className="opacity-50">(double-click to remove)</span>
+                </p>
                 <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  <button
-                    onClick={() => updateField("hat", HAT_NONE)}
-                    disabled={meReady}
-                    className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
-                      me.hat === HAT_NONE ? "ring-2 ring-pink-dark" : ""
-                    } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
-                    title="No hat"
-                  >
-                    <HatTile hatIdx={HAT_NONE} scale={1} />
-                  </button>
                   {Array.from({ length: HAT_COUNT }, (_, i) => (
                     <button
                       key={i}
                       onClick={() => updateField("hat", i)}
+                      onDoubleClick={() => updateField("hat", HAT_NONE)}
                       disabled={meReady}
-                      className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
-                        me.hat === i ? "ring-2 ring-pink-dark" : ""
-                      } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
-                      title={`Hat ${i}`}
+                      className={tileBtnClass(me.hat === i, meReady)}
+                      title={`Hat ${i} — double-click to remove`}
                     >
-                      <HatTile hatIdx={i} scale={1} />
+                      <HatTile hatIdx={i} scale={2} />
                     </button>
                   ))}
                 </div>
@@ -1039,16 +1035,16 @@ export default function Game() {
 
               <div>
                 <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">BEDROOM</p>
-                <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-1">
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
                   {ROOM_THEMES.map((t) => (
                     <button
                       key={t.id}
                       onClick={() => updateRoomTheme(t.id)}
                       disabled={meReady}
-                      className={`shrink-0 pixel-border-sm rounded w-9 h-9 lg:w-11 lg:h-11 flex flex-col items-center justify-center text-[6px] lg:text-[7px] ${
-                        myThemeId === t.id ? "ring-2 ring-pink-dark" : ""
+                      className={`shrink-0 pixel-border-sm rounded w-12 h-12 flex flex-col items-center justify-center text-[7px] ${
+                        myThemeId === t.id ? "ring-2 ring-pink-dark scale-105" : ""
                       } ${meReady ? "opacity-50" : "hover:brightness-110"}`}
-                      style={{ backgroundColor: t.swatch, color: "#fff", textShadow: "1px 1px 0 rgba(0,0,0,0.4)" }}
+                      style={{ backgroundColor: t.swatch, color: "#fff", textShadow: "1px 1px 0 rgba(0,0,0,0.5)" }}
                       title={t.name}
                     >
                       {t.name}
@@ -1059,15 +1055,13 @@ export default function Game() {
 
               <div>
                 <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">PETS</p>
-                <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-1">
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
                   {PETS.map((p) => (
                     <button
                       key={p.id}
                       onClick={() => updatePet(p.id)}
                       disabled={meReady}
-                      className={`shrink-0 pixel-border-sm rounded w-9 h-9 lg:w-11 lg:h-11 flex items-center justify-center bg-cream p-1 ${
-                        myPetId === p.id ? "ring-2 ring-pink-dark" : ""
-                      } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
+                      className={tileBtnClass(myPetId === p.id, meReady)}
                       title={p.label}
                     >
                       <PetSprite petId={p.id} />

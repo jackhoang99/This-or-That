@@ -101,7 +101,8 @@ export const SHIRT_COUNT = 128;
 // dyeable pants (skipping prismatic variants).
 export const PANTS_COUNT = 14;
 
-// Hats: 12 cols × 8 rows = 96 hats.
-export const HAT_COUNT = 96;
-// Special "no hat" sentinel.
+// Hats: 12 cols × 8 rows = 96 cells, but the last two slots in the sheet
+// are unused, so the picker only exposes 94.
+export const HAT_COUNT = 94;
+// Special "no hat" sentinel — used internally only; double-click clears.
 export const HAT_NONE = -1;
