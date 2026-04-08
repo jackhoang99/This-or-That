@@ -783,128 +783,236 @@ export function OutfitSprite({ outfitId }: { outfitId: string }) {
 }
 
 // =====================================================================
-// WORN OUTFIT SPRITES — chibi style. Tiny clothed body (8w × 8h):
-//   torso rows 0-4, hem row 4, pants/skirt rows 5-6, shoes row 7.
-// Pairs with the chibi head (10w × 10h) above for a head-dominant
-// super-deformed look. Picker tiles still show the lay-flat OutfitSprite.
+// LAYERED CHARACTER SYSTEM (inspired by Stardew Dressup)
+//
+// `CharacterBody` renders the base sprite (skin head with hair + face,
+// neck, arms, torso, hips, legs, feet). It is drawn first.
+//
+// `WornOutfit` then renders an overlay that paints the garment colors
+// onto the body's torso/legs/feet — collar, sleeves, shirt, pants/skirt,
+// shoes. Skin shows through wherever the overlay leaves a hole (face,
+// bare arms, legs under a dress, etc.).
+//
+// Total sprite is 10w × 24h, drawn from (0,0). The room positions it.
 // =====================================================================
 
 interface WornProps { skin: string }
 
-// ---- Reusable bottoms ---------------------------------------------------
+// Body part rows (so overlays know where to paint):
+//   0-2  hair top
+//   2-7  face/head
+//   7    chin
+//   8    neck
+//   9    shoulders
+//   10-15 torso (arms at cols 0,9; body at cols 1-8)
+//   16   hips
+//   17-21 legs (split: legs at cols 2-3 and 6-7)
+//   22   ankles
+//   23   feet
 
-function ChibiPants({ main, dark }: { main: string; dark: string }) {
+// ---- BASE BODY (head + skin everywhere) ----------------------------------
+
+export function CharacterBody({ characterId }: { characterId: string }) {
+  const c = getCharacter(characterId);
+  const { skin, hair, hairStyle } = c;
   return (
     <g>
-      {/* legs */}
-      <rect x="1" y="5" width="6" height="2" fill={main} />
-      <rect x="1" y="5" width="1" height="2" fill={dark} />
-      <rect x="6" y="5" width="1" height="2" fill={dark} />
-      <rect x="3" y="5" width="2" height="2" fill={OUTLINE} />
-      <rect x="4" y="5" width="1" height="2" fill={dark} />
+      {/* hair top edge */}
+      <rect x="2" y="0" width="6" height="1" fill={OUTLINE} />
+      <rect x="1" y="1" width="8" height="1" fill={OUTLINE} />
+      <rect x="1" y="1" width="8" height="1" fill={hair} />
+      <rect x="0" y="2" width="10" height="1" fill={hair} />
+      {/* head outline sides */}
+      <rect x="0" y="2" width="1" height="5" fill={OUTLINE} />
+      <rect x="9" y="2" width="1" height="5" fill={OUTLINE} />
+      {/* hair sides framing the face */}
+      <rect x="1" y="3" width="1" height="4" fill={hair} />
+      <rect x="8" y="3" width="1" height="4" fill={hair} />
+      {/* face skin */}
+      <rect x="2" y="3" width="6" height="4" fill={skin} />
+      {/* face shading bottom */}
+      <rect x="2" y="6" width="6" height="1" fill="#000" opacity="0.1" />
+      {/* eyes */}
+      <rect x="3" y="4" width="1" height="1" fill="#1a1a1a" />
+      <rect x="6" y="4" width="1" height="1" fill="#1a1a1a" />
+      {/* mouth */}
+      <rect x="4" y="6" width="2" height="1" fill="#c2185b" />
+      {/* chin row 7 */}
+      <rect x="1" y="7" width="1" height="1" fill={OUTLINE} />
+      <rect x="8" y="7" width="1" height="1" fill={OUTLINE} />
+      <rect x="2" y="7" width="6" height="1" fill={skin} />
+      {/* neck row 8 */}
+      <rect x="3" y="8" width="1" height="1" fill={OUTLINE} />
+      <rect x="6" y="8" width="1" height="1" fill={OUTLINE} />
+      <rect x="4" y="8" width="2" height="1" fill={skin} />
+      {/* shoulders row 9 */}
+      <rect x="0" y="9" width="10" height="1" fill={OUTLINE} />
+      {/* torso fill rows 10-15 (arms at 0/9, body 1-8) */}
+      <rect x="0" y="10" width="1" height="6" fill={OUTLINE} />
+      <rect x="9" y="10" width="1" height="6" fill={OUTLINE} />
+      <rect x="1" y="10" width="8" height="6" fill={skin} />
+      {/* hips row 16 */}
+      <rect x="1" y="16" width="8" height="1" fill={OUTLINE} />
+      <rect x="2" y="16" width="6" height="1" fill={skin} />
+      {/* legs rows 17-21 (split with outline gap at col 4-5) */}
+      <rect x="1" y="17" width="1" height="5" fill={OUTLINE} />
+      <rect x="8" y="17" width="1" height="5" fill={OUTLINE} />
+      <rect x="4" y="17" width="2" height="5" fill={OUTLINE} />
+      <rect x="2" y="17" width="2" height="5" fill={skin} />
+      <rect x="6" y="17" width="2" height="5" fill={skin} />
+      {/* ankles row 22 */}
+      <rect x="1" y="22" width="8" height="1" fill={OUTLINE} />
+      {/* feet row 23 */}
+      <rect x="2" y="23" width="2" height="1" fill="#3d2818" />
+      <rect x="6" y="23" width="2" height="1" fill="#3d2818" />
+
+      {/* hair style variants */}
+      {hairStyle === "long" && (
+        <>
+          <rect x="0" y="3" width="1" height="6" fill={hair} />
+          <rect x="9" y="3" width="1" height="6" fill={hair} />
+        </>
+      )}
+      {hairStyle === "curly" && (
+        <>
+          <rect x="-1" y="2" width="1" height="3" fill={hair} />
+          <rect x="10" y="2" width="1" height="3" fill={hair} />
+        </>
+      )}
+      {hairStyle === "spiky" && (
+        <>
+          <rect x="2" y="-1" width="1" height="1" fill={hair} />
+          <rect x="4" y="-1" width="1" height="1" fill={hair} />
+          <rect x="6" y="-1" width="1" height="1" fill={hair} />
+          <rect x="8" y="-1" width="1" height="1" fill={hair} />
+        </>
+      )}
+      {hairStyle === "bun" && (
+        <>
+          <rect x="3" y="-2" width="4" height="2" fill={hair} />
+          <rect x="3" y="-2" width="4" height="1" fill={OUTLINE} />
+        </>
+      )}
+      {hairStyle === "ponytail" && (
+        <>
+          <rect x="9" y="3" width="1" height="3" fill={hair} />
+          <rect x="10" y="4" width="1" height="2" fill={hair} />
+        </>
+      )}
+    </g>
+  );
+}
+
+// ---- OUTFIT OVERLAYS — paint garment over the base body ----------------
+
+// Reusable: simple long pants that cover rows 16-21 + shoes row 23.
+function PantsOverlay({ main, dark, shoe = "#1a1a1a" }: { main: string; dark: string; shoe?: string }) {
+  return (
+    <g>
+      {/* hip waistband */}
+      <rect x="2" y="16" width="6" height="1" fill={dark} />
+      {/* legs (cover skin from row 17-21, leaving outline at col 4-5) */}
+      <rect x="2" y="17" width="2" height="5" fill={main} />
+      <rect x="6" y="17" width="2" height="5" fill={main} />
+      <rect x="2" y="17" width="1" height="5" fill={dark} />
+      <rect x="6" y="17" width="1" height="5" fill={dark} />
       {/* shoes */}
-      <rect x="1" y="7" width="2" height="1" fill={OUTLINE} />
-      <rect x="5" y="7" width="2" height="1" fill={OUTLINE} />
+      <rect x="2" y="23" width="2" height="1" fill={shoe} />
+      <rect x="6" y="23" width="2" height="1" fill={shoe} />
     </g>
   );
 }
 
-function ChibiSkirt({ main, dark, light, skin }: { main: string; dark: string; light: string; skin: string }) {
+// Simple sleeves + collar/torso block for shirts that fit a 10w × 7h slot
+// (rows 9-15). main fills body, dark adds shading.
+function ShirtBase({ main, dark }: { main: string; dark: string }) {
   return (
     <g>
-      {/* skirt flares */}
-      <rect x="0" y="5" width="8" height="1" fill={OUTLINE} />
-      <rect x="0" y="5" width="8" height="1" fill={main} />
-      <rect x="0" y="6" width="8" height="1" fill={main} />
-      <rect x="0" y="5" width="1" height="2" fill={dark} />
-      <rect x="7" y="5" width="1" height="2" fill={dark} />
-      <rect x="1" y="5" width="1" height="2" fill={light} />
-      {/* bare legs peeking */}
-      <rect x="2" y="7" width="1" height="1" fill={skin} />
-      <rect x="5" y="7" width="1" height="1" fill={skin} />
-      <rect x="3" y="7" width="2" height="1" fill={dark} />
+      {/* shoulder line */}
+      <rect x="0" y="9" width="10" height="1" fill={OUTLINE} />
+      {/* torso fill rows 10-15 */}
+      <rect x="1" y="10" width="8" height="6" fill={main} />
+      {/* arm shading at edges */}
+      <rect x="1" y="10" width="1" height="6" fill={dark} />
+      <rect x="8" y="10" width="1" height="6" fill={dark} />
+      {/* sleeve cuffs at row 14 (leave hands as skin in row 15) */}
+      <rect x="0" y="14" width="1" height="1" fill={dark} />
+      <rect x="9" y="14" width="1" height="1" fill={dark} />
+      <rect x="0" y="14" width="1" height="1" fill={OUTLINE} />
+      <rect x="9" y="14" width="1" height="1" fill={OUTLINE} />
     </g>
   );
 }
 
-function ChibiShorts({ main, dark, skin }: { main: string; dark: string; skin: string }) {
+function WornRedPuffer({ skin }: WornProps) {
+  const M = "#ef5350", D = "#b71c1c", H = "#ff8a80";
   return (
     <g>
-      {/* shorts */}
-      <rect x="1" y="5" width="6" height="1" fill={main} />
-      <rect x="1" y="5" width="1" height="1" fill={dark} />
-      <rect x="6" y="5" width="1" height="1" fill={dark} />
-      <rect x="3" y="5" width="2" height="1" fill={OUTLINE} />
-      {/* bare legs */}
-      <rect x="1" y="6" width="2" height="1" fill={skin} />
-      <rect x="5" y="6" width="2" height="1" fill={skin} />
-      {/* shoes */}
-      <rect x="1" y="7" width="2" height="1" fill="#fafafa" />
-      <rect x="5" y="7" width="2" height="1" fill="#fafafa" />
-    </g>
-  );
-}
-
-// ---- Tops + full-body outfits ------------------------------------------
-
-function ChibiPuffer({ main, dark, skin }: { main: string; dark: string; skin: string }) {
-  return (
-    <g>
-      {/* hood/collar */}
-      <rect x="2" y="0" width="4" height="1" fill={OUTLINE} />
-      {/* shoulders top */}
-      <rect x="0" y="1" width="8" height="1" fill={OUTLINE} />
-      {/* torso fill */}
-      <rect x="0" y="2" width="8" height="2" fill={main} />
-      {/* quilted seam mid */}
-      <rect x="0" y="3" width="8" height="1" fill={dark} />
-      {/* outline sides */}
-      <rect x="0" y="2" width="1" height="2" fill={OUTLINE} />
-      <rect x="7" y="2" width="1" height="2" fill={OUTLINE} />
-      {/* zipper */}
-      <rect x="3" y="2" width="1" height="2" fill={OUTLINE} />
-      <rect x="4" y="2" width="1" height="2" fill={dark} />
-      {/* hands peeking */}
-      <rect x="0" y="3" width="1" height="1" fill={skin} />
-      <rect x="7" y="3" width="1" height="1" fill={skin} />
+      {/* hood collar */}
+      <rect x="3" y="8" width="4" height="1" fill={D} />
+      <rect x="2" y="8" width="1" height="1" fill={OUTLINE} />
+      <rect x="7" y="8" width="1" height="1" fill={OUTLINE} />
+      <ShirtBase main={M} dark={D} />
+      {/* quilted seams */}
+      <rect x="1" y="11" width="8" height="1" fill={D} />
+      <rect x="1" y="13" width="8" height="1" fill={D} />
+      {/* center zipper */}
+      <rect x="4" y="10" width="1" height="6" fill={D} />
+      <rect x="5" y="10" width="1" height="6" fill={OUTLINE} />
+      {/* highlight */}
+      <rect x="2" y="10" width="2" height="1" fill={H} />
       {/* hem */}
-      <rect x="0" y="4" width="8" height="1" fill={OUTLINE} />
-      <ChibiPants main="#3d3d4f" dark="#1f1f33" />
+      <rect x="1" y="15" width="8" height="1" fill={OUTLINE} />
+      {/* hands stay skin (overlay didn't paint cols 0,9 row 15) */}
+      <rect x="0" y="15" width="1" height="1" fill={skin} />
+      <rect x="9" y="15" width="1" height="1" fill={skin} />
+      <PantsOverlay main="#3d3d4f" dark="#1f1f33" />
     </g>
   );
 }
 
-function WornRedPuffer({ skin }: WornProps)  { return <ChibiPuffer main="#ef5350" dark="#b71c1c" skin={skin} />; }
-function WornBluePuffer({ skin }: WornProps) { return <ChibiPuffer main="#5c6bc0" dark="#283593" skin={skin} />; }
+function WornBluePuffer({ skin }: WornProps) {
+  const M = "#5c6bc0", D = "#283593", H = "#9fa8da";
+  return (
+    <g>
+      <rect x="3" y="8" width="4" height="1" fill={D} />
+      <rect x="2" y="8" width="1" height="1" fill={OUTLINE} />
+      <rect x="7" y="8" width="1" height="1" fill={OUTLINE} />
+      <ShirtBase main={M} dark={D} />
+      <rect x="1" y="11" width="8" height="1" fill={D} />
+      <rect x="1" y="13" width="8" height="1" fill={D} />
+      <rect x="4" y="10" width="1" height="6" fill={D} />
+      <rect x="5" y="10" width="1" height="6" fill={OUTLINE} />
+      <rect x="2" y="10" width="2" height="1" fill={H} />
+      <rect x="1" y="15" width="8" height="1" fill={OUTLINE} />
+      <rect x="0" y="15" width="1" height="1" fill={skin} />
+      <rect x="9" y="15" width="1" height="1" fill={skin} />
+      <PantsOverlay main="#3d3d4f" dark="#1f1f33" />
+    </g>
+  );
+}
 
 function WornDenimShirt({ skin }: WornProps) {
-  const B = "#5e84b0", DB = "#3a5680", W = "#fafafa";
+  const M = "#5e84b0", D = "#3a5680", W = "#fafafa";
   return (
     <g>
-      {/* collar */}
-      <rect x="3" y="0" width="2" height="1" fill={W} />
-      <rect x="2" y="0" width="1" height="1" fill={OUTLINE} />
-      <rect x="5" y="0" width="1" height="1" fill={OUTLINE} />
-      {/* shoulders */}
-      <rect x="0" y="1" width="8" height="1" fill={OUTLINE} />
-      {/* torso */}
-      <rect x="0" y="2" width="8" height="2" fill={B} />
-      <rect x="0" y="2" width="1" height="2" fill={OUTLINE} />
-      <rect x="7" y="2" width="1" height="2" fill={OUTLINE} />
-      {/* shading edges */}
-      <rect x="1" y="2" width="1" height="2" fill={DB} />
-      <rect x="6" y="2" width="1" height="2" fill={DB} />
+      {/* collar V */}
+      <rect x="4" y="8" width="2" height="1" fill={W} />
+      <rect x="3" y="8" width="1" height="1" fill={OUTLINE} />
+      <rect x="6" y="8" width="1" height="1" fill={OUTLINE} />
+      <ShirtBase main={M} dark={D} />
       {/* button placket */}
-      <rect x="3" y="2" width="1" height="2" fill={DB} />
-      <rect x="3" y="2" width="1" height="1" fill={W} />
+      <rect x="4" y="10" width="2" height="6" fill={D} />
+      <rect x="4" y="11" width="1" height="1" fill={W} />
+      <rect x="4" y="13" width="1" height="1" fill={W} />
+      <rect x="4" y="15" width="1" height="1" fill={W} />
       {/* chest pocket */}
-      <rect x="5" y="2" width="1" height="1" fill={DB} />
-      {/* hands */}
-      <rect x="0" y="3" width="1" height="1" fill={skin} />
-      <rect x="7" y="3" width="1" height="1" fill={skin} />
+      <rect x="6" y="11" width="2" height="2" fill={D} />
       {/* hem */}
-      <rect x="0" y="4" width="8" height="1" fill={OUTLINE} />
-      <ChibiPants main={B} dark={DB} />
+      <rect x="1" y="15" width="8" height="1" fill={OUTLINE} />
+      <rect x="0" y="15" width="1" height="1" fill={skin} />
+      <rect x="9" y="15" width="1" height="1" fill={skin} />
+      <PantsOverlay main={M} dark={D} shoe="#5d2f0a" />
     </g>
   );
 }
@@ -913,138 +1021,168 @@ function WornHeartTee({ skin }: WornProps) {
   const W = "#fafafa", G = "#dcdcdc", R = "#ef5350", J = "#5e84b0", DJ = "#3a5680";
   return (
     <g>
-      {/* neckline */}
-      <rect x="3" y="0" width="2" height="1" fill={G} />
-      <rect x="2" y="0" width="1" height="1" fill={OUTLINE} />
-      <rect x="5" y="0" width="1" height="1" fill={OUTLINE} />
-      {/* shoulders */}
-      <rect x="0" y="1" width="8" height="1" fill={OUTLINE} />
-      {/* torso */}
-      <rect x="0" y="2" width="8" height="2" fill={W} />
-      <rect x="0" y="2" width="1" height="2" fill={OUTLINE} />
-      <rect x="7" y="2" width="1" height="2" fill={OUTLINE} />
-      <rect x="1" y="2" width="1" height="2" fill={G} />
-      {/* heart */}
-      <rect x="3" y="2" width="1" height="1" fill={R} />
-      <rect x="4" y="2" width="1" height="1" fill={R} />
-      <rect x="3" y="3" width="2" height="1" fill={R} />
-      {/* hands */}
-      <rect x="0" y="3" width="1" height="1" fill={skin} />
-      <rect x="7" y="3" width="1" height="1" fill={skin} />
-      {/* hem */}
-      <rect x="0" y="4" width="8" height="1" fill={OUTLINE} />
-      <ChibiPants main={J} dark={DJ} />
+      {/* round neckline */}
+      <rect x="4" y="8" width="2" height="1" fill={G} />
+      <rect x="3" y="8" width="1" height="1" fill={OUTLINE} />
+      <rect x="6" y="8" width="1" height="1" fill={OUTLINE} />
+      <ShirtBase main={W} dark={G} />
+      {/* heart in center */}
+      <rect x="3" y="11" width="1" height="1" fill={R} />
+      <rect x="6" y="11" width="1" height="1" fill={R} />
+      <rect x="2" y="12" width="6" height="2" fill={R} />
+      <rect x="3" y="14" width="4" height="1" fill={R} />
+      <rect x="4" y="15" width="2" height="1" fill={R} />
+      {/* short sleeves — leave lower arms as skin */}
+      <rect x="0" y="11" width="1" height="5" fill={skin} />
+      <rect x="9" y="11" width="1" height="5" fill={skin} />
+      <rect x="0" y="11" width="1" height="5" fill="#000" opacity="0.12" />
+      <rect x="9" y="11" width="1" height="5" fill="#000" opacity="0.12" />
+      {/* sleeve cap */}
+      <rect x="0" y="10" width="1" height="1" fill={W} />
+      <rect x="9" y="10" width="1" height="1" fill={W} />
+      <PantsOverlay main={J} dark={DJ} shoe={W} />
     </g>
   );
 }
 
 function WornLeather({ skin }: WornProps) {
-  const B = "#2a2a2a", DG = "#0a0a0a", S = "#9e9e9e";
+  const M = "#2a2a2a", D = "#0a0a0a", S = "#9e9e9e";
   return (
     <g>
       {/* popped collar */}
-      <rect x="2" y="0" width="1" height="1" fill={B} />
-      <rect x="5" y="0" width="1" height="1" fill={B} />
-      <rect x="1" y="0" width="1" height="1" fill={OUTLINE} />
-      <rect x="6" y="0" width="1" height="1" fill={OUTLINE} />
-      {/* shoulders */}
-      <rect x="0" y="1" width="8" height="1" fill={OUTLINE} />
-      {/* torso */}
-      <rect x="0" y="2" width="8" height="2" fill={B} />
-      <rect x="0" y="2" width="1" height="2" fill={OUTLINE} />
-      <rect x="7" y="2" width="1" height="2" fill={OUTLINE} />
+      <rect x="2" y="8" width="2" height="1" fill={M} />
+      <rect x="6" y="8" width="2" height="1" fill={M} />
+      <rect x="2" y="8" width="1" height="1" fill={OUTLINE} />
+      <rect x="7" y="8" width="1" height="1" fill={OUTLINE} />
+      <ShirtBase main={M} dark={D} />
       {/* shoulder highlight */}
-      <rect x="1" y="2" width="6" height="1" fill="#3d3d3d" />
+      <rect x="2" y="10" width="6" height="1" fill="#3d3d3d" />
       {/* lapels V */}
-      <rect x="3" y="2" width="1" height="1" fill={DG} />
-      <rect x="4" y="2" width="1" height="1" fill={DG} />
+      <rect x="4" y="10" width="1" height="3" fill={D} />
+      <rect x="5" y="10" width="1" height="3" fill={D} />
       {/* asymmetric zipper */}
-      <rect x="4" y="2" width="1" height="2" fill={S} />
-      <rect x="4" y="3" width="1" height="1" fill={DG} />
-      {/* hands */}
-      <rect x="0" y="3" width="1" height="1" fill={skin} />
-      <rect x="7" y="3" width="1" height="1" fill={skin} />
+      <rect x="5" y="11" width="1" height="4" fill={S} />
+      <rect x="5" y="12" width="1" height="1" fill={D} />
+      <rect x="5" y="14" width="1" height="1" fill={D} />
       {/* belt */}
-      <rect x="0" y="4" width="8" height="1" fill={OUTLINE} />
-      <ChibiPants main={B} dark={DG} />
+      <rect x="1" y="15" width="8" height="1" fill={D} />
+      {/* hands */}
+      <rect x="0" y="15" width="1" height="1" fill={skin} />
+      <rect x="9" y="15" width="1" height="1" fill={skin} />
+      <PantsOverlay main={M} dark={D} />
     </g>
   );
 }
 
-function ChibiDress({ main, dark, light, skin }: { main: string; dark: string; light: string; skin: string }) {
+function DressOverlay({ main, dark, light, skin }: { main: string; dark: string; light: string; skin: string }) {
   return (
     <g>
       {/* straps */}
-      <rect x="2" y="0" width="1" height="1" fill={main} />
-      <rect x="5" y="0" width="1" height="1" fill={main} />
-      {/* shoulders */}
-      <rect x="0" y="1" width="8" height="1" fill={OUTLINE} />
-      {/* bodice */}
-      <rect x="0" y="2" width="8" height="2" fill={main} />
-      <rect x="0" y="2" width="1" height="2" fill={OUTLINE} />
-      <rect x="7" y="2" width="1" height="2" fill={OUTLINE} />
-      <rect x="1" y="2" width="1" height="2" fill={light} />
-      <rect x="6" y="2" width="1" height="2" fill={dark} />
-      {/* arms (skin) */}
-      <rect x="0" y="3" width="1" height="1" fill={skin} />
-      <rect x="7" y="3" width="1" height="1" fill={skin} />
-      {/* waistband */}
-      <rect x="0" y="4" width="8" height="1" fill={dark} />
-      <ChibiSkirt main={main} dark={dark} light={light} skin={skin} />
+      <rect x="3" y="8" width="1" height="1" fill={main} />
+      <rect x="6" y="8" width="1" height="1" fill={main} />
+      <ShirtBase main={main} dark={dark} />
+      {/* bodice highlight */}
+      <rect x="2" y="10" width="1" height="5" fill={light} />
+      {/* waist band */}
+      <rect x="1" y="15" width="8" height="1" fill={dark} />
+      {/* short sleeves — bare arms */}
+      <rect x="0" y="11" width="1" height="5" fill={skin} />
+      <rect x="9" y="11" width="1" height="5" fill={skin} />
+      {/* sleeve caps */}
+      <rect x="0" y="10" width="1" height="1" fill={main} />
+      <rect x="9" y="10" width="1" height="1" fill={main} />
+      {/* skirt rows 16-19 (flares wider) */}
+      <rect x="0" y="16" width="10" height="1" fill={OUTLINE} />
+      <rect x="0" y="17" width="10" height="3" fill={main} />
+      <rect x="0" y="17" width="1" height="3" fill={dark} />
+      <rect x="9" y="17" width="1" height="3" fill={dark} />
+      <rect x="1" y="17" width="1" height="3" fill={light} />
+      <rect x="0" y="20" width="10" height="1" fill={dark} />
+      {/* skirt hem dots */}
+      <rect x="2" y="19" width="1" height="1" fill={light} />
+      <rect x="5" y="19" width="1" height="1" fill={light} />
+      <rect x="8" y="19" width="1" height="1" fill={light} />
+      {/* bare legs rows 20-22 (skin) */}
+      <rect x="2" y="20" width="2" height="2" fill={skin} />
+      <rect x="6" y="20" width="2" height="2" fill={skin} />
+      <rect x="2" y="20" width="1" height="2" fill="#000" opacity="0.12" />
+      <rect x="6" y="20" width="1" height="2" fill="#000" opacity="0.12" />
+      {/* matching shoes */}
+      <rect x="2" y="23" width="2" height="1" fill={dark} />
+      <rect x="6" y="23" width="2" height="1" fill={dark} />
     </g>
   );
 }
 
-function WornPinkDress({ skin }: WornProps)   { return <ChibiDress main="#ff6b9d" dark="#c2185b" light="#ffb3cc" skin={skin} />; }
-function WornYellowDress({ skin }: WornProps) { return <ChibiDress main="#ffd54f" dark="#f9a825" light="#fff59d" skin={skin} />; }
+function WornPinkDress({ skin }: WornProps)   { return <DressOverlay main="#ff6b9d" dark="#c2185b" light="#ffb3cc" skin={skin} />; }
+function WornYellowDress({ skin }: WornProps) { return <DressOverlay main="#ffd54f" dark="#f9a825" light="#fff59d" skin={skin} />; }
 
 function WornOveralls({ skin }: WornProps) {
-  const B = "#4a6fa5", DB = "#283b6b", S = "#c2a878", W = "#fafafa";
+  const M = "#4a6fa5", D = "#283b6b", S = "#c2a878", W = "#fafafa";
   return (
     <g>
-      {/* white t-shirt under (top corners) */}
-      <rect x="0" y="1" width="8" height="1" fill={OUTLINE} />
-      <rect x="0" y="2" width="8" height="2" fill={W} />
-      <rect x="0" y="2" width="1" height="2" fill={OUTLINE} />
-      <rect x="7" y="2" width="1" height="2" fill={OUTLINE} />
+      {/* white t-shirt under */}
+      <rect x="0" y="9" width="10" height="1" fill={OUTLINE} />
+      <rect x="1" y="10" width="8" height="6" fill={W} />
+      <rect x="1" y="10" width="1" height="6" fill="#dcdcdc" />
+      <rect x="8" y="10" width="1" height="6" fill="#dcdcdc" />
+      {/* short sleeves — bare arms below */}
+      <rect x="0" y="11" width="1" height="5" fill={skin} />
+      <rect x="9" y="11" width="1" height="5" fill={skin} />
+      <rect x="0" y="10" width="1" height="1" fill={W} />
+      <rect x="9" y="10" width="1" height="1" fill={W} />
       {/* shoulder straps */}
-      <rect x="2" y="0" width="1" height="2" fill={DB} />
-      <rect x="5" y="0" width="1" height="2" fill={DB} />
-      <rect x="2" y="2" width="1" height="2" fill={B} />
-      <rect x="5" y="2" width="1" height="2" fill={B} />
+      <rect x="2" y="10" width="2" height="6" fill={M} />
+      <rect x="6" y="10" width="2" height="6" fill={M} />
+      <rect x="2" y="10" width="1" height="6" fill={D} />
+      <rect x="6" y="10" width="1" height="6" fill={D} />
       {/* buckles */}
-      <rect x="2" y="1" width="1" height="1" fill={S} />
-      <rect x="5" y="1" width="1" height="1" fill={S} />
+      <rect x="2" y="11" width="2" height="1" fill={S} />
+      <rect x="6" y="11" width="2" height="1" fill={S} />
       {/* bib */}
-      <rect x="3" y="2" width="2" height="2" fill={B} />
-      <rect x="3" y="2" width="1" height="2" fill={DB} />
+      <rect x="3" y="12" width="4" height="3" fill={M} />
+      <rect x="3" y="12" width="1" height="3" fill={D} />
+      {/* bib pocket */}
+      <rect x="4" y="13" width="2" height="1" fill={D} />
       {/* hands */}
-      <rect x="0" y="3" width="1" height="1" fill={skin} />
-      <rect x="7" y="3" width="1" height="1" fill={skin} />
-      {/* waist */}
-      <rect x="0" y="4" width="8" height="1" fill={OUTLINE} />
-      <ChibiPants main={B} dark={DB} />
+      <rect x="0" y="15" width="1" height="1" fill={skin} />
+      <rect x="9" y="15" width="1" height="1" fill={skin} />
+      <PantsOverlay main={M} dark={D} shoe="#5d2f0a" />
     </g>
   );
 }
 
 function WornDenimShorts({ skin }: WornProps) {
-  const P = "#ff6b9d", DP = "#c2185b", J = "#5e84b0", DJ = "#3a5680", R = "#ef5350";
+  const P = "#ff6b9d", DP = "#c2185b", J = "#5e84b0", DJ = "#3a5680", R = "#ef5350", W = "#fafafa";
   return (
     <g>
-      {/* pink top */}
-      <rect x="0" y="1" width="8" height="1" fill={OUTLINE} />
-      <rect x="0" y="2" width="8" height="2" fill={P} />
-      <rect x="0" y="2" width="1" height="2" fill={OUTLINE} />
-      <rect x="7" y="2" width="1" height="2" fill={OUTLINE} />
-      <rect x="1" y="2" width="1" height="2" fill={DP} />
-      {/* hands */}
-      <rect x="0" y="3" width="1" height="1" fill={skin} />
-      <rect x="7" y="3" width="1" height="1" fill={skin} />
-      {/* waistband + drawstring */}
-      <rect x="0" y="4" width="8" height="1" fill={DJ} />
-      <rect x="3" y="4" width="2" height="1" fill={R} />
-      <ChibiShorts main={J} dark={DJ} skin={skin} />
+      {/* pink crop top */}
+      <ShirtBase main={P} dark={DP} />
+      {/* short sleeves — bare arms */}
+      <rect x="0" y="11" width="1" height="5" fill={skin} />
+      <rect x="9" y="11" width="1" height="5" fill={skin} />
+      <rect x="0" y="10" width="1" height="1" fill={P} />
+      <rect x="9" y="10" width="1" height="1" fill={P} />
+      {/* exposed midriff (skin) */}
+      <rect x="1" y="14" width="8" height="2" fill={skin} />
+      <rect x="1" y="14" width="1" height="2" fill="#000" opacity="0.1" />
+      <rect x="8" y="14" width="1" height="2" fill="#000" opacity="0.1" />
+      {/* denim shorts waistband + drawstring */}
+      <rect x="1" y="16" width="8" height="1" fill={DJ} />
+      <rect x="4" y="16" width="2" height="1" fill={R} />
+      {/* shorts (only rows 17-18) */}
+      <rect x="2" y="17" width="2" height="2" fill={J} />
+      <rect x="6" y="17" width="2" height="2" fill={J} />
+      <rect x="2" y="17" width="1" height="2" fill={DJ} />
+      <rect x="6" y="17" width="1" height="2" fill={DJ} />
+      {/* bare legs rows 19-21 */}
+      <rect x="2" y="19" width="2" height="3" fill={skin} />
+      <rect x="6" y="19" width="2" height="3" fill={skin} />
+      <rect x="2" y="19" width="1" height="3" fill="#000" opacity="0.12" />
+      <rect x="6" y="19" width="1" height="3" fill="#000" opacity="0.12" />
+      {/* white sneakers */}
+      <rect x="2" y="23" width="2" height="1" fill={W} />
+      <rect x="6" y="23" width="2" height="1" fill={W} />
     </g>
   );
 }
@@ -1291,83 +1429,10 @@ export default function PixelRoom({ themeId, outfitId, petId, characterId, playe
           <rect x="41" y="64" width="2" height="1" fill={theme.rugAccent} />
         </g>
 
-        {/* CHARACTER — chibi proportions: big head (10w × 10h) + tiny body (8w × 8h) */}
-        <g transform="translate(34, 47)">
-          {/* HEAD GROUP — 10w × 10h, head dominates total height */}
-          <g transform="translate(-1, 0)">
-            {/* hair top edge */}
-            <rect x="1" y="0" width="8" height="1" fill={OUTLINE} />
-            {/* hair fill (rows 1-2) */}
-            <rect x="0" y="1" width="10" height="2" fill={character.hair} />
-            {/* outline sides */}
-            <rect x="0" y="1" width="1" height="6" fill={OUTLINE} />
-            <rect x="9" y="1" width="1" height="6" fill={OUTLINE} />
-            {/* hair sides framing the face */}
-            <rect x="1" y="3" width="1" height="4" fill={character.hair} />
-            <rect x="8" y="3" width="1" height="4" fill={character.hair} />
-            {/* face skin */}
-            <rect x="2" y="3" width="6" height="4" fill={character.skin} />
-            {/* face shading bottom */}
-            <rect x="2" y="6" width="6" height="1" fill="#000" opacity="0.1" />
-            {/* chin row 7 */}
-            <rect x="1" y="7" width="1" height="1" fill={OUTLINE} />
-            <rect x="8" y="7" width="1" height="1" fill={OUTLINE} />
-            <rect x="2" y="7" width="6" height="1" fill={character.skin} />
-            {/* under chin row 8 */}
-            <rect x="2" y="8" width="1" height="1" fill={OUTLINE} />
-            <rect x="3" y="8" width="4" height="1" fill={character.skin} />
-            <rect x="7" y="8" width="1" height="1" fill={OUTLINE} />
-            {/* jaw close row 9 */}
-            <rect x="3" y="9" width="4" height="1" fill={OUTLINE} />
-            {/* big chibi eyes */}
-            <rect x="3" y="4" width="1" height="2" fill="#1a1a1a" />
-            <rect x="6" y="4" width="1" height="2" fill="#1a1a1a" />
-            <rect x="3" y="4" width="1" height="1" fill="#fff" />
-            <rect x="6" y="4" width="1" height="1" fill="#fff" />
-            <rect x="3" y="5" width="1" height="1" fill="#1a1a1a" />
-            <rect x="6" y="5" width="1" height="1" fill="#1a1a1a" />
-            {/* mouth */}
-            <rect x="4" y="6" width="2" height="1" fill="#c2185b" />
-
-            {/* hair style variants */}
-            {character.hairStyle === "long" && (
-              <>
-                <rect x="0" y="3" width="1" height="7" fill={character.hair} />
-                <rect x="9" y="3" width="1" height="7" fill={character.hair} />
-              </>
-            )}
-            {character.hairStyle === "curly" && (
-              <>
-                <rect x="-1" y="2" width="1" height="3" fill={character.hair} />
-                <rect x="10" y="2" width="1" height="3" fill={character.hair} />
-              </>
-            )}
-            {character.hairStyle === "spiky" && (
-              <>
-                <rect x="2" y="-1" width="1" height="1" fill={character.hair} />
-                <rect x="4" y="-1" width="1" height="1" fill={character.hair} />
-                <rect x="6" y="-1" width="1" height="1" fill={character.hair} />
-                <rect x="8" y="-1" width="1" height="1" fill={character.hair} />
-              </>
-            )}
-            {character.hairStyle === "bun" && (
-              <>
-                <rect x="3" y="-2" width="4" height="2" fill={character.hair} />
-                <rect x="3" y="-2" width="4" height="1" fill={OUTLINE} />
-              </>
-            )}
-            {character.hairStyle === "ponytail" && (
-              <>
-                <rect x="9" y="3" width="1" height="3" fill={character.hair} />
-                <rect x="10" y="4" width="1" height="2" fill={character.hair} />
-              </>
-            )}
-          </g>
-
-          {/* WORN OUTFIT — 8w × 8h, tiny chibi body with stubby legs */}
-          <g transform="translate(1, 10)">
-            <WornOutfit outfitId={outfitId} skin={character.skin} />
-          </g>
+        {/* CHARACTER — Stardew-style layered: base body + outfit overlay (10w × 24h) */}
+        <g transform="translate(34, 40)">
+          <CharacterBody characterId={characterId} />
+          <WornOutfit outfitId={outfitId} skin={character.skin} />
         </g>
 
         {/* PET — smaller than the character (~8 units), beside them on the rug */}
