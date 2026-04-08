@@ -85,49 +85,23 @@ export function hatFrame(idx: number) {
 }
 
 // =====================================================================
-// Game characters + outfits — pick distinct combos out of the sheets.
+// Total inventory counts (derived from sheet dimensions). Pickers iterate
+// from 0..count-1 to expose every tile in each sheet.
 // =====================================================================
 
-export interface StardewCharacter {
-  id: string;
-  name: string;
-  gender: "male" | "female";
-  hairIdx: number;
-}
+// Hair: 8 cols × 7 rows = 56 hairstyles in hairstyle.png (672 / 96 = 7).
+export const HAIR_COUNT = 56;
 
-export const STARDEW_CHARACTERS: StardewCharacter[] = [
-  { id: "ch_alex",  name: "Alex",  gender: "male",   hairIdx: 0  },
-  { id: "ch_mia",   name: "Mia",   gender: "female", hairIdx: 16 },
-  { id: "ch_kai",   name: "Kai",   gender: "male",   hairIdx: 5  },
-  { id: "ch_luna",  name: "Luna",  gender: "female", hairIdx: 19 },
-  { id: "ch_rio",   name: "Rio",   gender: "female", hairIdx: 18 },
-  { id: "ch_zara",  name: "Zara",  gender: "female", hairIdx: 24 },
-];
+// Shirts: 16 cols × 19 rows = 304 cells, but the data file caps at ~127.
+// Many of the higher indices are duplicates / "default" placeholders so we
+// expose 128 to keep the picker manageable.
+export const SHIRT_COUNT = 128;
 
-export function getStardewCharacter(id: string): StardewCharacter {
-  return STARDEW_CHARACTERS.find((c) => c.id === id) ?? STARDEW_CHARACTERS[0];
-}
+// Pants: 10 cols × 2 rows in pants.png. The data file lists 14 unique
+// dyeable pants (skipping prismatic variants).
+export const PANTS_COUNT = 14;
 
-export interface StardewOutfit {
-  id: string;
-  name: string;
-  shirtIdx: number;
-  pantsIdx: number;
-  hatIdx?: number;  // optional hat
-}
-
-export const STARDEW_OUTFITS: StardewOutfit[] = [
-  { id: "of_classic",    name: "Classic",  shirtIdx: 1,   pantsIdx: 0  },
-  { id: "of_adventurer", name: "Explorer", shirtIdx: 5,   pantsIdx: 1,  hatIdx: 5  },
-  { id: "of_farm",       name: "Farm",     shirtIdx: 12,  pantsIdx: 2,  hatIdx: 0  },
-  { id: "of_heart",      name: "Heart",    shirtIdx: 17,  pantsIdx: 3  },
-  { id: "of_floral",     name: "Floral",   shirtIdx: 38,  pantsIdx: 4,  hatIdx: 30 },
-  { id: "of_bold",       name: "Bold",     shirtIdx: 50,  pantsIdx: 8,  hatIdx: 15 },
-  { id: "of_stripes",    name: "Stripes",  shirtIdx: 80,  pantsIdx: 9,  hatIdx: 25 },
-  { id: "of_plaid",      name: "Plaid",    shirtIdx: 100, pantsIdx: 10, hatIdx: 10 },
-  { id: "of_star",       name: "Star",     shirtIdx: 111, pantsIdx: 11, hatIdx: 35 },
-];
-
-export function getStardewOutfit(id: string): StardewOutfit {
-  return STARDEW_OUTFITS.find((o) => o.id === id) ?? STARDEW_OUTFITS[0];
-}
+// Hats: 12 cols × 8 rows = 96 hats.
+export const HAT_COUNT = 96;
+// Special "no hat" sentinel.
+export const HAT_NONE = -1;

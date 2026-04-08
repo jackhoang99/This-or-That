@@ -1255,15 +1255,20 @@ export function CharacterHead({ characterId }: { characterId: string }) {
 
 interface PixelRoomProps {
   themeId: string;
-  outfitId: string;
   petId: string;
-  characterId: string;
+  gender: "male" | "female";
+  hairIdx: number;
+  shirtIdx: number;
+  pantsIdx: number;
+  hatIdx: number;
   playerName: string;
   isMe?: boolean;
 }
 
 // 80x70 viewBox — each unit is one "pixel"; image-rendering: pixelated keeps it crisp.
-export default function PixelRoom({ themeId, outfitId, petId, characterId, playerName, isMe }: PixelRoomProps) {
+export default function PixelRoom({
+  themeId, petId, gender, hairIdx, shirtIdx, pantsIdx, hatIdx, playerName, isMe,
+}: PixelRoomProps) {
   const theme = getRoomTheme(themeId);
   const dark = "#3d2818";
 
@@ -1431,7 +1436,15 @@ export default function PixelRoom({ themeId, outfitId, petId, characterId, playe
         </g>
 
         {/* CHARACTER — sprite-sheet avatar (16w × 32h native) sized 16×32 in room units */}
-        <SpriteAvatarSvg characterId={characterId} outfitId={outfitId} x={32} y={32} />
+        <SpriteAvatarSvg
+          gender={gender}
+          hairIdx={hairIdx}
+          shirtIdx={shirtIdx}
+          pantsIdx={pantsIdx}
+          hatIdx={hatIdx}
+          x={32}
+          y={32}
+        />
 
         {/* PET — smaller than the character (~8 units), beside them on the rug */}
         <svg x="46" y="60" width="8" height="8" viewBox="0 0 14 14" shapeRendering="crispEdges">

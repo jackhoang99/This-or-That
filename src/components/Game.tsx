@@ -9,8 +9,8 @@ import FloatingHearts from "./FloatingHearts";
 import PixelHourglass from "./PixelHourglass";
 import PixelClouds from "./PixelClouds";
 import PixelRoom, { PETS, ROOM_THEMES, PetSprite } from "./PixelRoom";
-import { STARDEW_CHARACTERS, STARDEW_OUTFITS } from "./SpriteData";
-import SpriteAvatar from "./SpriteAvatar";
+import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
+import SpriteAvatar, { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
 
 type GameStatus = "home" | "creating" | "joining" | "waiting" | "customizing" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
 
@@ -32,6 +32,16 @@ interface GameRoom {
   player2_room?: string;
   player1_character?: string;
   player2_character?: string;
+  player1_gender?: "male" | "female";
+  player2_gender?: "male" | "female";
+  player1_hair?: number;
+  player2_hair?: number;
+  player1_shirt?: number;
+  player2_shirt?: number;
+  player1_pants?: number;
+  player2_pants?: number;
+  player1_hat?: number;
+  player2_hat?: number;
   player1_ready?: boolean;
   player2_ready?: boolean;
 }
@@ -437,13 +447,6 @@ export default function Game() {
     saveSession(theRoom.id, pNum, code);
   };
 
-  const updateOutfit = async (outfitId: string) => {
-    if (!room) return;
-    const field = playerNumber === 1 ? "player1_outfit" : "player2_outfit";
-    setRoom((prev) => (prev ? { ...prev, [field]: outfitId } : prev));
-    await supabase.from("game_rooms").update({ [field]: outfitId }).eq("id", room.id);
-  };
-
   const updatePet = async (petId: string) => {
     if (!room) return;
     const field = playerNumber === 1 ? "player1_pet" : "player2_pet";
@@ -458,11 +461,13 @@ export default function Game() {
     await supabase.from("game_rooms").update({ [field]: themeId }).eq("id", room.id);
   };
 
-  const updateCharacter = async (characterId: string) => {
+  // Generic helper for the per-player customization fields. `suffix` is the
+  // column name fragment after `playerN_`, e.g. "gender", "hair", "shirt".
+  const updateField = async (suffix: string, value: string | number) => {
     if (!room) return;
-    const field = playerNumber === 1 ? "player1_character" : "player2_character";
-    setRoom((prev) => (prev ? { ...prev, [field]: characterId } : prev));
-    await supabase.from("game_rooms").update({ [field]: characterId }).eq("id", room.id);
+    const field = `player${playerNumber}_${suffix}`;
+    setRoom((prev) => (prev ? { ...prev, [field]: value } : prev));
+    await supabase.from("game_rooms").update({ [field]: value }).eq("id", room.id);
   };
 
   const toggleReady = async () => {
@@ -842,10 +847,27 @@ export default function Game() {
 
       {/* CUSTOMIZING (Scene 2) */}
       {status === "customizing" && room && (() => {
-        const myOutfitId = playerNumber === 1 ? (room.player1_outfit || "of_classic") : (room.player2_outfit || "of_adventurer");
+        // Helpers to read each player's customization with sensible defaults
+        const p1Gender = (room.player1_gender ?? "male") as "male" | "female";
+        const p2Gender = (room.player2_gender ?? "female") as "male" | "female";
+        const p1 = {
+          gender: p1Gender,
+          hair: room.player1_hair ?? 0,
+          shirt: room.player1_shirt ?? 1,
+          pants: room.player1_pants ?? 0,
+          hat: room.player1_hat ?? HAT_NONE,
+        };
+        const p2 = {
+          gender: p2Gender,
+          hair: room.player2_hair ?? 16,
+          shirt: room.player2_shirt ?? 5,
+          pants: room.player2_pants ?? 1,
+          hat: room.player2_hat ?? HAT_NONE,
+        };
+        const me = playerNumber === 1 ? p1 : p2;
+
         const myPetId = playerNumber === 1 ? (room.player1_pet || "cat") : (room.player2_pet || "dog");
         const myThemeId = playerNumber === 1 ? (room.player1_room || "pink_cozy") : (room.player2_room || "blue_chill");
-        const myCharacterId = playerNumber === 1 ? (room.player1_character || "ch_alex") : (room.player2_character || "ch_mia");
         const meReady = playerNumber === 1 ? !!room.player1_ready : !!room.player2_ready;
         const partnerReady = playerNumber === 1 ? !!room.player2_ready : !!room.player1_ready;
 
@@ -856,7 +878,7 @@ export default function Game() {
                 Connecting Love...
               </p>
               <p className="text-[7px] lg:text-[10px] opacity-60 mt-0.5">
-                Pick your bedroom!
+                Mix &amp; match — character, hair, shirt, pants, hat!
               </p>
             </div>
 
@@ -865,9 +887,12 @@ export default function Game() {
               <div className="space-y-1">
                 <PixelRoom
                   themeId={room.player1_room || "pink_cozy"}
-                  outfitId={room.player1_outfit || "of_classic"}
                   petId={room.player1_pet || "cat"}
-                  characterId={room.player1_character || "ch_alex"}
+                  gender={p1.gender}
+                  hairIdx={p1.hair}
+                  shirtIdx={p1.shirt}
+                  pantsIdx={p1.pants}
+                  hatIdx={p1.hat}
                   playerName={room.player1_name}
                   isMe={playerNumber === 1}
                 />
@@ -878,9 +903,12 @@ export default function Game() {
               <div className="space-y-1">
                 <PixelRoom
                   themeId={room.player2_room || "blue_chill"}
-                  outfitId={room.player2_outfit || "of_adventurer"}
                   petId={room.player2_pet || "dog"}
-                  characterId={room.player2_character || "ch_mia"}
+                  gender={p2.gender}
+                  hairIdx={p2.hair}
+                  shirtIdx={p2.shirt}
+                  pantsIdx={p2.pants}
+                  hatIdx={p2.hat}
                   playerName={room.player2_name || "..."}
                   isMe={playerNumber === 2}
                 />
@@ -891,21 +919,119 @@ export default function Game() {
             </div>
 
             {/* My customization controls */}
-            <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-4 space-y-3">
+            <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-4 space-y-3 max-h-[60vh] overflow-y-auto">
+              {/* Live preview of me with current selections */}
+              <div className="flex items-center gap-3">
+                <div className="pixel-border-sm bg-cream rounded p-2">
+                  <SpriteAvatar
+                    gender={me.gender}
+                    hairIdx={me.hair}
+                    shirtIdx={me.shirt}
+                    pantsIdx={me.pants}
+                    hatIdx={me.hat}
+                    scale={2}
+                  />
+                </div>
+                <div className="flex-1">
+                  <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">BODY</p>
+                  <div className="flex gap-1">
+                    {(["male", "female"] as const).map((g) => (
+                      <button
+                        key={g}
+                        onClick={() => updateField("gender", g)}
+                        disabled={meReady}
+                        className={`pixel-border-sm rounded px-2 py-1 text-[8px] lg:text-[10px] flex-1 ${
+                          me.gender === g ? "bg-pink text-white" : "bg-cream"
+                        } ${meReady ? "opacity-50" : ""}`}
+                      >
+                        {g === "male" ? "Male" : "Female"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
               <div>
-                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">CHARACTER</p>
-                <div className="flex gap-2 lg:gap-3 overflow-x-auto pb-1">
-                  {STARDEW_CHARACTERS.map((c) => (
+                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">HAIR</p>
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {Array.from({ length: HAIR_COUNT }, (_, i) => (
                     <button
-                      key={c.id}
-                      onClick={() => updateCharacter(c.id)}
+                      key={i}
+                      onClick={() => updateField("hair", i)}
                       disabled={meReady}
                       className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
-                        myCharacterId === c.id ? "ring-2 ring-pink-dark" : ""
+                        me.hair === i ? "ring-2 ring-pink-dark" : ""
                       } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
-                      title={c.name}
+                      title={`Hair ${i}`}
                     >
-                      <SpriteAvatar characterId={c.id} outfitId={myOutfitId} scale={1} />
+                      <HairTile hairIdx={i} scale={1} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">SHIRT</p>
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {Array.from({ length: SHIRT_COUNT }, (_, i) => (
+                    <button
+                      key={i}
+                      onClick={() => updateField("shirt", i)}
+                      disabled={meReady}
+                      className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
+                        me.shirt === i ? "ring-2 ring-pink-dark" : ""
+                      } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
+                      title={`Shirt ${i}`}
+                    >
+                      <ShirtTile shirtIdx={i} scale={3} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">PANTS</p>
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {Array.from({ length: PANTS_COUNT }, (_, i) => (
+                    <button
+                      key={i}
+                      onClick={() => updateField("pants", i)}
+                      disabled={meReady}
+                      className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
+                        me.pants === i ? "ring-2 ring-pink-dark" : ""
+                      } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
+                      title={`Pants ${i}`}
+                    >
+                      <PantsTile pantsIdx={i} gender={me.gender} scale={1} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">HAT</p>
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  <button
+                    onClick={() => updateField("hat", HAT_NONE)}
+                    disabled={meReady}
+                    className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
+                      me.hat === HAT_NONE ? "ring-2 ring-pink-dark" : ""
+                    } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
+                    title="No hat"
+                  >
+                    <HatTile hatIdx={HAT_NONE} scale={1} />
+                  </button>
+                  {Array.from({ length: HAT_COUNT }, (_, i) => (
+                    <button
+                      key={i}
+                      onClick={() => updateField("hat", i)}
+                      disabled={meReady}
+                      className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
+                        me.hat === i ? "ring-2 ring-pink-dark" : ""
+                      } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
+                      title={`Hat ${i}`}
+                    >
+                      <HatTile hatIdx={i} scale={1} />
                     </button>
                   ))}
                 </div>
@@ -926,25 +1052,6 @@ export default function Game() {
                       title={t.name}
                     >
                       {t.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">WARDROBE</p>
-                <div className="flex gap-2 lg:gap-3 overflow-x-auto pb-1">
-                  {STARDEW_OUTFITS.map((o) => (
-                    <button
-                      key={o.id}
-                      onClick={() => updateOutfit(o.id)}
-                      disabled={meReady}
-                      className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
-                        myOutfitId === o.id ? "ring-2 ring-pink-dark" : ""
-                      } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
-                      title={o.name}
-                    >
-                      <SpriteAvatar characterId={myCharacterId} outfitId={o.id} scale={1} />
                     </button>
                   ))}
                 </div>
