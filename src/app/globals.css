@@ -221,6 +221,18 @@ body {
   transform: translateY(0px);
 }
 
+/* Sprite breathing — gentle vertical bob applied to the in-room avatar */
+@keyframes spriteBreathe {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-0.5px); }
+}
+
+.sprite-breathe {
+  animation: spriteBreathe 2.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
 /* Reveal animation */
 @keyframes revealSlide {
   0% { transform: scaleY(0); opacity: 0; }
