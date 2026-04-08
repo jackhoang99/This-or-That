@@ -8,8 +8,9 @@ import Confetti from "./Confetti";
 import FloatingHearts from "./FloatingHearts";
 import PixelHourglass from "./PixelHourglass";
 import PixelClouds from "./PixelClouds";
+import PixelRoom, { HER_OUTFITS, HIS_OUTFITS, PETS } from "./PixelRoom";
 
-type GameStatus = "home" | "creating" | "joining" | "waiting" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
+type GameStatus = "home" | "creating" | "joining" | "waiting" | "customizing" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
 
 interface GameRoom {
   id: string;
@@ -21,6 +22,12 @@ interface GameRoom {
   current_question: number;
   questions: Question[];
   status: string;
+  player1_outfit?: string;
+  player2_outfit?: string;
+  player1_pet?: string;
+  player2_pet?: string;
+  player1_ready?: boolean;
+  player2_ready?: boolean;
 }
 
 function generateRoomCode() {
@@ -182,7 +189,10 @@ export default function Game() {
           }
 
           const currentStatus = statusRef.current;
-          if (updated.status === "selecting_topics" && (currentStatus === "waiting" || currentStatus === "finished")) {
+          if (updated.status === "customizing" && currentStatus === "waiting") {
+            setStatus("customizing");
+          }
+          if (updated.status === "selecting_topics" && (currentStatus === "waiting" || currentStatus === "customizing" || currentStatus === "finished")) {
             setSelectedTopics([]);
             setMyAnswer(null);
             setPartnerAnswer(null);
@@ -355,7 +365,12 @@ export default function Game() {
 
     const { data, error: err } = await supabase
       .from("game_rooms")
-      .update({ player2_name: name, status: "selecting_topics" })
+      .update({
+        player2_name: name,
+        status: "customizing",
+        player1_ready: false,
+        player2_ready: false,
+      })
       .eq("id", existingRoom.id)
       .is("player2_name", null)
       .select()
@@ -368,7 +383,7 @@ export default function Game() {
 
     setRoom(data);
     setPlayerNumber(2);
-    setStatus("selecting_topics");
+    setStatus("customizing");
     saveSession(data.id, 2, code);
   };
 
@@ -414,6 +429,44 @@ export default function Game() {
 
     setStatus(theRoom.status as GameStatus);
     saveSession(theRoom.id, pNum, code);
+  };
+
+  const updateOutfit = async (outfitId: string) => {
+    if (!room) return;
+    const field = playerNumber === 1 ? "player1_outfit" : "player2_outfit";
+    setRoom((prev) => (prev ? { ...prev, [field]: outfitId } : prev));
+    await supabase.from("game_rooms").update({ [field]: outfitId }).eq("id", room.id);
+  };
+
+  const updatePet = async (petId: string) => {
+    if (!room) return;
+    const field = playerNumber === 1 ? "player1_pet" : "player2_pet";
+    setRoom((prev) => (prev ? { ...prev, [field]: petId } : prev));
+    await supabase.from("game_rooms").update({ [field]: petId }).eq("id", room.id);
+  };
+
+  const toggleReady = async () => {
+    if (!room) return;
+    const field = playerNumber === 1 ? "player1_ready" : "player2_ready";
+    const partnerField = playerNumber === 1 ? "player2_ready" : "player1_ready";
+    const current = playerNumber === 1 ? room.player1_ready : room.player2_ready;
+    const next = !current;
+    const partnerReady = playerNumber === 1 ? room.player2_ready : room.player1_ready;
+
+    setRoom((prev) => (prev ? { ...prev, [field]: next } : prev));
+
+    // If both will be ready, advance to topic selection
+    if (next && partnerReady) {
+      await supabase
+        .from("game_rooms")
+        .update({ [field]: next, status: "selecting_topics" })
+        .eq("id", room.id);
+      setStatus("selecting_topics");
+    } else {
+      await supabase.from("game_rooms").update({ [field]: next }).eq("id", room.id);
+    }
+    // partnerField is referenced via the realtime update; nothing to do locally
+    void partnerField;
   };
 
   const toggleTopic = async (topicId: string) => {
@@ -766,6 +819,118 @@ export default function Game() {
           </button>
         </div>
       )}
+
+      {/* CUSTOMIZING (Scene 2) */}
+      {status === "customizing" && room && (() => {
+        const mySide: "her" | "his" = playerNumber === 1 ? "her" : "his";
+        const myOutfitList = mySide === "her" ? HER_OUTFITS : HIS_OUTFITS;
+        const myOutfitId = playerNumber === 1 ? (room.player1_outfit || "pink_hoodie") : (room.player2_outfit || "blue_tee");
+        const myPetId = playerNumber === 1 ? (room.player1_pet || "cat") : (room.player2_pet || "dog");
+        const meReady = playerNumber === 1 ? !!room.player1_ready : !!room.player2_ready;
+        const partnerReady = playerNumber === 1 ? !!room.player2_ready : !!room.player1_ready;
+
+        return (
+          <div className="w-full max-w-md lg:max-w-3xl space-y-3 z-10">
+            <div className="text-center">
+              <p className="text-[9px] lg:text-xs" style={{ color: "var(--pink-dark)" }}>
+                Connecting Love...
+              </p>
+              <p className="text-[7px] lg:text-[10px] opacity-60 mt-0.5">
+                Customize your side!
+              </p>
+            </div>
+
+            {/* Side-by-side rooms */}
+            <div className="grid grid-cols-2 gap-2 lg:gap-4">
+              <div className="space-y-1">
+                <p className="text-[7px] lg:text-[10px] text-center opacity-70 tracking-wide">
+                  HER SIDE — BEDROOM
+                </p>
+                <PixelRoom
+                  side="her"
+                  outfitId={room.player1_outfit || "pink_hoodie"}
+                  petId={room.player1_pet || "cat"}
+                  playerName={room.player1_name}
+                  isMe={playerNumber === 1}
+                />
+                {room.player1_ready && (
+                  <p className="text-[7px] lg:text-[9px] text-center text-pink font-bold">READY ♥</p>
+                )}
+              </div>
+              <div className="space-y-1">
+                <p className="text-[7px] lg:text-[10px] text-center opacity-70 tracking-wide">
+                  HIS SIDE — LIVING ROOM
+                </p>
+                <PixelRoom
+                  side="his"
+                  outfitId={room.player2_outfit || "blue_tee"}
+                  petId={room.player2_pet || "dog"}
+                  playerName={room.player2_name || "..."}
+                  isMe={playerNumber === 2}
+                />
+                {room.player2_ready && (
+                  <p className="text-[7px] lg:text-[9px] text-center text-pink font-bold">READY ♥</p>
+                )}
+              </div>
+            </div>
+
+            {/* My customization controls */}
+            <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-4 space-y-3">
+              <div>
+                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">WARDROBE</p>
+                <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-1">
+                  {myOutfitList.map((o) => (
+                    <button
+                      key={o.id}
+                      onClick={() => updateOutfit(o.id)}
+                      disabled={meReady}
+                      className={`shrink-0 pixel-border-sm rounded w-9 h-9 lg:w-11 lg:h-11 flex items-center justify-center text-base lg:text-lg ${
+                        myOutfitId === o.id ? "ring-2 ring-pink-dark" : ""
+                      } ${meReady ? "opacity-50" : "hover:brightness-110"}`}
+                      style={{ backgroundColor: o.color }}
+                      title={o.label}
+                    >
+                      {o.emoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">PETS</p>
+                <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-1">
+                  {PETS.map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => updatePet(p.id)}
+                      disabled={meReady}
+                      className={`shrink-0 pixel-border-sm rounded w-9 h-9 lg:w-11 lg:h-11 flex items-center justify-center text-base lg:text-lg bg-cream ${
+                        myPetId === p.id ? "ring-2 ring-pink-dark" : ""
+                      } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
+                      title={p.label}
+                    >
+                      {p.emoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                onClick={toggleReady}
+                className={`pixel-btn w-full py-2.5 text-[9px] lg:text-xs rounded ${
+                  meReady ? "bg-gray-300" : "bg-pink text-white"
+                }`}
+              >
+                {meReady
+                  ? partnerReady
+                    ? "Starting..."
+                    : `Waiting for ${playerNumber === 1 ? room.player2_name : room.player1_name}...`
+                  : "I'm Ready! ♥"}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* TOPIC SELECTION */}
       {status === "selecting_topics" && (

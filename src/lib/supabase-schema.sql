@@ -10,7 +10,13 @@ create table if not exists game_rooms (
   heart_score integer default 50,
   current_question integer default 0,
   questions jsonb default '[]',
-  status text default 'waiting', -- waiting, selecting_topics, playing, finished
+  status text default 'waiting', -- waiting, customizing, selecting_topics, playing, finished
+  player1_outfit text default 'pink_hoodie',
+  player2_outfit text default 'blue_tee',
+  player1_pet text default 'cat',
+  player2_pet text default 'dog',
+  player1_ready boolean default false,
+  player2_ready boolean default false,
   created_at timestamp with time zone default now()
 );
 
