@@ -56,8 +56,9 @@ body {
   background-position: center bottom;
   background-size: cover;
   background-repeat: no-repeat;
-  background-attachment: fixed;
-  min-height: 100vh;
+  /* No background-attachment: fixed — mobile browsers ignore it which makes
+     desktop and mobile look different. Scroll-with-content stays consistent. */
+  min-height: 100dvh;
   color: #4a3548;
   overflow-x: hidden;
 }

@@ -1265,11 +1265,13 @@ interface PixelRoomProps {
   isMe?: boolean;
   /** Optional short word shown in a speech bubble above the character. */
   speechText?: string | null;
+  /** "match" → pink/happy, "miss" → purple/sad. Defaults to neutral dark. */
+  speechTone?: "match" | "miss" | null;
 }
 
 // 80x70 viewBox — each unit is one "pixel"; image-rendering: pixelated keeps it crisp.
 export default function PixelRoom({
-  themeId, petId, gender, hairIdx, shirtIdx, pantsIdx, hatIdx, playerName, isMe, speechText,
+  themeId, petId, gender, hairIdx, shirtIdx, pantsIdx, hatIdx, playerName, isMe, speechText, speechTone,
 }: PixelRoomProps) {
   const theme = getRoomTheme(themeId);
   const dark = "#3d2818";
@@ -1279,6 +1281,10 @@ export default function PixelRoom({
   const bubbleWidth = speechText ? Math.max(12, speechText.length * 3 + 6) : 0;
   const bubbleX = 40 - bubbleWidth / 2;
   const bubbleY = 22;
+  const bubbleStroke =
+    speechTone === "match" ? "#e84578" : speechTone === "miss" ? "#9b59b6" : dark;
+  const bubbleTextColor =
+    speechTone === "match" ? "#e84578" : speechTone === "miss" ? "#9b59b6" : dark;
 
   return (
     <div
@@ -1468,14 +1474,14 @@ export default function PixelRoom({
               width={bubbleWidth}
               height="8"
               fill="#fff"
-              stroke={dark}
+              stroke={bubbleStroke}
               strokeWidth="0.6"
               rx="1.5"
             />
             <path
               d={`M ${39} ${bubbleY + 8} L ${40} ${bubbleY + 11} L ${41} ${bubbleY + 8} Z`}
               fill="#fff"
-              stroke={dark}
+              stroke={bubbleStroke}
               strokeWidth="0.6"
             />
             <text
@@ -1483,7 +1489,7 @@ export default function PixelRoom({
               y={bubbleY + 6}
               textAnchor="middle"
               fontSize="5"
-              fill={dark}
+              fill={bubbleTextColor}
               fontFamily="'PixelFont', monospace"
               fontWeight="bold"
             >

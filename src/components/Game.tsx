@@ -305,7 +305,8 @@ export default function Game() {
         const cheers = ["WOW!", "YES!", "MATCH!", "OMG!", "BOOM!", "COOL!", "LOVE!"];
         setMatchSpeech(cheers[Math.floor(Math.random() * cheers.length)]);
       } else {
-        setMatchSpeech(null);
+        const oops = ["OOPS!", "AWW!", "HMM...", "OH NO!", "WELP!", "UH OH!"];
+        setMatchSpeech(oops[Math.floor(Math.random() * oops.length)]);
       }
 
       const newScore = Math.max(0, Math.min(100, (room?.heart_score || 50) + (isMatch ? 8 : -5)));
@@ -1171,29 +1172,14 @@ export default function Game() {
 
       {/* PLAYING */}
       {status === "playing" && currentQuestion && room && (
-        <div className="w-full max-w-md lg:max-w-2xl space-y-3 z-10">
-          {/* Score + Progress */}
-          <div className="flex items-center justify-between text-[8px] lg:text-xs px-1">
-            <span>{room?.player1_name}</span>
+        <div className="w-full max-w-sm lg:max-w-2xl mx-auto space-y-2 lg:space-y-3 z-10">
+          {/* Question counter (names already shown in each room tag) */}
+          <div className="flex items-center justify-center text-[8px] lg:text-xs px-1">
             <span className="opacity-60">Q {questionNumber}/{totalQuestions}</span>
-            <span>{room?.player2_name}</span>
           </div>
 
-          {/* Heart */}
-          <div className="flex justify-center">
-            <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
-          </div>
-
-          {/* Progress bar */}
-          <div className="pixel-progress h-3 rounded-full">
-            <div
-              className="pixel-progress-fill rounded-full"
-              style={{ width: `${(questionNumber / totalQuestions) * 100}%` }}
-            />
-          </div>
-
-          {/* Side-by-side rooms */}
-          <div className="grid grid-cols-2 gap-2">
+          {/* Room — Heart — Room flanking layout */}
+          <div className="grid grid-cols-[1fr_auto_1fr] gap-2 lg:gap-3 items-center max-w-xl mx-auto w-full">
             <PixelRoom
               themeId={room.player1_room || "pink_cozy"}
               petId={room.player1_pet || "cat"}
@@ -1205,6 +1191,9 @@ export default function Game() {
               playerName={room.player1_name}
               isMe={playerNumber === 1}
             />
+            <div className="flex flex-col items-center justify-center shrink-0">
+              <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
+            </div>
             <PixelRoom
               themeId={room.player2_room || "blue_chill"}
               petId={room.player2_pet || "dog"}
@@ -1218,25 +1207,33 @@ export default function Game() {
             />
           </div>
 
+          {/* Progress bar */}
+          <div className="pixel-progress h-2 lg:h-3 rounded-full max-w-xl mx-auto w-full">
+            <div
+              className="pixel-progress-fill rounded-full"
+              style={{ width: `${(questionNumber / totalQuestions) * 100}%` }}
+            />
+          </div>
+
           {/* Question */}
-          <div className="pixel-border bg-white/90 rounded-lg p-4 sm:p-5 lg:p-7">
-            <p className="text-[9px] sm:text-[10px] lg:text-sm text-center leading-relaxed mb-4">
+          <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 max-w-md mx-auto w-full">
+            <p className="text-[9px] sm:text-[10px] lg:text-sm text-center leading-snug mb-3">
               {currentQuestion.question}
             </p>
 
             {!myAnswer && partnerHasPicked && (
-              <div className="text-center mb-3 py-2 rounded bg-purple/10">
-                <p className="text-[8px]" style={{ color: "var(--purple)" }}>
-                  {playerNumber === 1 ? room?.player2_name : room?.player1_name} has picked! Your turn!
+              <div className="text-center mb-2 py-1.5 rounded bg-purple/10">
+                <p className="text-[7px] lg:text-[9px]" style={{ color: "var(--purple)" }}>
+                  {playerNumber === 1 ? room?.player2_name : room?.player1_name} picked! Your turn!
                 </p>
               </div>
             )}
 
-            <div className="space-y-3">
+            <div className="space-y-2 lg:space-y-3">
               <button
                 onClick={() => submitAnswer("A")}
                 disabled={!!myAnswer}
-                className={`pixel-btn w-full py-3 px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-relaxed ${
+                className={`pixel-btn w-full py-2 lg:py-3 px-3 lg:px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-snug ${
                   myAnswer === "A"
                     ? "bg-pink text-white"
                     : myAnswer
@@ -1250,7 +1247,7 @@ export default function Game() {
               <button
                 onClick={() => submitAnswer("B")}
                 disabled={!!myAnswer}
-                className={`pixel-btn w-full py-3 px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-relaxed ${
+                className={`pixel-btn w-full py-2 lg:py-3 px-3 lg:px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-snug ${
                   myAnswer === "B"
                     ? "bg-purple text-white"
                     : myAnswer
@@ -1263,12 +1260,12 @@ export default function Game() {
             </div>
 
             {myAnswer && !partnerAnswer && (
-              <div className="text-center mt-4">
-                <p className="text-[8px] opacity-60">Waiting for your partner...</p>
-                <div className="flex justify-center gap-1 mt-2">
-                  <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
-                  <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
-                  <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
+              <div className="text-center mt-3">
+                <p className="text-[7px] lg:text-[9px] opacity-60">Waiting for your partner...</p>
+                <div className="flex justify-center gap-1 mt-1.5">
+                  <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
+                  <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
+                  <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
                 </div>
               </div>
             )}
@@ -1278,13 +1275,9 @@ export default function Game() {
 
       {/* REVEALING */}
       {status === "revealing" && currentQuestion && room && (
-        <div className="w-full max-w-md lg:max-w-2xl space-y-3 z-10">
-          <div className="flex justify-center">
-            <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
-          </div>
-
-          {/* Side-by-side rooms with speech bubble on match */}
-          <div className="grid grid-cols-2 gap-2">
+        <div className="w-full max-w-sm lg:max-w-2xl mx-auto space-y-2 lg:space-y-3 z-10">
+          {/* Room — Heart — Room flanking layout (with speech bubbles) */}
+          <div className="grid grid-cols-[1fr_auto_1fr] gap-2 lg:gap-3 items-center max-w-xl mx-auto w-full">
             <PixelRoom
               themeId={room.player1_room || "pink_cozy"}
               petId={room.player1_pet || "cat"}
@@ -1295,8 +1288,12 @@ export default function Game() {
               hatIdx={room.player1_hat ?? -1}
               playerName={room.player1_name}
               isMe={playerNumber === 1}
-              speechText={roundResult === "match" ? matchSpeech : null}
+              speechText={matchSpeech}
+              speechTone={roundResult}
             />
+            <div className="flex flex-col items-center justify-center shrink-0">
+              <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
+            </div>
             <PixelRoom
               themeId={room.player2_room || "blue_chill"}
               petId={room.player2_pet || "dog"}
@@ -1307,40 +1304,41 @@ export default function Game() {
               hatIdx={room.player2_hat ?? -1}
               playerName={room.player2_name || "..."}
               isMe={playerNumber === 2}
-              speechText={roundResult === "match" ? matchSpeech : null}
+              speechText={matchSpeech}
+              speechTone={roundResult}
             />
           </div>
 
-          <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5 reveal-anim">
+          <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 space-y-3 lg:space-y-4 reveal-anim max-w-md mx-auto w-full">
             {/* Result banner */}
-            <div className={`text-center py-3 rounded ${roundResult === "match" ? "bg-pink/20" : "bg-purple/20"}`}>
-              <div className="text-3xl mb-2">
+            <div className={`text-center py-2 lg:py-3 rounded ${roundResult === "match" ? "bg-pink/20" : "bg-purple/20"}`}>
+              <div className="text-2xl lg:text-3xl mb-1">
                 {roundResult === "match" ? "💕" : "💔"}
               </div>
-              <p className="text-xs" style={{ color: roundResult === "match" ? "var(--pink-dark)" : "var(--purple)" }}>
+              <p className="text-[10px] lg:text-xs" style={{ color: roundResult === "match" ? "var(--pink-dark)" : "var(--purple)" }}>
                 {roundResult === "match" ? "You matched!" : "Different vibes!"}
               </p>
             </div>
 
             {/* Answers */}
-            <div className="space-y-2 text-[9px] lg:text-xs">
-              <p className="text-center opacity-60 text-[8px]">{currentQuestion.question}</p>
-              <div className={`pixel-border-sm rounded p-3 ${myAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
+            <div className="space-y-2 text-[8px] lg:text-xs">
+              <p className="text-center opacity-60 text-[7px] lg:text-[9px]">{currentQuestion.question}</p>
+              <div className={`pixel-border-sm rounded p-2 lg:p-3 ${myAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
                 <span className="font-bold">{playerNumber === 1 ? room?.player1_name : room?.player2_name}:</span>{" "}
                 {myAnswer === "A" ? currentQuestion.optionA : currentQuestion.optionB}
               </div>
-              <div className={`pixel-border-sm rounded p-3 ${partnerAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
+              <div className={`pixel-border-sm rounded p-2 lg:p-3 ${partnerAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
                 <span className="font-bold">{playerNumber === 1 ? room?.player2_name : room?.player1_name}:</span>{" "}
                 {partnerAnswer === "A" ? currentQuestion.optionA : currentQuestion.optionB}
               </div>
             </div>
 
-            <div className="text-center mt-2">
-              <p className="text-[8px] opacity-60">
+            <div className="text-center">
+              <p className="text-[7px] lg:text-[9px] opacity-60">
                 {questionNumber >= totalQuestions ? "Results" : "Next question"} in...
               </p>
               {countdown !== null && (
-                <p className="text-lg mt-1" style={{ color: "var(--pink-dark)" }}>
+                <p className="text-base lg:text-lg mt-0.5" style={{ color: "var(--pink-dark)" }}>
                   {countdown}
                 </p>
               )}
