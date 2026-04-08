@@ -8,7 +8,9 @@ import Confetti from "./Confetti";
 import FloatingHearts from "./FloatingHearts";
 import PixelHourglass from "./PixelHourglass";
 import PixelClouds from "./PixelClouds";
-import PixelRoom, { OUTFITS, PETS, ROOM_THEMES, CHARACTERS, CharacterHead, PetSprite, OutfitSprite } from "./PixelRoom";
+import PixelRoom, { PETS, ROOM_THEMES, PetSprite } from "./PixelRoom";
+import { STARDEW_CHARACTERS, STARDEW_OUTFITS } from "./SpriteData";
+import SpriteAvatar from "./SpriteAvatar";
 
 type GameStatus = "home" | "creating" | "joining" | "waiting" | "customizing" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
 
@@ -840,10 +842,10 @@ export default function Game() {
 
       {/* CUSTOMIZING (Scene 2) */}
       {status === "customizing" && room && (() => {
-        const myOutfitId = playerNumber === 1 ? (room.player1_outfit || "red_puffer") : (room.player2_outfit || "blue_puffer");
+        const myOutfitId = playerNumber === 1 ? (room.player1_outfit || "of_classic") : (room.player2_outfit || "of_adventurer");
         const myPetId = playerNumber === 1 ? (room.player1_pet || "cat") : (room.player2_pet || "dog");
         const myThemeId = playerNumber === 1 ? (room.player1_room || "pink_cozy") : (room.player2_room || "blue_chill");
-        const myCharacterId = playerNumber === 1 ? (room.player1_character || "alex") : (room.player2_character || "mia");
+        const myCharacterId = playerNumber === 1 ? (room.player1_character || "ch_alex") : (room.player2_character || "ch_mia");
         const meReady = playerNumber === 1 ? !!room.player1_ready : !!room.player2_ready;
         const partnerReady = playerNumber === 1 ? !!room.player2_ready : !!room.player1_ready;
 
@@ -863,9 +865,9 @@ export default function Game() {
               <div className="space-y-1">
                 <PixelRoom
                   themeId={room.player1_room || "pink_cozy"}
-                  outfitId={room.player1_outfit || "red_puffer"}
+                  outfitId={room.player1_outfit || "of_classic"}
                   petId={room.player1_pet || "cat"}
-                  characterId={room.player1_character || "alex"}
+                  characterId={room.player1_character || "ch_alex"}
                   playerName={room.player1_name}
                   isMe={playerNumber === 1}
                 />
@@ -876,9 +878,9 @@ export default function Game() {
               <div className="space-y-1">
                 <PixelRoom
                   themeId={room.player2_room || "blue_chill"}
-                  outfitId={room.player2_outfit || "blue_puffer"}
+                  outfitId={room.player2_outfit || "of_adventurer"}
                   petId={room.player2_pet || "dog"}
-                  characterId={room.player2_character || "mia"}
+                  characterId={room.player2_character || "ch_mia"}
                   playerName={room.player2_name || "..."}
                   isMe={playerNumber === 2}
                 />
@@ -892,18 +894,18 @@ export default function Game() {
             <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-4 space-y-3">
               <div>
                 <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">CHARACTER</p>
-                <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-1">
-                  {CHARACTERS.map((c) => (
+                <div className="flex gap-2 lg:gap-3 overflow-x-auto pb-1">
+                  {STARDEW_CHARACTERS.map((c) => (
                     <button
                       key={c.id}
                       onClick={() => updateCharacter(c.id)}
                       disabled={meReady}
-                      className={`shrink-0 pixel-border-sm rounded w-9 h-9 lg:w-11 lg:h-11 flex items-center justify-center bg-cream p-1 ${
+                      className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
                         myCharacterId === c.id ? "ring-2 ring-pink-dark" : ""
                       } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
-                      title={c.label}
+                      title={c.name}
                     >
-                      <CharacterHead characterId={c.id} />
+                      <SpriteAvatar characterId={c.id} outfitId={myOutfitId} scale={1} />
                     </button>
                   ))}
                 </div>
@@ -931,18 +933,18 @@ export default function Game() {
 
               <div>
                 <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">WARDROBE</p>
-                <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-1">
-                  {OUTFITS.map((o) => (
+                <div className="flex gap-2 lg:gap-3 overflow-x-auto pb-1">
+                  {STARDEW_OUTFITS.map((o) => (
                     <button
                       key={o.id}
                       onClick={() => updateOutfit(o.id)}
                       disabled={meReady}
-                      className={`shrink-0 pixel-border-sm rounded w-9 h-9 lg:w-11 lg:h-11 flex items-center justify-center bg-cream p-1 ${
+                      className={`shrink-0 pixel-border-sm rounded flex items-center justify-center bg-cream p-1 ${
                         myOutfitId === o.id ? "ring-2 ring-pink-dark" : ""
                       } ${meReady ? "opacity-50" : "hover:bg-pink-light/30"}`}
-                      title={o.label}
+                      title={o.name}
                     >
-                      <OutfitSprite outfitId={o.id} />
+                      <SpriteAvatar characterId={myCharacterId} outfitId={o.id} scale={1} />
                     </button>
                   ))}
                 </div>

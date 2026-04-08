@@ -1,5 +1,7 @@
 "use client";
 
+import { SpriteAvatarSvg } from "./SpriteAvatar";
+
 export interface OutfitOption {
   id: string;
   label: string;
@@ -1263,7 +1265,6 @@ interface PixelRoomProps {
 // 80x70 viewBox — each unit is one "pixel"; image-rendering: pixelated keeps it crisp.
 export default function PixelRoom({ themeId, outfitId, petId, characterId, playerName, isMe }: PixelRoomProps) {
   const theme = getRoomTheme(themeId);
-  const character = getCharacter(characterId);
   const dark = "#3d2818";
 
   return (
@@ -1429,11 +1430,8 @@ export default function PixelRoom({ themeId, outfitId, petId, characterId, playe
           <rect x="41" y="64" width="2" height="1" fill={theme.rugAccent} />
         </g>
 
-        {/* CHARACTER — Stardew-style layered: base body + outfit overlay (10w × 24h) */}
-        <g transform="translate(34, 40)">
-          <CharacterBody characterId={characterId} />
-          <WornOutfit outfitId={outfitId} skin={character.skin} />
-        </g>
+        {/* CHARACTER — sprite-sheet avatar (16w × 32h native) sized 16×32 in room units */}
+        <SpriteAvatarSvg characterId={characterId} outfitId={outfitId} x={32} y={32} />
 
         {/* PET — smaller than the character (~8 units), beside them on the rug */}
         <svg x="46" y="60" width="8" height="8" viewBox="0 0 14 14" shapeRendering="crispEdges">
