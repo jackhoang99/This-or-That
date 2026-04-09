@@ -209,23 +209,21 @@ export default function Game() {
         "postgres_changes",
         { event: "*", schema: "public", table: "game_rooms", filter: `id=eq.${roomId}` },
         (payload) => {
-          const updated = payload.new as GameRoom;
-
-          // MERGE — keep my own per-player fields from local state. Otherwise
-          // a stale realtime echo for an earlier write can clobber a later
-          // optimistic local update (e.g. clicking pet right after shirt
-          // would briefly revert the shirt). Only fields I personally write
-          // through optimistic update need this protection: my player_X_*
-          // customization fields. Everything else (status, partner fields,
-          // shared game state) comes from the payload as authoritative.
+          // Supabase postgres_changes UPDATE payloads only contain the
+          // CHANGED columns + primary key (unless REPLICA IDENTITY FULL is
+          // set). We can't replace the whole row with this partial payload.
+          // Instead we merge: start from prev (has every field), then
+          // overlay the partial payload — but *skip* my own player fields
+          // so my optimistic local updates aren't clobbered by stale echoes.
+          const updated = payload.new as Partial<GameRoom>;
           const me = playerNumberRef.current;
           const myPrefix = `player${me}_`;
           setRoom((prev) => {
-            if (!prev) return updated;
-            const merged: Record<string, unknown> = { ...(updated as unknown as Record<string, unknown>) };
-            for (const key of Object.keys(prev as unknown as Record<string, unknown>)) {
-              if (key.startsWith(myPrefix)) {
-                merged[key] = (prev as unknown as Record<string, unknown>)[key];
+            if (!prev) return updated as GameRoom;
+            const merged: Record<string, unknown> = { ...(prev as unknown as Record<string, unknown>) };
+            for (const key of Object.keys(updated as unknown as Record<string, unknown>)) {
+              if (!key.startsWith(myPrefix)) {
+                merged[key] = (updated as unknown as Record<string, unknown>)[key];
               }
             }
             return merged as unknown as GameRoom;
