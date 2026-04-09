@@ -5,63 +5,80 @@ interface PixelHeartProps {
   animClass?: string;
 }
 
+// Original 13×11 chunky pixel heart. Interior cells ("F") fill from the
+// bottom up in discrete row-sized steps so the level snaps cleanly between
+// a small number of visual states (empty → pointer → half → full).
+const HEART_SHAPE = [
+  "..XXX...XXX..",
+  ".XFFFX.XFFFX.",
+  "XFFFFFXFFFFFX",
+  "XFFFFFFFFFFFX",
+  "XFFFFFFFFFFFX",
+  ".XFFFFFFFFFX.",
+  "..XFFFFFFFX..",
+  "...XFFFFFX...",
+  "....XFFFX....",
+  ".....XFX.....",
+  "......X......",
+];
+
+const ROWS = HEART_SHAPE.length; // 11
+const COLS = HEART_SHAPE[0].length; // 13
+const FILL_ROWS = 9; // rows 1..9 contain interior cells
+
+const OUTLINE = "#4a3548";
+const FILLED = "#ef3424";
+const FILLED_SHADE = "#b71c1c";
+const EMPTY = "#ffffff";
+
 export default function PixelHeart({ percentage, animClass = "" }: PixelHeartProps) {
-  const clampedPct = Math.max(0, Math.min(100, percentage));
+  const clamped = Math.max(0, Math.min(100, percentage));
+  // Number of interior rows to fill, counted from the bottom.
+  const fillRows = Math.round((clamped / 100) * FILL_ROWS);
+  // Any row with y >= fillThresholdY is filled.
+  const fillThresholdY = FILL_ROWS + 1 - fillRows; // at 100%: y >= 1; at 0%: y >= 10
+
+  const cells: React.ReactNode[] = [];
+  for (let y = 0; y < ROWS; y++) {
+    const row = HEART_SHAPE[y];
+    for (let x = 0; x < COLS; x++) {
+      const c = row[x];
+      if (c === ".") continue;
+      if (c === "X") {
+        cells.push(
+          <rect key={`o-${x}-${y}`} x={x} y={y} width="1" height="1" fill={OUTLINE} />
+        );
+      } else {
+        const filled = y >= fillThresholdY;
+        // Shade the row just below the fill line for a subtle "water line"
+        const onEdge = filled && y === fillThresholdY;
+        cells.push(
+          <rect
+            key={`f-${x}-${y}`}
+            x={x}
+            y={y}
+            width="1"
+            height="1"
+            fill={filled ? (onEdge ? FILLED_SHADE : FILLED) : EMPTY}
+          />
+        );
+      }
+    }
+  }
 
   return (
     <div className={`relative flex flex-col items-center ${animClass}`}>
       <svg
-        viewBox="0 0 24 24"
-        className="w-32 h-32 sm:w-40 sm:h-40"
+        viewBox={`0 0 ${COLS} ${ROWS}`}
+        className="w-28 sm:w-36 lg:w-40 h-auto"
+        shapeRendering="crispEdges"
         style={{ imageRendering: "pixelated" }}
       >
-        <defs>
-          <clipPath id="heartClip">
-            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-          </clipPath>
-        </defs>
-        {/* Background heart (empty) */}
-        <path
-          d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
-          fill="#f0d0dc"
-          stroke="#4a3548"
-          strokeWidth="0.8"
-        />
-        {/* Filled portion */}
-        <g clipPath="url(#heartClip)">
-          <rect
-            x="0"
-            y={24 - (24 * clampedPct) / 100}
-            width="24"
-            height={(24 * clampedPct) / 100}
-            fill="url(#heartGradient)"
-            className="transition-all duration-700 ease-out"
-          />
-        </g>
-        {/* Gradient */}
-        <defs>
-          <linearGradient id="heartGradient" x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0%" stopColor="#ff6b9d" />
-            <stop offset="50%" stopColor="#ff8ab5" />
-            <stop offset="100%" stopColor="#ffacc7" />
-          </linearGradient>
-        </defs>
-        {/* Shine effect */}
-        <g clipPath="url(#heartClip)">
-          <ellipse
-            cx="8"
-            cy="7"
-            rx="2.5"
-            ry="2"
-            fill="rgba(255,255,255,0.4)"
-            transform="rotate(-30 8 7)"
-          />
-        </g>
+        {cells}
       </svg>
-      {/* Percentage label */}
       <div className="mt-2 text-center">
         <span className="text-2xl sm:text-3xl font-bold" style={{ color: "var(--pink-dark)" }}>
-          {Math.round(clampedPct)}%
+          {Math.round(clamped)}%
         </span>
         <div className="text-[8px] sm:text-[10px] mt-1 text-pink-dark/70 uppercase tracking-wider">
           Love Trang

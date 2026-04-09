@@ -11,14 +11,10 @@ create table if not exists game_rooms (
   current_question integer default 0,
   questions jsonb default '[]',
   status text default 'waiting', -- waiting, customizing, selecting_topics, playing, finished
-  player1_outfit text default 'of_classic',
-  player2_outfit text default 'of_adventurer',
   player1_pet text default 'cat',
   player2_pet text default 'dog',
   player1_room text default 'pink_cozy',
   player2_room text default 'blue_chill',
-  player1_character text default 'ch_alex',
-  player2_character text default 'ch_mia',
   player1_gender text default 'male',
   player2_gender text default 'female',
   player1_hair integer default 0,
@@ -45,13 +41,32 @@ create table if not exists answers (
   unique(room_id, question_id, player_number)
 );
 
--- Enable realtime for both tables
+-- Game history — persistent record of finished games for "past games" lookups
+create table if not exists game_history (
+  id uuid default gen_random_uuid() primary key,
+  room_id uuid references game_rooms(id) on delete set null,
+  room_code text,
+  player1_name text not null,
+  player2_name text,
+  final_score integer not null,
+  questions_count integer not null default 0,
+  selected_topics text[] default '{}',
+  played_at timestamp with time zone default now()
+);
+create index if not exists game_history_player1_idx on game_history (player1_name);
+create index if not exists game_history_player2_idx on game_history (player2_name);
+
+-- Realtime: only game_rooms + answers need it. Make game_rooms ship the
+-- whole row on UPDATE so the client merge logic is reliable.
 alter publication supabase_realtime add table game_rooms;
 alter publication supabase_realtime add table answers;
+alter table game_rooms replica identity full;
 
 -- RLS policies (allow all for simplicity - this is a fun couples game)
 alter table game_rooms enable row level security;
 alter table answers enable row level security;
+alter table game_history enable row level security;
 
 create policy "Allow all on game_rooms" on game_rooms for all using (true) with check (true);
 create policy "Allow all on answers" on answers for all using (true) with check (true);
+create policy "Allow all on game_history" on game_history for all using (true) with check (true);

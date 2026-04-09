@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { topics, getRandomQuestions, Question } from "@/lib/questions";
 import PixelHeart from "./PixelHeart";
@@ -24,14 +24,10 @@ interface GameRoom {
   current_question: number;
   questions: Question[];
   status: string;
-  player1_outfit?: string;
-  player2_outfit?: string;
   player1_pet?: string;
   player2_pet?: string;
   player1_room?: string;
   player2_room?: string;
-  player1_character?: string;
-  player2_character?: string;
   player1_gender?: "male" | "female";
   player2_gender?: "male" | "female";
   player1_hair?: number;
@@ -73,6 +69,16 @@ function clearSession() {
   localStorage.removeItem(SESSION_KEY);
 }
 
+// Tiny green/gray dot showing whether the partner is currently connected.
+function PresenceDot({ online }: { online: boolean }) {
+  return (
+    <span
+      className={`inline-block w-1.5 h-1.5 rounded-full ${online ? "bg-green-500" : "bg-gray-400"}`}
+      title={online ? "online" : "offline"}
+    />
+  );
+}
+
 // Shared button class for every customization picker tile. Same square
 // footprint across categories so the rows line up — smaller on mobile so
 // long rows stay on screen.
@@ -100,9 +106,9 @@ export default function Game() {
   const [roundResult, setRoundResult] = useState<"match" | "miss" | null>(null);
   const [matchSpeech, setMatchSpeech] = useState<string | null>(null);
   const [partnerHasPicked, setPartnerHasPicked] = useState(false);
-  const [isReady, setIsReady] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [pendingRoom, setPendingRoom] = useState<GameRoom | null>(null);
+  const [partnerOnline, setPartnerOnline] = useState(false);
 
   // Refs to avoid stale closures in subscription callbacks
   const roomRef = useRef(room);
@@ -218,6 +224,11 @@ export default function Game() {
           const updated = payload.new as Partial<GameRoom>;
           const me = playerNumberRef.current;
           const myPrefix = `player${me}_`;
+
+          // Snapshot the question index BEFORE applying the merge so we
+          // can detect when player1's nextQuestion() writes a new value.
+          const prevQuestionIdx = roomRef.current?.current_question;
+
           setRoom((prev) => {
             if (!prev) return updated as GameRoom;
             const merged: Record<string, unknown> = { ...(prev as unknown as Record<string, unknown>) };
@@ -232,6 +243,28 @@ export default function Game() {
           // Sync topic selections from the other player
           if (updated.selected_topics) {
             setSelectedTopics(updated.selected_topics);
+          }
+
+          // Question advanced (player1 called nextQuestion) — reset the
+          // reveal/answer state locally so both sides move on together.
+          if (
+            updated.current_question !== undefined &&
+            prevQuestionIdx !== undefined &&
+            updated.current_question > prevQuestionIdx
+          ) {
+            setMyAnswer(null);
+            setPartnerAnswer(null);
+            setPartnerHasPicked(false);
+            setRoundResult(null);
+            setCountdown(null);
+            setMatchSpeech(null);
+            setHeartAnim("");
+            setShowConfetti(false);
+            if (updated.status === "finished") {
+              setStatus("finished");
+            } else {
+              setStatus("playing");
+            }
           }
 
           const currentStatus = statusRef.current;
@@ -287,8 +320,64 @@ export default function Game() {
     return () => {
       supabase.removeChannel(channel);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room?.id]);
+
+  // Presence — show whether the partner is currently connected. Uses a
+  // dedicated Supabase Realtime presence channel keyed by player number.
+  useEffect(() => {
+    if (!room?.id) return;
+    const me = String(playerNumber);
+    const partnerKey = String(playerNumber === 1 ? 2 : 1);
+
+    const presence = supabase.channel(`presence-${room.id}`, {
+      config: { presence: { key: me } },
+    });
+
+    const syncPartner = () => {
+      const state = presence.presenceState();
+      setPartnerOnline(partnerKey in state);
+    };
+
+    presence
+      .on("presence", { event: "sync" }, syncPartner)
+      .on("presence", { event: "join" }, syncPartner)
+      .on("presence", { event: "leave" }, syncPartner)
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await presence.track({ at: new Date().toISOString() });
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(presence);
+    };
+  }, [room?.id, playerNumber]);
+
+  // Persist a row in game_history when the game ends. Only player1 inserts
+  // (avoids duplicates) and we guard with a ref so the insert fires once
+  // per finish even if the effect re-runs.
+  const historyInsertedRef = useRef(false);
+  useEffect(() => {
+    if (status !== "finished") {
+      historyInsertedRef.current = false;
+      return;
+    }
+    if (playerNumber !== 1) return;
+    if (!room || historyInsertedRef.current) return;
+    historyInsertedRef.current = true;
+    supabase
+      .from("game_history")
+      .insert({
+        room_id: room.id,
+        room_code: room.room_code,
+        player1_name: room.player1_name,
+        player2_name: room.player2_name,
+        final_score: room.heart_score ?? 0,
+        questions_count: room.questions?.length ?? 0,
+        selected_topics: room.selected_topics ?? [],
+      })
+      .then();
+  }, [status, playerNumber, room]);
 
   // Check for reveal condition
   useEffect(() => {
@@ -307,7 +396,9 @@ export default function Game() {
         setMatchSpeech(oops[Math.floor(Math.random() * oops.length)]);
       }
 
-      const newScore = Math.max(0, Math.min(100, (room?.heart_score || 50) + (isMatch ? 8 : -5)));
+      // +5 / -5 so 10 questions naturally span 0..100 from a 50 start
+      // without capping (prior +8/-5 hid misses because the cap masked them).
+      const newScore = Math.max(0, Math.min(100, (room?.heart_score || 50) + (isMatch ? 5 : -5)));
 
       // Only player 1 updates the score to avoid race conditions
       if (playerNumber === 1) {
@@ -338,27 +429,15 @@ export default function Game() {
         });
       }, 1000);
 
-      // Auto-advance after 3 seconds
-      setTimeout(() => {
-        // Player 1 updates DB, both players advance locally
-        if (playerNumber === 1) {
+      // Only player 1 schedules the advance and writes the new current_question
+      // to the DB. Player 2 reacts to the realtime echo (handled in the main
+      // postgres_changes listener), which keeps both clients in lockstep even
+      // if one ran its timer slightly earlier than the other.
+      if (playerNumber === 1) {
+        setTimeout(() => {
           nextQuestion();
-        } else {
-          // Player 2 advances locally — room state already updated via realtime
-          const currentRoom = roomRef.current;
-          const nextIdx = (currentRoom?.current_question || 0) + 1;
-          if (nextIdx >= (currentRoom?.questions.length || 0)) {
-            setStatus("finished");
-          } else {
-            setMyAnswer(null);
-            setPartnerAnswer(null);
-            setPartnerHasPicked(false);
-            setRoundResult(null);
-            setCountdown(null);
-            setStatus("playing");
-          }
-        }
-      }, 3000);
+        }, 3000);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myAnswer, partnerAnswer]);
@@ -488,24 +567,48 @@ export default function Game() {
   const updatePet = async (petId: string) => {
     if (!room) return;
     const field = playerNumber === 1 ? "player1_pet" : "player2_pet";
+    const previousValue = (room as unknown as Record<string, unknown>)[field];
     setRoom((prev) => (prev ? { ...prev, [field]: petId } : prev));
-    await supabase.from("game_rooms").update({ [field]: petId }).eq("id", room.id);
+    const { error } = await supabase.from("game_rooms").update({ [field]: petId }).eq("id", room.id);
+    if (error) {
+      console.error(`updatePet`, error);
+      setRoom((prev) => (prev ? { ...prev, [field]: previousValue } : prev));
+      setError(`Couldn't save pet: ${error.message}`);
+    }
   };
 
   const updateRoomTheme = async (themeId: string) => {
     if (!room) return;
     const field = playerNumber === 1 ? "player1_room" : "player2_room";
+    const previousValue = (room as unknown as Record<string, unknown>)[field];
     setRoom((prev) => (prev ? { ...prev, [field]: themeId } : prev));
-    await supabase.from("game_rooms").update({ [field]: themeId }).eq("id", room.id);
+    const { error } = await supabase.from("game_rooms").update({ [field]: themeId }).eq("id", room.id);
+    if (error) {
+      console.error(`updateRoomTheme`, error);
+      setRoom((prev) => (prev ? { ...prev, [field]: previousValue } : prev));
+      setError(`Couldn't save room: ${error.message}`);
+    }
   };
 
   // Generic helper for the per-player customization fields. `suffix` is the
   // column name fragment after `playerN_`, e.g. "gender", "hair", "shirt".
+  // Surfaces DB errors loudly so missing-column / RLS failures don't get
+  // swallowed (the symptom is "my optimistic update sticks locally but the
+  // partner never sees it"). Reverts the optimistic update if the write fails.
   const updateField = async (suffix: string, value: string | number) => {
     if (!room) return;
     const field = `player${playerNumber}_${suffix}`;
+    const previousValue = (room as unknown as Record<string, unknown>)[field];
     setRoom((prev) => (prev ? { ...prev, [field]: value } : prev));
-    await supabase.from("game_rooms").update({ [field]: value }).eq("id", room.id);
+    const { error } = await supabase
+      .from("game_rooms")
+      .update({ [field]: value })
+      .eq("id", room.id);
+    if (error) {
+      console.error(`updateField(${field})`, error);
+      setRoom((prev) => (prev ? { ...prev, [field]: previousValue } : prev));
+      setError(`Couldn't save ${suffix}: ${error.message}`);
+    }
   };
 
   const toggleReady = async () => {
@@ -1179,8 +1282,9 @@ export default function Game() {
           {/* Room — Heart — Room flanking layout */}
           <div className="grid grid-cols-[1fr_auto_1fr] gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
             <div className="flex flex-col">
-              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-start truncate max-w-full" style={{ color: "var(--pink-dark)" }}>
-                {room.player1_name}
+              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-start truncate max-w-full flex items-center gap-1" style={{ color: "var(--pink-dark)" }}>
+                {playerNumber === 2 && <PresenceDot online={partnerOnline} />}
+                <span className="truncate">{room.player1_name}</span>
               </p>
               <PixelRoom
                 themeId={room.player1_room || "pink_cozy"}
@@ -1199,8 +1303,9 @@ export default function Game() {
               <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
             </div>
             <div className="flex flex-col">
-              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-end truncate max-w-full text-right" style={{ color: "var(--pink-dark)" }}>
-                {room.player2_name || "..."}
+              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-end truncate max-w-full text-right flex items-center gap-1" style={{ color: "var(--pink-dark)" }}>
+                <span className="truncate">{room.player2_name || "..."}</span>
+                {playerNumber === 1 && <PresenceDot online={partnerOnline} />}
               </p>
               <PixelRoom
                 themeId={room.player2_room || "blue_chill"}
@@ -1289,8 +1394,9 @@ export default function Game() {
           {/* Room — Heart — Room flanking layout (with speech bubbles) */}
           <div className="grid grid-cols-[1fr_auto_1fr] gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
             <div className="flex flex-col">
-              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-start truncate max-w-full" style={{ color: "var(--pink-dark)" }}>
-                {room.player1_name}
+              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-start truncate max-w-full flex items-center gap-1" style={{ color: "var(--pink-dark)" }}>
+                {playerNumber === 2 && <PresenceDot online={partnerOnline} />}
+                <span className="truncate">{room.player1_name}</span>
               </p>
               <PixelRoom
                 themeId={room.player1_room || "pink_cozy"}
@@ -1311,8 +1417,9 @@ export default function Game() {
               <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
             </div>
             <div className="flex flex-col">
-              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-end truncate max-w-full text-right" style={{ color: "var(--pink-dark)" }}>
-                {room.player2_name || "..."}
+              <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-end truncate max-w-full text-right flex items-center gap-1" style={{ color: "var(--pink-dark)" }}>
+                <span className="truncate">{room.player2_name || "..."}</span>
+                {playerNumber === 1 && <PresenceDot online={partnerOnline} />}
               </p>
               <PixelRoom
                 themeId={room.player2_room || "blue_chill"}
