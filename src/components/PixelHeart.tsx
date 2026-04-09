@@ -27,16 +27,49 @@ const COLS = HEART_SHAPE[0].length; // 13
 const FILL_ROWS = 9; // rows 1..9 contain interior cells
 
 const OUTLINE = "#4a3548";
-const FILLED = "#ef3424";
-const FILLED_SHADE = "#b71c1c";
+const FILLED = "#ff6b9d";       // pink (matches --pink)
+const FILLED_SHADE = "#e84578"; // darker pink waterline (matches --pink-dark)
 const EMPTY = "#ffffff";
+
+// Milestone thresholds for the Love Journey. Points are displayed as
+// percentage × 10 (so heart_score 20 = 200 points, 50 = 500, 100 = 1000).
+const MILESTONES = [20, 50, 100];
+
+// Tiny 5×5 pixel star used at both ends of the bar. Filled when the
+// corresponding milestone has been reached.
+function Star({ active }: { active: boolean }) {
+  const color = active ? "#ffd54f" : "#d8d8d8";
+  const border = active ? "#b77c00" : "#9a9a9a";
+  return (
+    <svg
+      viewBox="0 0 7 7"
+      className="w-3 h-3 sm:w-4 sm:h-4 shrink-0"
+      shapeRendering="crispEdges"
+      style={{ imageRendering: "pixelated" }}
+    >
+      {/* outline */}
+      <rect x="3" y="0" width="1" height="1" fill={border} />
+      <rect x="2" y="1" width="3" height="1" fill={border} />
+      <rect x="0" y="2" width="7" height="1" fill={border} />
+      <rect x="1" y="3" width="5" height="1" fill={border} />
+      <rect x="1" y="4" width="5" height="1" fill={border} />
+      <rect x="0" y="5" width="2" height="1" fill={border} />
+      <rect x="5" y="5" width="2" height="1" fill={border} />
+      {/* fill */}
+      <rect x="3" y="1" width="1" height="1" fill={color} />
+      <rect x="2" y="2" width="3" height="1" fill={color} />
+      <rect x="1" y="2" width="5" height="1" fill={color} />
+      <rect x="2" y="3" width="3" height="1" fill={color} />
+      <rect x="2" y="4" width="3" height="1" fill={color} />
+    </svg>
+  );
+}
 
 export default function PixelHeart({ percentage, animClass = "" }: PixelHeartProps) {
   const clamped = Math.max(0, Math.min(100, percentage));
-  // Number of interior rows to fill, counted from the bottom.
+  const points = Math.round(clamped * 10); // 0..1000
   const fillRows = Math.round((clamped / 100) * FILL_ROWS);
-  // Any row with y >= fillThresholdY is filled.
-  const fillThresholdY = FILL_ROWS + 1 - fillRows; // at 100%: y >= 1; at 0%: y >= 10
+  const fillThresholdY = FILL_ROWS + 1 - fillRows;
 
   const cells: React.ReactNode[] = [];
   for (let y = 0; y < ROWS; y++) {
@@ -45,12 +78,9 @@ export default function PixelHeart({ percentage, animClass = "" }: PixelHeartPro
       const c = row[x];
       if (c === ".") continue;
       if (c === "X") {
-        cells.push(
-          <rect key={`o-${x}-${y}`} x={x} y={y} width="1" height="1" fill={OUTLINE} />
-        );
+        cells.push(<rect key={`o-${x}-${y}`} x={x} y={y} width="1" height="1" fill={OUTLINE} />);
       } else {
         const filled = y >= fillThresholdY;
-        // Shade the row just below the fill line for a subtle "water line"
         const onEdge = filled && y === fillThresholdY;
         cells.push(
           <rect
@@ -68,37 +98,45 @@ export default function PixelHeart({ percentage, animClass = "" }: PixelHeartPro
 
   return (
     <div className={`relative flex flex-col items-center ${animClass}`}>
-      {/* Bar + heart wrapper — the rainbow bar is absolutely positioned
-          across the middle, the heart sits centered on top via z-index. */}
-      <div className="relative flex items-center justify-center w-64 sm:w-80 lg:w-96">
-        {/* Horizontal rainbow progress bar passing through heart's middle */}
-        <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 z-0 pixel-border-sm rounded-full bg-white overflow-hidden h-3 sm:h-4">
-          <div
-            className="h-full transition-all duration-500 ease-out"
-            style={{
-              width: `${clamped}%`,
-              background:
-                "linear-gradient(90deg, #ef4444 0%, #f97316 20%, #facc15 40%, #22c55e 60%, #3b82f6 80%, #a855f7 100%)",
-            }}
-          />
+      <p className="text-[7px] sm:text-[9px] tracking-[0.2em] opacity-60 mb-0.5">
+        OUR LOVE JOURNEY
+      </p>
+
+      {/* Bar + heart wrapper */}
+      <div className="flex items-center gap-1 sm:gap-1.5">
+        <Star active={clamped >= MILESTONES[0]} />
+
+        <div className="relative flex items-center justify-center w-28 sm:w-36 lg:w-44">
+          {/* Horizontal rainbow progress bar (track + fill) */}
+          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 z-0 pixel-border-sm rounded-full bg-white overflow-hidden h-2 sm:h-3">
+            <div
+              className="h-full transition-all duration-500 ease-out"
+              style={{
+                width: `${clamped}%`,
+                background:
+                  "linear-gradient(90deg, #ef4444 0%, #f97316 20%, #facc15 40%, #22c55e 60%, #3b82f6 80%, #a855f7 100%)",
+              }}
+            />
+          </div>
+
+          {/* Heart — floats above the bar */}
+          <svg
+            viewBox={`0 0 ${COLS} ${ROWS}`}
+            className="relative z-10 w-12 sm:w-14 lg:w-16 h-auto drop-shadow-[1px_1px_0_rgba(74,53,72,0.6)]"
+            shapeRendering="crispEdges"
+            style={{ imageRendering: "pixelated" }}
+          >
+            {cells}
+          </svg>
         </div>
-        {/* Heart SVG — centered on top of the bar */}
-        <svg
-          viewBox={`0 0 ${COLS} ${ROWS}`}
-          className="relative z-10 w-28 sm:w-36 lg:w-40 h-auto drop-shadow-[2px_2px_0_rgba(74,53,72,0.6)]"
-          shapeRendering="crispEdges"
-          style={{ imageRendering: "pixelated" }}
-        >
-          {cells}
-        </svg>
+
+        <Star active={clamped >= MILESTONES[2]} />
       </div>
-      <div className="mt-2 text-center">
-        <span className="text-2xl sm:text-3xl font-bold" style={{ color: "var(--pink-dark)" }}>
-          {Math.round(clamped)}%
+
+      <div className="mt-0.5 text-center">
+        <span className="text-[10px] sm:text-xs font-bold" style={{ color: "var(--pink-dark)" }}>
+          {points} / 1000
         </span>
-        <div className="text-[8px] sm:text-[10px] mt-1 text-pink-dark/70 uppercase tracking-wider">
-          Love Trang
-        </div>
       </div>
     </div>
   );

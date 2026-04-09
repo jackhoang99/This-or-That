@@ -27,6 +27,7 @@ create table if not exists game_rooms (
   player2_hat integer default -1,
   player1_ready boolean default false,
   player2_ready boolean default false,
+  challenges jsonb default '[]',
   created_at timestamp with time zone default now()
 );
 
@@ -39,6 +40,18 @@ create table if not exists answers (
   answer text not null, -- 'A' or 'B'
   created_at timestamp with time zone default now(),
   unique(room_id, question_id, player_number)
+);
+
+-- Personal "challenge" free-text answers, judged by the target player
+create table if not exists challenge_answers (
+  id uuid default gen_random_uuid() primary key,
+  room_id uuid references game_rooms(id) on delete cascade,
+  challenge_id integer not null,
+  player_number integer not null,
+  answer text not null,
+  judged boolean,
+  created_at timestamp with time zone default now(),
+  unique(room_id, challenge_id, player_number)
 );
 
 -- Game history — persistent record of finished games for "past games" lookups
@@ -56,17 +69,22 @@ create table if not exists game_history (
 create index if not exists game_history_player1_idx on game_history (player1_name);
 create index if not exists game_history_player2_idx on game_history (player2_name);
 
--- Realtime: only game_rooms + answers need it. Make game_rooms ship the
--- whole row on UPDATE so the client merge logic is reliable.
+-- Realtime: only game_rooms + answers + challenge_answers need it. Make
+-- game_rooms ship the whole row on UPDATE so the client merge logic is
+-- reliable.
 alter publication supabase_realtime add table game_rooms;
 alter publication supabase_realtime add table answers;
+alter publication supabase_realtime add table challenge_answers;
 alter table game_rooms replica identity full;
+alter table challenge_answers replica identity full;
 
 -- RLS policies (allow all for simplicity - this is a fun couples game)
 alter table game_rooms enable row level security;
 alter table answers enable row level security;
+alter table challenge_answers enable row level security;
 alter table game_history enable row level security;
 
 create policy "Allow all on game_rooms" on game_rooms for all using (true) with check (true);
 create policy "Allow all on answers" on answers for all using (true) with check (true);
+create policy "Allow all on challenge_answers" on challenge_answers for all using (true) with check (true);
 create policy "Allow all on game_history" on game_history for all using (true) with check (true);

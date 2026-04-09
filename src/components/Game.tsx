@@ -3,6 +3,11 @@
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { topics, getRandomQuestions, Question } from "@/lib/questions";
+import {
+  getRandomChallenges,
+  resolveChallengePrompt,
+  StoredChallenge,
+} from "@/lib/challenges";
 import PixelHeart from "./PixelHeart";
 import Confetti from "./Confetti";
 import FloatingHearts from "./FloatingHearts";
@@ -23,6 +28,7 @@ interface GameRoom {
   heart_score: number;
   current_question: number;
   questions: Question[];
+  challenges?: StoredChallenge[];
   status: string;
   player1_pet?: string;
   player2_pet?: string;
@@ -109,6 +115,11 @@ export default function Game() {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [pendingRoom, setPendingRoom] = useState<GameRoom | null>(null);
   const [partnerOnline, setPartnerOnline] = useState(false);
+  // Challenge (personal question) state
+  const [challengeDraft, setChallengeDraft] = useState("");
+  const [myChallengeAnswer, setMyChallengeAnswer] = useState<string | null>(null);
+  const [partnerChallengeAnswer, setPartnerChallengeAnswer] = useState<string | null>(null);
+  const [challengeJudgment, setChallengeJudgment] = useState<boolean | null>(null);
 
   // Refs to avoid stale closures in subscription callbacks
   const roomRef = useRef(room);
@@ -117,6 +128,24 @@ export default function Game() {
   useEffect(() => { roomRef.current = room; }, [room]);
   useEffect(() => { playerNumberRef.current = playerNumber; }, [playerNumber]);
   useEffect(() => { statusRef.current = status; }, [status]);
+
+  // Derived helpers for the current question / challenge. Declared here
+  // (above the effects that use them) so TS doesn't complain about
+  // temporal-dead-zone access.
+  const regularQuestionCount = room?.questions?.length || 0;
+  const challengeCount = room?.challenges?.length || 0;
+  const totalQuestions = regularQuestionCount + challengeCount;
+  const currentIdx = room?.current_question || 0;
+  const isChallenge = currentIdx >= regularQuestionCount && challengeCount > 0;
+  const challengeIdx = currentIdx - regularQuestionCount;
+  const currentChallenge: StoredChallenge | null =
+    isChallenge && room?.challenges ? (room.challenges[challengeIdx] ?? null) : null;
+  const challengeTargetIsMe = currentChallenge?.target === playerNumber;
+  const challengePromptText = currentChallenge && room
+    ? resolveChallengePrompt(currentChallenge, room.player1_name, room.player2_name)
+    : "";
+  const currentQuestion = room?.questions?.[currentIdx];
+  const questionNumber = currentIdx + 1;
 
   // Auto-rejoin from localStorage on mount
   useEffect(() => {
@@ -260,6 +289,10 @@ export default function Game() {
             setMatchSpeech(null);
             setHeartAnim("");
             setShowConfetti(false);
+            setMyChallengeAnswer(null);
+            setPartnerChallengeAnswer(null);
+            setChallengeJudgment(null);
+            setChallengeDraft("");
             if (updated.status === "finished") {
               setStatus("finished");
             } else {
@@ -312,6 +345,39 @@ export default function Game() {
           ) {
             setPartnerHasPicked(true);
             setPartnerAnswer(ans.answer);
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "challenge_answers", filter: `room_id=eq.${roomId}` },
+        (payload) => {
+          const row = payload.new as { player_number: number; answer: string; challenge_id: number; judged: boolean | null };
+          const currentRoom = roomRef.current;
+          const currentPlayerNumber = playerNumberRef.current;
+          if (!currentRoom?.challenges) return;
+          const idx = (currentRoom.current_question || 0) - (currentRoom.questions?.length ?? 0);
+          const active = currentRoom.challenges[idx];
+          if (!active || row.challenge_id !== active.id) return;
+          if (row.player_number === currentPlayerNumber) return; // my own insert handled locally
+          setPartnerChallengeAnswer(row.answer);
+          if (row.judged !== null) setChallengeJudgment(row.judged);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "challenge_answers", filter: `room_id=eq.${roomId}` },
+        (payload) => {
+          const row = payload.new as { player_number: number; answer: string; challenge_id: number; judged: boolean | null };
+          const currentRoom = roomRef.current;
+          const currentPlayerNumber = playerNumberRef.current;
+          if (!currentRoom?.challenges) return;
+          const idx = (currentRoom.current_question || 0) - (currentRoom.questions?.length ?? 0);
+          const active = currentRoom.challenges[idx];
+          if (!active || row.challenge_id !== active.id) return;
+          // The guesser's row is the one that gets `judged` set.
+          if (row.player_number === currentPlayerNumber && row.judged !== null) {
+            setChallengeJudgment(row.judged);
           }
         }
       )
@@ -409,8 +475,53 @@ export default function Game() {
       .then();
   }, [status, playerNumber, room]);
 
-  // Check for reveal condition
+  // Challenge reveal — fires when both players have submitted and the
+  // target has judged. Mirrors the regular reveal: play the heart anim,
+  // pop a match/miss speech bubble, run a 3s countdown, and let player1
+  // advance via nextQuestion.
   useEffect(() => {
+    if (!isChallenge) return;
+    if (status !== "playing") return;
+    if (challengeJudgment === null) return;
+    if (!myChallengeAnswer || !partnerChallengeAnswer) return;
+
+    setStatus("revealing");
+    setRoundResult(challengeJudgment ? "match" : "miss");
+    setHeartAnim(challengeJudgment ? "heart-pop" : "heart-break");
+    if (challengeJudgment) {
+      setShowConfetti(true);
+      const cheers = ["WOW!", "YES!", "CORRECT!", "NICE!", "LOVE IT!"];
+      setMatchSpeech(cheers[Math.floor(Math.random() * cheers.length)]);
+    } else {
+      const oops = ["OOPS!", "CLOSE!", "NOT QUITE!", "AWW!"];
+      setMatchSpeech(oops[Math.floor(Math.random() * oops.length)]);
+    }
+    setTimeout(() => {
+      setHeartAnim("");
+      setShowConfetti(false);
+      setMatchSpeech(null);
+    }, 2000);
+    setCountdown(3);
+    const countdownInterval = setInterval(() => {
+      setCountdown((prev) => {
+        if (prev === null || prev <= 1) {
+          clearInterval(countdownInterval);
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    if (playerNumber === 1) {
+      setTimeout(() => {
+        nextQuestion();
+      }, 3000);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isChallenge, challengeJudgment, myChallengeAnswer, partnerChallengeAnswer]);
+
+  // Check for reveal condition (regular questions)
+  useEffect(() => {
+    if (isChallenge) return; // challenge reveal handled separately
     if (myAnswer && partnerAnswer && status === "playing") {
       setStatus("revealing");
       const isMatch = myAnswer === partnerAnswer;
@@ -684,18 +795,32 @@ export default function Game() {
     setError("");
 
     const gameQuestions = getRandomQuestions(selectedTopics, 10);
+    // 3 personal challenge questions are appended after the regular ones.
+    const gameChallenges = getRandomChallenges(3);
 
     await supabase
       .from("game_rooms")
       .update({
         selected_topics: selectedTopics,
         questions: gameQuestions,
+        challenges: gameChallenges,
         status: "playing",
         current_question: 0,
       })
       .eq("id", room!.id);
 
-    setRoom((prev) => prev ? { ...prev, questions: gameQuestions, status: "playing", current_question: 0, selected_topics: selectedTopics } : prev);
+    setRoom((prev) =>
+      prev
+        ? {
+            ...prev,
+            questions: gameQuestions,
+            challenges: gameChallenges,
+            status: "playing",
+            current_question: 0,
+            selected_topics: selectedTopics,
+          }
+        : prev
+    );
     setStatus("playing");
   };
 
@@ -744,13 +869,110 @@ export default function Game() {
     }
   };
 
+  // --- Challenge handlers ----------------------------------------------
+  const submitChallengeAnswer = async (text: string) => {
+    if (!room || !currentChallenge || myChallengeAnswer) return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
+
+    setMyChallengeAnswer(trimmed);
+    setChallengeDraft("");
+
+    // Upsert-safe: check for an existing row first (rejoin scenario).
+    const { data: existing } = await supabase
+      .from("challenge_answers")
+      .select("id")
+      .eq("room_id", room.id)
+      .eq("challenge_id", currentChallenge.id)
+      .eq("player_number", playerNumber)
+      .maybeSingle();
+
+    if (!existing) {
+      const { error: insertErr } = await supabase.from("challenge_answers").insert({
+        room_id: room.id,
+        challenge_id: currentChallenge.id,
+        player_number: playerNumber,
+        answer: trimmed,
+      });
+      if (insertErr) {
+        console.error("submitChallengeAnswer", insertErr);
+        setMyChallengeAnswer(null);
+        setError("Couldn't submit challenge answer");
+        return;
+      }
+    }
+
+    // Pull partner's answer if they already submitted (closes the realtime
+    // race when the INSERT echo is slower than the local DB read).
+    const { data } = await supabase
+      .from("challenge_answers")
+      .select("answer, judged")
+      .eq("room_id", room.id)
+      .eq("challenge_id", currentChallenge.id)
+      .eq("player_number", playerNumber === 1 ? 2 : 1)
+      .maybeSingle();
+    if (data) {
+      setPartnerChallengeAnswer(data.answer);
+    }
+
+    // Also check if my own row has already been judged (e.g. after rejoin
+    // into a challenge that was judged mid-session).
+    const { data: mine } = await supabase
+      .from("challenge_answers")
+      .select("judged")
+      .eq("room_id", room.id)
+      .eq("challenge_id", currentChallenge.id)
+      .eq("player_number", playerNumber)
+      .maybeSingle();
+    if (mine && mine.judged !== null) {
+      setChallengeJudgment(mine.judged);
+    }
+  };
+
+  const judgeChallenge = async (isCorrect: boolean) => {
+    if (!room || !currentChallenge) return;
+    if (!challengeTargetIsMe) return;
+    if (challengeJudgment !== null) return;
+    if (!myChallengeAnswer || !partnerChallengeAnswer) return;
+
+    setChallengeJudgment(isCorrect);
+
+    // Write the verdict onto the GUESSER's row so the guesser's client
+    // receives it via its postgres_changes UPDATE listener.
+    const guesserNum = playerNumber === 1 ? 2 : 1;
+    const { error: judgeErr } = await supabase
+      .from("challenge_answers")
+      .update({ judged: isCorrect })
+      .eq("room_id", room.id)
+      .eq("challenge_id", currentChallenge.id)
+      .eq("player_number", guesserNum);
+    if (judgeErr) {
+      console.error("judgeChallenge", judgeErr);
+      setChallengeJudgment(null);
+      setError(`Couldn't save judgment: ${judgeErr.message}`);
+      return;
+    }
+
+    // Score update: +5 if correct, -5 if not. Target writes it (the same
+    // "only player 1 writes score" invariant is relaxed here because only
+    // the target has the authority to judge their own challenge).
+    const delta = isCorrect ? 5 : -5;
+    const newScore = Math.max(0, Math.min(100, (room.heart_score ?? 50) + delta));
+    await supabase.from("game_rooms").update({ heart_score: newScore }).eq("id", room.id);
+    setRoom((prev) => (prev ? { ...prev, heart_score: newScore } : prev));
+  };
+
   const nextQuestion = async () => {
     // Only player 1 advances the question to avoid race conditions.
     // Player 2 will receive the update via the realtime subscription.
     if (playerNumber !== 1) return;
 
     const nextIdx = (room?.current_question || 0) + 1;
-    if (nextIdx >= (room?.questions.length || 0)) {
+    const regularCount = room?.questions.length || 0;
+    const challengeCount = room?.challenges?.length || 0;
+    const totalCount = regularCount + challengeCount;
+
+    if (nextIdx >= totalCount) {
       await supabase
         .from("game_rooms")
         .update({ status: "finished", current_question: nextIdx })
@@ -770,6 +992,10 @@ export default function Game() {
     setPartnerHasPicked(false);
     setRoundResult(null);
     setCountdown(null);
+    setMyChallengeAnswer(null);
+    setPartnerChallengeAnswer(null);
+    setChallengeJudgment(null);
+    setChallengeDraft("");
     setStatus("playing");
   };
 
@@ -778,7 +1004,14 @@ export default function Game() {
     if (playerNumber === 1) {
       await supabase
         .from("game_rooms")
-        .update({ status: "selecting_topics", current_question: 0, questions: [], heart_score: 50, selected_topics: [] })
+        .update({
+          status: "selecting_topics",
+          current_question: 0,
+          questions: [],
+          challenges: [],
+          heart_score: 50,
+          selected_topics: [],
+        })
         .eq("id", room!.id);
     }
     setSelectedTopics([]);
@@ -788,6 +1021,10 @@ export default function Game() {
     setRoundResult(null);
     setCountdown(null);
     setHeartAnim("");
+    setMyChallengeAnswer(null);
+    setPartnerChallengeAnswer(null);
+    setChallengeJudgment(null);
+    setChallengeDraft("");
     setStatus("selecting_topics");
   };
 
@@ -806,9 +1043,7 @@ export default function Game() {
     setHeartAnim("");
   };
 
-  const currentQuestion = room?.questions?.[room?.current_question || 0];
-  const questionNumber = (room?.current_question || 0) + 1;
-  const totalQuestions = room?.questions?.length || 0;
+  // (derived helpers declared earlier, near the top of the component)
 
   return (
     <div className="relative h-[100dvh] flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 z-10 overflow-hidden">
@@ -1062,6 +1297,7 @@ export default function Game() {
                   hatIdx={p1.hat}
                   playerName={room.player1_name}
                   isMe={playerNumber === 1}
+                  heartScore={room.heart_score ?? 50}
                 />
                 {room.player1_ready && (
                   <p className="text-[7px] lg:text-[9px] text-center text-pink font-bold">READY ♥</p>
@@ -1078,6 +1314,7 @@ export default function Game() {
                   hatIdx={p2.hat}
                   playerName={room.player2_name || "..."}
                   isMe={playerNumber === 2}
+                  heartScore={room.heart_score ?? 50}
                 />
                 {room.player2_ready && (
                   <p className="text-[7px] lg:text-[9px] text-center text-pink font-bold">READY ♥</p>
@@ -1298,7 +1535,7 @@ export default function Game() {
       )}
 
       {/* PLAYING */}
-      {status === "playing" && currentQuestion && room && (
+      {status === "playing" && (currentQuestion || currentChallenge) && room && (
         <div className="w-full max-w-sm lg:max-w-2xl mx-auto space-y-2 lg:space-y-3 z-10">
           {/* Question counter (names already shown in each room tag) */}
           <div className="flex items-center justify-center text-[8px] lg:text-xs px-1">
@@ -1323,6 +1560,7 @@ export default function Game() {
                 playerName={room.player1_name}
                 isMe={playerNumber === 1}
                 hideNameTag
+                heartScore={room.heart_score ?? 50}
               />
             </div>
             <div className="flex flex-col items-center justify-end shrink-0 pb-1">
@@ -1344,6 +1582,7 @@ export default function Game() {
                 playerName={room.player2_name || "..."}
                 isMe={playerNumber === 2}
                 hideNameTag
+                heartScore={room.heart_score ?? 50}
               />
             </div>
           </div>
@@ -1356,66 +1595,174 @@ export default function Game() {
             />
           </div>
 
-          {/* Question */}
-          <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 max-w-md mx-auto w-full">
-            <p className="text-[9px] sm:text-[10px] lg:text-sm text-center leading-snug mb-3">
-              {currentQuestion.question}
-            </p>
+          {/* Regular question card */}
+          {!isChallenge && currentQuestion && (
+            <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 max-w-md mx-auto w-full">
+              <p className="text-[9px] sm:text-[10px] lg:text-sm text-center leading-snug mb-3">
+                {currentQuestion.question}
+              </p>
 
-            {!myAnswer && partnerHasPicked && (
-              <div className="text-center mb-2 py-1.5 rounded bg-purple/10">
-                <p className="text-[7px] lg:text-[9px]" style={{ color: "var(--purple)" }}>
-                  {playerNumber === 1 ? room?.player2_name : room?.player1_name} picked! Your turn!
-                </p>
-              </div>
-            )}
-
-            <div className="space-y-2 lg:space-y-3">
-              <button
-                onClick={() => submitAnswer("A")}
-                disabled={!!myAnswer}
-                className={`pixel-btn w-full py-2 lg:py-3 px-3 lg:px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-snug ${
-                  myAnswer === "A"
-                    ? "bg-pink text-white"
-                    : myAnswer
-                    ? "bg-gray-100 opacity-50"
-                    : "bg-peach/40 hover:bg-peach/70"
-                }`}
-              >
-                A: {currentQuestion.optionA}
-              </button>
-
-              <button
-                onClick={() => submitAnswer("B")}
-                disabled={!!myAnswer}
-                className={`pixel-btn w-full py-2 lg:py-3 px-3 lg:px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-snug ${
-                  myAnswer === "B"
-                    ? "bg-purple text-white"
-                    : myAnswer
-                    ? "bg-gray-100 opacity-50"
-                    : "bg-baby-blue/40 hover:bg-baby-blue/70"
-                }`}
-              >
-                B: {currentQuestion.optionB}
-              </button>
-            </div>
-
-            {myAnswer && !partnerAnswer && (
-              <div className="text-center mt-3">
-                <p className="text-[7px] lg:text-[9px] opacity-60">Waiting for your partner...</p>
-                <div className="flex justify-center gap-1 mt-1.5">
-                  <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
-                  <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
-                  <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
+              {!myAnswer && partnerHasPicked && (
+                <div className="text-center mb-2 py-1.5 rounded bg-purple/10">
+                  <p className="text-[7px] lg:text-[9px]" style={{ color: "var(--purple)" }}>
+                    {playerNumber === 1 ? room?.player2_name : room?.player1_name} picked! Your turn!
+                  </p>
                 </div>
+              )}
+
+              <div className="space-y-2 lg:space-y-3">
+                <button
+                  onClick={() => submitAnswer("A")}
+                  disabled={!!myAnswer}
+                  className={`pixel-btn w-full py-2 lg:py-3 px-3 lg:px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-snug ${
+                    myAnswer === "A"
+                      ? "bg-pink text-white"
+                      : myAnswer
+                      ? "bg-gray-100 opacity-50"
+                      : "bg-peach/40 hover:bg-peach/70"
+                  }`}
+                >
+                  A: {currentQuestion.optionA}
+                </button>
+
+                <button
+                  onClick={() => submitAnswer("B")}
+                  disabled={!!myAnswer}
+                  className={`pixel-btn w-full py-2 lg:py-3 px-3 lg:px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-snug ${
+                    myAnswer === "B"
+                      ? "bg-purple text-white"
+                      : myAnswer
+                      ? "bg-gray-100 opacity-50"
+                      : "bg-baby-blue/40 hover:bg-baby-blue/70"
+                  }`}
+                >
+                  B: {currentQuestion.optionB}
+                </button>
               </div>
-            )}
-          </div>
+
+              {myAnswer && !partnerAnswer && (
+                <div className="text-center mt-3">
+                  <p className="text-[7px] lg:text-[9px] opacity-60">Waiting for your partner...</p>
+                  <div className="flex justify-center gap-1 mt-1.5">
+                    <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
+                    <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
+                    <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Challenge card — free-text guess + judge UI */}
+          {isChallenge && currentChallenge && (
+            <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 max-w-md mx-auto w-full">
+              <p className="text-[7px] lg:text-[9px] text-center tracking-[0.2em] mb-1" style={{ color: "var(--pink-dark)" }}>
+                ⚡ PERSONAL CHALLENGE ⚡
+              </p>
+              <p className="text-[9px] sm:text-[10px] lg:text-sm text-center leading-snug mb-3">
+                {challengePromptText}
+              </p>
+
+              {/* Sub-state A: I haven't submitted yet */}
+              {!myChallengeAnswer && (
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={challengeDraft}
+                    onChange={(e) => setChallengeDraft(e.target.value)}
+                    maxLength={50}
+                    placeholder={challengeTargetIsMe ? "Type your answer..." : `Guess ${currentChallenge.target === 1 ? room?.player1_name : room?.player2_name}'s answer...`}
+                    className="w-full px-3 py-2 text-[10px] lg:text-xs pixel-border-sm rounded bg-cream focus:outline-none"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
+                    }}
+                  />
+                  <button
+                    onClick={() => submitChallengeAnswer(challengeDraft)}
+                    disabled={!challengeDraft.trim()}
+                    className="pixel-btn w-full py-2 text-[10px] lg:text-xs bg-pink text-white rounded disabled:opacity-50"
+                  >
+                    Submit
+                  </button>
+                  {partnerChallengeAnswer && (
+                    <p className="text-[7px] lg:text-[9px] text-center opacity-60">
+                      {playerNumber === 1 ? room?.player2_name : room?.player1_name} has answered!
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Sub-state B: I submitted, waiting for partner */}
+              {myChallengeAnswer && !partnerChallengeAnswer && (
+                <div className="text-center space-y-2">
+                  <div className="pixel-border-sm bg-cream rounded p-2">
+                    <p className="text-[7px] lg:text-[9px] opacity-60 mb-0.5">Your answer:</p>
+                    <p className="text-[10px] lg:text-sm font-bold">{myChallengeAnswer}</p>
+                  </div>
+                  <p className="text-[7px] lg:text-[9px] opacity-60">Waiting for partner...</p>
+                  <div className="flex justify-center gap-1">
+                    <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
+                    <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
+                    <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
+                  </div>
+                </div>
+              )}
+
+              {/* Sub-state C: both answered, I'm the target → judge */}
+              {myChallengeAnswer && partnerChallengeAnswer && challengeTargetIsMe && challengeJudgment === null && (
+                <div className="space-y-2">
+                  <div className="pixel-border-sm bg-peach/30 rounded p-2">
+                    <p className="text-[7px] lg:text-[9px] opacity-60 mb-0.5">
+                      {playerNumber === 1 ? room?.player2_name : room?.player1_name}&apos;s guess:
+                    </p>
+                    <p className="text-[10px] lg:text-sm font-bold">{partnerChallengeAnswer}</p>
+                  </div>
+                  <div className="pixel-border-sm bg-baby-blue/30 rounded p-2">
+                    <p className="text-[7px] lg:text-[9px] opacity-60 mb-0.5">Your answer (reference):</p>
+                    <p className="text-[10px] lg:text-sm">{myChallengeAnswer}</p>
+                  </div>
+                  <p className="text-[7px] lg:text-[9px] text-center opacity-70 mt-1">Was their guess correct?</p>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => judgeChallenge(true)}
+                      className="pixel-btn flex-1 py-2 text-[9px] lg:text-xs bg-pink text-white rounded"
+                    >
+                      ✓ CORRECT
+                    </button>
+                    <button
+                      onClick={() => judgeChallenge(false)}
+                      className="pixel-btn flex-1 py-2 text-[9px] lg:text-xs bg-purple text-white rounded"
+                    >
+                      ✗ NOT QUITE
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Sub-state D: both answered, I'm the guesser → waiting */}
+              {myChallengeAnswer && partnerChallengeAnswer && !challengeTargetIsMe && challengeJudgment === null && (
+                <div className="text-center space-y-2">
+                  <div className="pixel-border-sm bg-peach/30 rounded p-2">
+                    <p className="text-[7px] lg:text-[9px] opacity-60 mb-0.5">Your guess:</p>
+                    <p className="text-[10px] lg:text-sm font-bold">{myChallengeAnswer}</p>
+                  </div>
+                  <p className="text-[7px] lg:text-[9px] opacity-60">
+                    {currentChallenge.target === 1 ? room?.player1_name : room?.player2_name} is judging...
+                  </p>
+                  <div className="flex justify-center gap-1">
+                    <span className="w-1.5 h-1.5 bg-purple rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
+                    <span className="w-1.5 h-1.5 bg-purple rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
+                    <span className="w-1.5 h-1.5 bg-purple rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
       {/* REVEALING */}
-      {status === "revealing" && currentQuestion && room && (
+      {status === "revealing" && (currentQuestion || currentChallenge) && room && (
         <div className="w-full max-w-sm lg:max-w-2xl mx-auto space-y-2 lg:space-y-3 z-10">
           {/* Room — Heart — Room flanking layout (with speech bubbles) */}
           <div className="grid grid-cols-[1fr_auto_1fr] gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
@@ -1437,6 +1784,7 @@ export default function Game() {
                 speechText={matchSpeech}
                 speechTone={roundResult}
                 hideNameTag
+                heartScore={room.heart_score ?? 50}
               />
             </div>
             <div className="flex flex-col items-center justify-end shrink-0 pb-1">
@@ -1460,6 +1808,7 @@ export default function Game() {
                 speechText={matchSpeech}
                 speechTone={roundResult}
                 hideNameTag
+                heartScore={room.heart_score ?? 50}
               />
             </div>
           </div>
@@ -1471,26 +1820,53 @@ export default function Game() {
                 {roundResult === "match" ? "💕" : "💔"}
               </div>
               <p className="text-[10px] lg:text-xs" style={{ color: roundResult === "match" ? "var(--pink-dark)" : "var(--purple)" }}>
-                {roundResult === "match" ? "You matched!" : "Different vibes!"}
+                {isChallenge
+                  ? (roundResult === "match" ? "Correct guess!" : "Not quite!")
+                  : (roundResult === "match" ? "You matched!" : "Different vibes!")}
               </p>
             </div>
 
-            {/* Answers */}
-            <div className="space-y-2 text-[8px] lg:text-xs">
-              <p className="text-center opacity-60 text-[7px] lg:text-[9px]">{currentQuestion.question}</p>
-              <div className={`pixel-border-sm rounded p-2 lg:p-3 ${myAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
-                <span className="font-bold">{playerNumber === 1 ? room?.player1_name : room?.player2_name}:</span>{" "}
-                {myAnswer === "A" ? currentQuestion.optionA : currentQuestion.optionB}
+            {/* Answers (regular questions) */}
+            {!isChallenge && currentQuestion && (
+              <div className="space-y-2 text-[8px] lg:text-xs">
+                <p className="text-center opacity-60 text-[7px] lg:text-[9px]">{currentQuestion.question}</p>
+                <div className={`pixel-border-sm rounded p-2 lg:p-3 ${myAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
+                  <span className="font-bold">{playerNumber === 1 ? room?.player1_name : room?.player2_name}:</span>{" "}
+                  {myAnswer === "A" ? currentQuestion.optionA : currentQuestion.optionB}
+                </div>
+                <div className={`pixel-border-sm rounded p-2 lg:p-3 ${partnerAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
+                  <span className="font-bold">{playerNumber === 1 ? room?.player2_name : room?.player1_name}:</span>{" "}
+                  {partnerAnswer === "A" ? currentQuestion.optionA : currentQuestion.optionB}
+                </div>
               </div>
-              <div className={`pixel-border-sm rounded p-2 lg:p-3 ${partnerAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
-                <span className="font-bold">{playerNumber === 1 ? room?.player2_name : room?.player1_name}:</span>{" "}
-                {partnerAnswer === "A" ? currentQuestion.optionA : currentQuestion.optionB}
+            )}
+
+            {/* Challenge reveal — prompt + both free-text answers */}
+            {isChallenge && currentChallenge && (
+              <div className="space-y-2 text-[8px] lg:text-xs">
+                <p className="text-center opacity-60 text-[7px] lg:text-[9px]">{challengePromptText}</p>
+                <div className="pixel-border-sm rounded p-2 lg:p-3 bg-peach/30">
+                  <p className="text-[7px] lg:text-[9px] opacity-60 mb-0.5">
+                    {(currentChallenge.target === 1 ? room?.player2_name : room?.player1_name)}&apos;s guess:
+                  </p>
+                  <p className="font-bold">
+                    {currentChallenge.target === playerNumber ? partnerChallengeAnswer : myChallengeAnswer}
+                  </p>
+                </div>
+                <div className="pixel-border-sm rounded p-2 lg:p-3 bg-baby-blue/30">
+                  <p className="text-[7px] lg:text-[9px] opacity-60 mb-0.5">
+                    {(currentChallenge.target === 1 ? room?.player1_name : room?.player2_name)}&apos;s answer:
+                  </p>
+                  <p className="font-bold">
+                    {currentChallenge.target === playerNumber ? myChallengeAnswer : partnerChallengeAnswer}
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="text-center">
               <p className="text-[7px] lg:text-[9px] opacity-60">
-                {questionNumber >= totalQuestions ? "Results" : "Next question"} in...
+                {questionNumber >= totalQuestions ? "Results" : "Next"} in...
               </p>
               {countdown !== null && (
                 <p className="text-base lg:text-lg mt-0.5" style={{ color: "var(--pink-dark)" }}>
