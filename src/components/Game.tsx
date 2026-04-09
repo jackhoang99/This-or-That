@@ -353,6 +353,36 @@ export default function Game() {
     };
   }, [room?.id, playerNumber]);
 
+  // Advance customizing → selecting_topics when both players are marked ready.
+  // Previously this was fired inline inside toggleReady, which had a race: if
+  // both players clicked "Ready" before each other's realtime echo arrived,
+  // neither saw the partner as ready at click-time and the advance never
+  // fired — leaving the game stuck on the "STARTING…" button.
+  const advancingToTopicsRef = useRef(false);
+  useEffect(() => {
+    if (status !== "customizing") {
+      advancingToTopicsRef.current = false;
+      return;
+    }
+    if (!room || !room.player1_ready || !room.player2_ready) return;
+    if (playerNumber !== 1) return; // only player1 owns the DB write
+    if (advancingToTopicsRef.current) return;
+    advancingToTopicsRef.current = true;
+    (async () => {
+      const { error } = await supabase
+        .from("game_rooms")
+        .update({ status: "selecting_topics" })
+        .eq("id", room.id);
+      if (error) {
+        console.error("advance to selecting_topics failed", error);
+        advancingToTopicsRef.current = false;
+        setError(`Couldn't start game: ${error.message}`);
+      } else {
+        setStatus("selecting_topics");
+      }
+    })();
+  }, [status, playerNumber, room]);
+
   // Persist a row in game_history when the game ends. Only player1 inserts
   // (avoids duplicates) and we guard with a ref so the insert fires once
   // per finish even if the effect re-runs.
@@ -611,28 +641,24 @@ export default function Game() {
     }
   };
 
+  // Simple flag-flip. The "both ready → advance" transition is handled by a
+  // dedicated useEffect below so we don't lose the advance when both players
+  // click ready in the same tick (race: neither sees the other's echo yet).
   const toggleReady = async () => {
     if (!room) return;
     const field = playerNumber === 1 ? "player1_ready" : "player2_ready";
-    const partnerField = playerNumber === 1 ? "player2_ready" : "player1_ready";
     const current = playerNumber === 1 ? room.player1_ready : room.player2_ready;
     const next = !current;
-    const partnerReady = playerNumber === 1 ? room.player2_ready : room.player1_ready;
-
     setRoom((prev) => (prev ? { ...prev, [field]: next } : prev));
-
-    // If both will be ready, advance to topic selection
-    if (next && partnerReady) {
-      await supabase
-        .from("game_rooms")
-        .update({ [field]: next, status: "selecting_topics" })
-        .eq("id", room.id);
-      setStatus("selecting_topics");
-    } else {
-      await supabase.from("game_rooms").update({ [field]: next }).eq("id", room.id);
+    const { error } = await supabase
+      .from("game_rooms")
+      .update({ [field]: next })
+      .eq("id", room.id);
+    if (error) {
+      console.error("toggleReady", error);
+      setRoom((prev) => (prev ? { ...prev, [field]: current } : prev));
+      setError(`Couldn't update ready: ${error.message}`);
     }
-    // partnerField is referenced via the realtime update; nothing to do locally
-    void partnerField;
   };
 
   const toggleTopic = async (topicId: string) => {

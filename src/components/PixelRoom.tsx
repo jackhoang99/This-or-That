@@ -238,47 +238,63 @@ function CatSprite() {
 }
 
 function DogSprite() {
-  const M = "#a0522d", D = "#5d2f0a", B = "#fff5e1";
+  const M = "#a0522d"; // brown body
+  const D = "#5d2f0a"; // dark brown (ear + accent)
+  const T = "#d4a574"; // tan ear inner
+  const B = "#fff5e1"; // cream belly
   return (
     <g>
-      {/* head */}
-      <rect x="0" y="3" width="6" height="1" fill={PET_OUTLINE} />
-      <rect x="0" y="3" width="1" height="5" fill={PET_OUTLINE} />
-      <rect x="0" y="8" width="6" height="1" fill={PET_OUTLINE} />
-      <rect x="1" y="4" width="5" height="4" fill={M} />
-      {/* floppy ear */}
-      <rect x="0" y="2" width="3" height="1" fill={PET_OUTLINE} />
-      <rect x="0" y="3" width="3" height="3" fill={D} />
-      <rect x="1" y="3" width="2" height="2" fill={M} />
-      <rect x="3" y="6" width="1" height="1" fill={PET_OUTLINE} />
-      {/* snout */}
-      <rect x="5" y="6" width="3" height="1" fill={PET_OUTLINE} />
-      <rect x="5" y="9" width="3" height="1" fill={PET_OUTLINE} />
-      <rect x="7" y="6" width="1" height="3" fill={PET_OUTLINE} />
-      <rect x="5" y="7" width="2" height="2" fill={M} />
-      {/* nose */}
-      <rect x="7" y="7" width="1" height="1" fill={EYE} />
-      {/* eye */}
-      <rect x="3" y="5" width="1" height="1" fill={EYE} />
-      {/* body */}
-      <rect x="5" y="6" width="9" height="1" fill={PET_OUTLINE} />
-      <rect x="5" y="6" width="1" height="6" fill={PET_OUTLINE} />
-      <rect x="13" y="6" width="1" height="6" fill={PET_OUTLINE} />
-      <rect x="5" y="11" width="9" height="1" fill={PET_OUTLINE} />
-      <rect x="6" y="7" width="7" height="4" fill={M} />
-      {/* belly */}
-      <rect x="6" y="9" width="7" height="2" fill={B} />
-      {/* tail */}
-      <rect x="13" y="5" width="1" height="2" fill={M} />
-      <rect x="14" y="4" width="1" height="2" fill={M} />
-      <rect x="13" y="5" width="1" height="1" fill={PET_OUTLINE} />
-      {/* legs */}
-      <rect x="6" y="12" width="2" height="2" fill={M} />
-      <rect x="11" y="12" width="2" height="2" fill={M} />
-      <rect x="6" y="12" width="1" height="2" fill={PET_OUTLINE} />
-      <rect x="7" y="13" width="1" height="1" fill={PET_OUTLINE} />
-      <rect x="11" y="12" width="1" height="2" fill={PET_OUTLINE} />
-      <rect x="12" y="13" width="1" height="1" fill={PET_OUTLINE} />
+      {/* floppy ear outlines — slightly wider than the cat's triangles and
+          extend one row further down the sides of the head */}
+      <rect x="1" y="0" width="3" height="1" fill={PET_OUTLINE} />
+      <rect x="10" y="0" width="3" height="1" fill={PET_OUTLINE} />
+      <rect x="0" y="1" width="1" height="3" fill={PET_OUTLINE} />
+      <rect x="13" y="1" width="1" height="3" fill={PET_OUTLINE} />
+      <rect x="4" y="1" width="1" height="3" fill={PET_OUTLINE} />
+      <rect x="9" y="1" width="1" height="3" fill={PET_OUTLINE} />
+      <rect x="0" y="4" width="5" height="1" fill={PET_OUTLINE} />
+      <rect x="9" y="4" width="5" height="1" fill={PET_OUTLINE} />
+      {/* ear fill — darker brown, with a tan inner stripe */}
+      <rect x="1" y="1" width="3" height="3" fill={D} />
+      <rect x="10" y="1" width="3" height="3" fill={D} />
+      <rect x="2" y="2" width="1" height="2" fill={T} />
+      <rect x="11" y="2" width="1" height="2" fill={T} />
+
+      {/* head outline — sits between the ears */}
+      <rect x="5" y="1" width="4" height="1" fill={PET_OUTLINE} />
+      <rect x="4" y="4" width="6" height="1" fill={PET_OUTLINE} />
+      {/* head fill */}
+      <rect x="5" y="2" width="4" height="2" fill={M} />
+
+      {/* ------- face row 5-7: widens out past the ears ------- */}
+      <rect x="1" y="5" width="12" height="1" fill={PET_OUTLINE} />
+      <rect x="0" y="5" width="1" height="3" fill={PET_OUTLINE} />
+      <rect x="13" y="5" width="1" height="3" fill={PET_OUTLINE} />
+      <rect x="1" y="8" width="12" height="1" fill={PET_OUTLINE} />
+      <rect x="1" y="6" width="12" height="2" fill={M} />
+
+      {/* eyes — 2×2 white with black pupil, matching the cat */}
+      <rect x="3" y="6" width="2" height="2" fill="#fff" />
+      <rect x="9" y="6" width="2" height="2" fill="#fff" />
+      <rect x="3" y="6" width="1" height="2" fill={EYE} />
+      <rect x="9" y="6" width="1" height="2" fill={EYE} />
+
+      {/* black nose in the center of the face */}
+      <rect x="6" y="7" width="2" height="1" fill={EYE} />
+
+      {/* ------- body row 9-13 ------- */}
+      <rect x="0" y="9" width="1" height="4" fill={PET_OUTLINE} />
+      <rect x="13" y="9" width="1" height="4" fill={PET_OUTLINE} />
+      <rect x="1" y="13" width="12" height="1" fill={PET_OUTLINE} />
+      <rect x="1" y="9" width="12" height="4" fill={M} />
+      {/* cream belly */}
+      <rect x="3" y="9" width="8" height="4" fill={B} />
+      {/* paws */}
+      <rect x="2" y="13" width="2" height="1" fill={B} />
+      <rect x="6" y="13" width="2" height="1" fill={B} />
+      <rect x="10" y="13" width="2" height="1" fill={B} />
+      {/* tail stub on the side */}
+      <rect x="13" y="10" width="1" height="1" fill={M} />
     </g>
   );
 }
