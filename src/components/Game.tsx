@@ -1152,20 +1152,24 @@ export default function Game() {
         />
       )}
 
-      {/* Header */}
-      <header className="text-center mb-3 sm:mb-4 z-10">
-        <h1
-          className="text-xl sm:text-3xl lg:text-4xl tracking-tight flex items-center justify-center gap-1 lg:gap-2"
-          style={{ color: "var(--pink-dark)" }}
-        >
-          <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
-          {" Love Trang "}
-          <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
-        </h1>
-        <p className="text-[8px] sm:text-[10px] lg:text-sm mt-2 opacity-70">
-          How well do you know each other?
-        </p>
-      </header>
+      {/* Header — only on the initial entry screens. Once the user is in a
+          room the game UI takes over; hiding the title gives us vertical
+          room for the "Our Love Journey" bar and the two pixel rooms. */}
+      {(status === "home" || status === "creating" || status === "joining") && (
+        <header className="text-center mb-3 sm:mb-4 z-10">
+          <h1
+            className="text-xl sm:text-3xl lg:text-4xl tracking-tight flex items-center justify-center gap-1 lg:gap-2"
+            style={{ color: "var(--pink-dark)" }}
+          >
+            <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
+            {" Love Trang "}
+            <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
+          </h1>
+          <p className="text-[8px] sm:text-[10px] lg:text-sm mt-2 opacity-70">
+            How well do you know each other?
+          </p>
+        </header>
+      )}
 
       {/* HOME */}
       {status === "home" && (
@@ -1621,13 +1625,15 @@ export default function Game() {
       {/* PLAYING */}
       {status === "playing" && (currentQuestion || currentChallenge) && room && (
         <div className="w-full max-w-sm lg:max-w-2xl mx-auto space-y-2 lg:space-y-3 z-10">
-          {/* Question counter (names already shown in each room tag) */}
-          <div className="flex items-center justify-center text-[8px] lg:text-xs px-1">
-            <span className="opacity-60">Q {questionNumber}/{totalQuestions}</span>
+          {/* Love-journey bar — lifted to the top and scaled up so it's the
+              dominant element instead of being squeezed between the rooms. */}
+          <div className="flex flex-col items-center">
+            <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} size="large" />
+            <span className="text-[8px] lg:text-xs opacity-60 mt-1">Q {questionNumber}/{totalQuestions}</span>
           </div>
 
-          {/* Room — Heart — Room flanking layout */}
-          <div className="grid grid-cols-[1fr_auto_1fr] gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
+          {/* Two rooms side-by-side, no flanking heart. */}
+          <div className="grid grid-cols-2 gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
             <div className="flex flex-col">
               <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-start truncate max-w-full flex items-center gap-1" style={{ color: "var(--pink-dark)" }}>
                 {playerNumber === 2 && <PresenceDot online={partnerOnline} />}
@@ -1646,9 +1652,6 @@ export default function Game() {
                 hideNameTag
                 heartScore={room.heart_score ?? 50}
               />
-            </div>
-            <div className="flex flex-col items-center justify-end shrink-0 pb-1">
-              <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
             </div>
             <div className="flex flex-col">
               <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-end truncate max-w-full text-right flex items-center gap-1" style={{ color: "var(--pink-dark)" }}>
@@ -1848,8 +1851,11 @@ export default function Game() {
       {/* REVEALING */}
       {status === "revealing" && (currentQuestion || currentChallenge) && room && (
         <div className="w-full max-w-sm lg:max-w-2xl mx-auto space-y-2 lg:space-y-3 z-10">
-          {/* Room — Heart — Room flanking layout (with speech bubbles) */}
-          <div className="grid grid-cols-[1fr_auto_1fr] gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
+          <div className="flex flex-col items-center">
+            <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} size="large" />
+          </div>
+          {/* Two rooms side-by-side (with speech bubbles). */}
+          <div className="grid grid-cols-2 gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
             <div className="flex flex-col">
               <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-start truncate max-w-full flex items-center gap-1" style={{ color: "var(--pink-dark)" }}>
                 {playerNumber === 2 && <PresenceDot online={partnerOnline} />}
@@ -1870,9 +1876,6 @@ export default function Game() {
                 hideNameTag
                 heartScore={room.heart_score ?? 50}
               />
-            </div>
-            <div className="flex flex-col items-center justify-end shrink-0 pb-1">
-              <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} />
             </div>
             <div className="flex flex-col">
               <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-end truncate max-w-full text-right flex items-center gap-1" style={{ color: "var(--pink-dark)" }}>

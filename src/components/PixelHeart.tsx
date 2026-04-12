@@ -3,6 +3,7 @@
 interface PixelHeartProps {
   percentage: number;
   animClass?: string;
+  size?: "default" | "large";
 }
 
 // Original 13×11 chunky pixel heart. Interior cells ("F") fill from the
@@ -65,11 +66,25 @@ function Star({ active }: { active: boolean }) {
   );
 }
 
-export default function PixelHeart({ percentage, animClass = "" }: PixelHeartProps) {
+export default function PixelHeart({ percentage, animClass = "", size = "default" }: PixelHeartProps) {
   const clamped = Math.max(0, Math.min(100, percentage));
   const points = Math.round(clamped * 10); // 0..1000
   const fillRows = Math.round((clamped / 100) * FILL_ROWS);
   const fillThresholdY = FILL_ROWS + 1 - fillRows;
+  const large = size === "large";
+  const titleCls = large
+    ? "text-[10px] sm:text-xs lg:text-sm tracking-[0.25em]"
+    : "text-[7px] sm:text-[9px] tracking-[0.2em]";
+  const barWrapCls = large
+    ? "relative flex items-center justify-center w-56 sm:w-72 lg:w-96"
+    : "relative flex items-center justify-center w-28 sm:w-36 lg:w-44";
+  const barHeightCls = large ? "h-4 sm:h-5 lg:h-6" : "h-2 sm:h-3";
+  const heartCls = large
+    ? "relative z-10 w-20 sm:w-24 lg:w-28 h-auto drop-shadow-[1px_1px_0_rgba(74,53,72,0.6)]"
+    : "relative z-10 w-12 sm:w-14 lg:w-16 h-auto drop-shadow-[1px_1px_0_rgba(74,53,72,0.6)]";
+  const pointsCls = large
+    ? "text-sm sm:text-base lg:text-lg font-bold"
+    : "text-[10px] sm:text-xs font-bold";
 
   const cells: React.ReactNode[] = [];
   for (let y = 0; y < ROWS; y++) {
@@ -98,7 +113,7 @@ export default function PixelHeart({ percentage, animClass = "" }: PixelHeartPro
 
   return (
     <div className={`relative flex flex-col items-center ${animClass}`}>
-      <p className="text-[7px] sm:text-[9px] tracking-[0.2em] opacity-60 mb-0.5">
+      <p className={`${titleCls} opacity-60 mb-0.5`}>
         OUR LOVE JOURNEY
       </p>
 
@@ -106,9 +121,9 @@ export default function PixelHeart({ percentage, animClass = "" }: PixelHeartPro
       <div className="flex items-center gap-1 sm:gap-1.5">
         <Star active={clamped >= MILESTONES[0]} />
 
-        <div className="relative flex items-center justify-center w-28 sm:w-36 lg:w-44">
+        <div className={barWrapCls}>
           {/* Horizontal rainbow progress bar (track + fill) */}
-          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 z-0 pixel-border-sm rounded-full bg-white overflow-hidden h-2 sm:h-3">
+          <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 z-0 pixel-border-sm rounded-full bg-white overflow-hidden ${barHeightCls}`}>
             <div
               className="h-full transition-all duration-500 ease-out"
               style={{
@@ -122,7 +137,7 @@ export default function PixelHeart({ percentage, animClass = "" }: PixelHeartPro
           {/* Heart — floats above the bar */}
           <svg
             viewBox={`0 0 ${COLS} ${ROWS}`}
-            className="relative z-10 w-12 sm:w-14 lg:w-16 h-auto drop-shadow-[1px_1px_0_rgba(74,53,72,0.6)]"
+            className={heartCls}
             shapeRendering="crispEdges"
             style={{ imageRendering: "pixelated" }}
           >
@@ -134,7 +149,7 @@ export default function PixelHeart({ percentage, animClass = "" }: PixelHeartPro
       </div>
 
       <div className="mt-0.5 text-center">
-        <span className="text-[10px] sm:text-xs font-bold" style={{ color: "var(--pink-dark)" }}>
+        <span className={pointsCls} style={{ color: "var(--pink-dark)" }}>
           {points} / 1000
         </span>
       </div>
