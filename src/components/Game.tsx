@@ -1181,7 +1181,7 @@ export default function Game() {
   // (derived helpers declared earlier, near the top of the component)
 
   return (
-    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start lg:justify-center p-4 sm:p-6 lg:p-6 pt-16 sm:pt-20 lg:pt-12 gap-3 lg:gap-4 z-10 overflow-y-auto overflow-x-hidden">
+    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 lg:p-6 pt-16 sm:pt-20 lg:pt-16 pb-10 gap-3 lg:gap-4 z-10 overflow-x-hidden">
       <FloatingHearts />
       <PixelClouds />
 
@@ -1717,7 +1717,7 @@ export default function Game() {
 
       {/* PLAYING */}
       {status === "playing" && (currentQuestion || currentChallenge) && room && (
-        <div className="w-full max-w-sm lg:max-w-5xl mx-auto space-y-2 lg:space-y-3 z-10">
+        <div className="w-full max-w-sm lg:max-w-xl mx-auto space-y-2 lg:space-y-3 z-10">
           {/* Love-journey bar — lifted to the top and scaled up so it's the
               dominant element instead of being squeezed between the rooms. */}
           <div className="flex flex-col items-center">
@@ -1725,10 +1725,10 @@ export default function Game() {
             <span className="text-[8px] lg:text-xs opacity-60 mt-1">Q {questionNumber}/{totalQuestions}</span>
           </div>
 
-          {/* Desktop: two-column layout (rooms on the left, question/challenge
-              card on the right) so the whole screen fits in one viewport. */}
-          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:items-start space-y-2 lg:space-y-0">
-          {/* Two rooms side-by-side, no flanking heart. */}
+          {/* Stacked layout on every breakpoint — matches the mobile design
+              even on desktop (the user prefers the compact centered look). */}
+          <div className="space-y-2 lg:space-y-3">
+          {/* Two rooms side-by-side. */}
           <div className="grid grid-cols-2 gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
             <div className="flex flex-col">
               <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-start truncate max-w-full flex items-center gap-1" style={{ color: "var(--pink-dark)" }}>

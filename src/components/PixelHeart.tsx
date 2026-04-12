@@ -78,8 +78,8 @@ function Star({ active, big = false }: { active: boolean; big?: boolean }) {
     }
   }
   const sizeCls = big
-    ? "w-7 h-7 sm:w-9 sm:h-9 lg:w-11 lg:h-11 shrink-0"
-    : "w-5 h-5 sm:w-7 sm:h-7 lg:w-9 lg:h-9 shrink-0";
+    ? "w-5 h-5 sm:w-6 sm:h-6 lg:w-8 lg:h-8 shrink-0"
+    : "w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 shrink-0";
   return (
     <svg
       viewBox={`0 0 ${cols} ${rows}`}
@@ -190,7 +190,7 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
             <div
               key={milestone}
               className="absolute z-20 pointer-events-none"
-              style={{ left: `${pct}%`, bottom: "100%", transform: "translate(-50%, 30%)" }}
+              style={{ left: `${pct}%`, top: "100%", transform: "translate(-50%, -30%)" }}
             >
               <Star active={shown >= milestone} big={large} />
             </div>
