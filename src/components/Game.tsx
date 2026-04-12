@@ -1184,7 +1184,7 @@ export default function Game() {
   // (derived helpers declared earlier, near the top of the component)
 
   return (
-    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 lg:p-6 pt-12 sm:pt-14 lg:pt-10 pb-10 gap-2 lg:gap-3 z-10 overflow-x-hidden">
+    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 lg:p-6 pt-20 sm:pt-20 lg:pt-10 pb-10 gap-2 lg:gap-3 z-10 overflow-x-hidden">
       <FloatingHearts />
       <PixelClouds />
 
