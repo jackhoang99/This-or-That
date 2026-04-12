@@ -192,7 +192,7 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
             <div
               key={milestone}
               className="absolute z-20 pointer-events-none"
-              style={{ left: `${pct}%`, bottom: "100%", transform: "translate(-50%, 10%)" }}
+              style={{ left: `${pct}%`, bottom: "100%", transform: "translate(-50%, 85%)" }}
             >
               <Star active={shown >= milestone} big={large} />
             </div>
