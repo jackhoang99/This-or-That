@@ -78,8 +78,8 @@ function Star({ active, big = false }: { active: boolean; big?: boolean }) {
     }
   }
   const sizeCls = big
-    ? "w-5 h-5 sm:w-6 sm:h-6 lg:w-8 lg:h-8 shrink-0"
-    : "w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 shrink-0";
+    ? "w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 shrink-0"
+    : "w-3 h-3 sm:w-4 sm:h-4 lg:w-5 lg:h-5 shrink-0";
   return (
     <svg
       viewBox={`0 0 ${cols} ${rows}`}
@@ -169,7 +169,9 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
 
   return (
     <div className={`relative flex flex-col items-center ${animClass}`}>
-      <p className={`${titleCls} opacity-60 mb-0.5`}>
+      {/* Title sits up top with a slim gap so the inner milestone stars
+          can float in the space between the title and the bar. */}
+      <p className={`${titleCls} opacity-60 mb-3 lg:mb-4`}>
         OUR LOVE JOURNEY
       </p>
 
@@ -190,7 +192,7 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
             <div
               key={milestone}
               className="absolute z-20 pointer-events-none"
-              style={{ left: `${pct}%`, top: "100%", transform: "translate(-50%, -30%)" }}
+              style={{ left: `${pct}%`, bottom: "100%", transform: "translate(-50%, 10%)" }}
             >
               <Star active={shown >= milestone} big={large} />
             </div>

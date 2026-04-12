@@ -1184,7 +1184,7 @@ export default function Game() {
   // (derived helpers declared earlier, near the top of the component)
 
   return (
-    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 lg:p-6 pt-16 sm:pt-20 lg:pt-16 pb-10 gap-3 lg:gap-4 z-10 overflow-x-hidden">
+    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 lg:p-6 pt-12 sm:pt-14 lg:pt-10 pb-10 gap-2 lg:gap-3 z-10 overflow-x-hidden">
       <FloatingHearts />
       <PixelClouds />
 
@@ -1824,35 +1824,49 @@ export default function Game() {
                 </div>
               )}
 
-              <div className="space-y-2 lg:space-y-3">
-                <button
-                  onClick={() => submitAnswer("A")}
-                  disabled={!!myAnswer}
-                  className={`pixel-btn w-full py-2 lg:py-3 px-3 lg:px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-snug ${
-                    myAnswer === "A"
-                      ? "bg-pink text-white"
-                      : myAnswer
-                      ? "bg-gray-100 opacity-50"
-                      : "bg-peach/40 hover:bg-peach/70"
-                  }`}
-                >
-                  A: {currentQuestion.optionA}
-                </button>
+              {(() => {
+                // Each player gets a deterministic but different ordering
+                // of the two options per question, so partners can't just
+                // copy each other's letter. Internally we still submit
+                // canonical "A" / "B" (mapping back to optionA / optionB)
+                // so match detection is unchanged.
+                const swapOrder = (currentQuestion.id + playerNumber) % 2 === 1;
+                const firstValue = swapOrder ? "B" : "A";
+                const secondValue = swapOrder ? "A" : "B";
+                const firstText = swapOrder ? currentQuestion.optionB : currentQuestion.optionA;
+                const secondText = swapOrder ? currentQuestion.optionA : currentQuestion.optionB;
+                return (
+                  <div className="space-y-2 lg:space-y-3">
+                    <button
+                      onClick={() => submitAnswer(firstValue)}
+                      disabled={!!myAnswer}
+                      className={`pixel-btn w-full py-2 lg:py-3 px-3 lg:px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-snug ${
+                        myAnswer === firstValue
+                          ? "bg-pink text-white"
+                          : myAnswer
+                          ? "bg-gray-100 opacity-50"
+                          : "bg-peach/40 hover:bg-peach/70"
+                      }`}
+                    >
+                      A: {firstText}
+                    </button>
 
-                <button
-                  onClick={() => submitAnswer("B")}
-                  disabled={!!myAnswer}
-                  className={`pixel-btn w-full py-2 lg:py-3 px-3 lg:px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-snug ${
-                    myAnswer === "B"
-                      ? "bg-purple text-white"
-                      : myAnswer
-                      ? "bg-gray-100 opacity-50"
-                      : "bg-baby-blue/40 hover:bg-baby-blue/70"
-                  }`}
-                >
-                  B: {currentQuestion.optionB}
-                </button>
-              </div>
+                    <button
+                      onClick={() => submitAnswer(secondValue)}
+                      disabled={!!myAnswer}
+                      className={`pixel-btn w-full py-2 lg:py-3 px-3 lg:px-4 text-[8px] sm:text-[9px] lg:text-xs rounded text-left leading-snug ${
+                        myAnswer === secondValue
+                          ? "bg-purple text-white"
+                          : myAnswer
+                          ? "bg-gray-100 opacity-50"
+                          : "bg-baby-blue/40 hover:bg-baby-blue/70"
+                      }`}
+                    >
+                      B: {secondText}
+                    </button>
+                  </div>
+                );
+              })()}
 
               {myAnswer && !partnerAnswer && (
                 <div className="text-center mt-3">
