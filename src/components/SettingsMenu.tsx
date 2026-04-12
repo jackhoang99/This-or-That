@@ -1,0 +1,223 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+
+interface HistoryRow {
+  id: string;
+  played_at: string;
+  final_score: number;
+  questions_count: number;
+  player1_name: string;
+  player2_name: string | null;
+  selected_topics: string[];
+}
+
+interface AchievementRow {
+  player_number: number;
+  full_score_wins: number;
+}
+
+interface Props {
+  roomId: string;
+  playerNumber: 1 | 2;
+  player1Name: string;
+  player2Name: string | null;
+  totalScore: number;
+  onClose: () => void;
+}
+
+type Tab = "history" | "sound" | "achievements";
+
+const SPOTIFY_KEY = "love-trang-spotify-url";
+
+// Accepts either an https://open.spotify.com/... URL or a bare spotify:
+// URI; returns the corresponding /embed URL or null if the input isn't
+// a recognizable Spotify link.
+function toEmbedUrl(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  const m = trimmed.match(
+    /(?:open\.spotify\.com\/(?:intl-[a-z]+\/)?|spotify:)(playlist|album|track|episode|show)[\/:]([A-Za-z0-9]+)/,
+  );
+  if (!m) return null;
+  const [, kind, id] = m;
+  return `https://open.spotify.com/embed/${kind}/${id}?utm_source=generator`;
+}
+
+export default function SettingsMenu({
+  roomId,
+  playerNumber,
+  player1Name,
+  player2Name,
+  totalScore,
+  onClose,
+}: Props) {
+  const [tab, setTab] = useState<Tab>("history");
+  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [achievements, setAchievements] = useState<AchievementRow[]>([]);
+  const [spotifyInput, setSpotifyInput] = useState(() =>
+    typeof window !== "undefined" ? localStorage.getItem(SPOTIFY_KEY) ?? "" : "",
+  );
+  const [spotifyEmbed, setSpotifyEmbed] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const stored = localStorage.getItem(SPOTIFY_KEY);
+    return stored ? toEmbedUrl(stored) : null;
+  });
+
+  useEffect(() => {
+    if (tab !== "history") return;
+    supabase
+      .from("game_history")
+      .select("*")
+      .eq("room_id", roomId)
+      .order("played_at", { ascending: false })
+      .limit(50)
+      .then(({ data }) => setHistory((data as HistoryRow[]) ?? []));
+  }, [tab, roomId]);
+
+  useEffect(() => {
+    if (tab !== "achievements") return;
+    supabase
+      .from("room_achievements")
+      .select("player_number, full_score_wins")
+      .eq("room_id", roomId)
+      .then(({ data }) => setAchievements((data as AchievementRow[]) ?? []));
+  }, [tab, roomId]);
+
+  const saveSpotify = () => {
+    const embed = toEmbedUrl(spotifyInput);
+    if (embed) {
+      localStorage.setItem(SPOTIFY_KEY, spotifyInput.trim());
+      setSpotifyEmbed(embed);
+    } else {
+      setSpotifyEmbed(null);
+    }
+  };
+
+  const clearSpotify = () => {
+    localStorage.removeItem(SPOTIFY_KEY);
+    setSpotifyInput("");
+    setSpotifyEmbed(null);
+  };
+
+  const myWins = achievements.find((a) => a.player_number === playerNumber)?.full_score_wins ?? 0;
+  const partnerWins =
+    achievements.find((a) => a.player_number !== playerNumber)?.full_score_wins ?? 0;
+  const myName = playerNumber === 1 ? player1Name : player2Name ?? "Player 2";
+  const partnerName = playerNumber === 1 ? player2Name ?? "Player 2" : player1Name;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
+      <div
+        className="pixel-border bg-white/95 rounded-lg p-5 w-full max-w-md max-h-[85vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-sm font-bold" style={{ color: "var(--pink-dark)" }}>
+            Settings
+          </h2>
+          <button onClick={onClose} className="text-xs opacity-60 hover:opacity-100">
+            close
+          </button>
+        </div>
+
+        <div className="flex gap-1 mb-3 text-[9px] lg:text-[10px]">
+          {(["history", "sound", "achievements"] as Tab[]).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={`pixel-border-sm rounded px-2 py-1 flex-1 ${
+                tab === t ? "bg-pink text-white" : "bg-cream"
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+
+        {tab === "history" && (
+          <div className="space-y-2 text-[9px] lg:text-[10px]">
+            <div className="pixel-border-sm rounded bg-cream p-2 flex justify-between">
+              <span>Room total</span>
+              <span className="font-bold">{totalScore} ♥</span>
+            </div>
+            {history.length === 0 && <p className="opacity-60">No games played yet.</p>}
+            {history.map((h) => (
+              <div key={h.id} className="pixel-border-sm rounded bg-white p-2">
+                <div className="flex justify-between">
+                  <span className="opacity-60">
+                    {new Date(h.played_at).toLocaleDateString()}{" "}
+                    {new Date(h.played_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                  <span className="font-bold">{h.final_score} ♥</span>
+                </div>
+                <div className="opacity-70 mt-0.5">
+                  {h.questions_count} Qs · {(h.selected_topics ?? []).join(", ") || "mixed"}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "sound" && (
+          <div className="space-y-3 text-[9px] lg:text-[10px]">
+            <p className="opacity-70">
+              Paste a Spotify playlist, album, or track link to play music while you play.
+            </p>
+            <input
+              type="text"
+              placeholder="https://open.spotify.com/playlist/..."
+              value={spotifyInput}
+              onChange={(e) => setSpotifyInput(e.target.value)}
+              className="w-full px-2 py-2 pixel-border-sm rounded bg-cream focus:outline-none"
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={saveSpotify}
+                className="pixel-btn flex-1 py-2 bg-pink text-white rounded"
+              >
+                Load
+              </button>
+              <button
+                onClick={clearSpotify}
+                className="pixel-btn flex-1 py-2 bg-gray-200 rounded"
+              >
+                Clear
+              </button>
+            </div>
+            {spotifyEmbed ? (
+              <iframe
+                src={spotifyEmbed}
+                width="100%"
+                height="232"
+                frameBorder={0}
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                loading="lazy"
+                className="rounded pixel-border-sm"
+              />
+            ) : (
+              spotifyInput && <p className="text-coral">Not a valid Spotify link.</p>
+            )}
+          </div>
+        )}
+
+        {tab === "achievements" && (
+          <div className="space-y-2 text-[9px] lg:text-[10px]">
+            <div className="pixel-border-sm rounded bg-cream p-3">
+              <p className="font-bold mb-1">{myName}</p>
+              <p>Full-score wins: {myWins} 🏆</p>
+            </div>
+            <div className="pixel-border-sm rounded bg-cream p-3">
+              <p className="font-bold mb-1">{partnerName}</p>
+              <p>Full-score wins: {partnerWins} 🏆</p>
+            </div>
+            <p className="opacity-60 mt-2">
+              A trophy is earned every time you finish a game at 100 ♥.
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

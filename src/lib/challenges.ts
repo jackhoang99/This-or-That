@@ -9,6 +9,10 @@ export interface Challenge {
 
 export interface StoredChallenge extends Challenge {
   target: 1 | 2;
+  // Absolute position in the merged (questions + challenges) sequence.
+  // Optional for backwards compatibility with rooms that stored the
+  // legacy "challenges appended after questions" layout.
+  slotIndex?: number;
 }
 
 export const challenges: Challenge[] = [
@@ -32,13 +36,64 @@ export const challenges: Challenge[] = [
   { id: 18, prompt: "What's {name}'s favorite way to relax?" },
 ];
 
-export function getRandomChallenges(count: number): StoredChallenge[] {
+export function getRandomChallenges(count: number, regularCount: number = 0): StoredChallenge[] {
   const shuffled = [...challenges].sort(() => Math.random() - 0.5).slice(0, count);
   // Alternate targets so each player takes turns being the judge.
-  return shuffled.map((c, i) => ({
+  const withTargets = shuffled.map((c, i) => ({
     ...c,
     target: (i % 2 === 0 ? 1 : 2) as 1 | 2,
   }));
+
+  // Pick `count` unique interior slots (not the very first, not the very
+  // last) in a merged sequence of (regularCount + count) items, so the
+  // challenges fall *between* regular questions.
+  const total = regularCount + count;
+  const candidates: number[] = [];
+  for (let i = 1; i < total - 1; i++) candidates.push(i);
+  const slots = candidates
+    .sort(() => Math.random() - 0.5)
+    .slice(0, count)
+    .sort((a, b) => a - b);
+
+  return withTargets.map((c, i) => ({ ...c, slotIndex: slots[i] ?? regularCount + i }));
+}
+
+// True if the stored challenges use the new interleaved-slot layout.
+function hasInterleavedSlots(cs: StoredChallenge[] | undefined | null): boolean {
+  return !!cs && cs.length > 0 && cs.every((c) => typeof c.slotIndex === "number");
+}
+
+// Return the challenge whose slot equals `slot`, respecting both the new
+// interleaved layout and the legacy appended layout.
+export function challengeAtSlot(
+  cs: StoredChallenge[] | undefined | null,
+  slot: number,
+  regularCount: number,
+): StoredChallenge | null {
+  if (!cs || cs.length === 0) return null;
+  if (hasInterleavedSlots(cs)) {
+    return cs.find((c) => c.slotIndex === slot) ?? null;
+  }
+  // Legacy: challenges were appended after questions.
+  if (slot < regularCount) return null;
+  return cs[slot - regularCount] ?? null;
+}
+
+// Given an absolute slot in the merged sequence, return the index into
+// the regular questions array (or -1 if the slot is a challenge).
+export function regularIndexForSlot(
+  cs: StoredChallenge[] | undefined | null,
+  slot: number,
+  regularCount: number,
+): number {
+  if (!cs || cs.length === 0) return slot < regularCount ? slot : -1;
+  if (hasInterleavedSlots(cs)) {
+    if (cs.some((c) => c.slotIndex === slot)) return -1;
+    const before = cs.filter((c) => (c.slotIndex ?? Infinity) < slot).length;
+    return slot - before;
+  }
+  // Legacy layout.
+  return slot < regularCount ? slot : -1;
 }
 
 export function resolveChallengePrompt(c: StoredChallenge, p1name: string, p2name: string | null): string {

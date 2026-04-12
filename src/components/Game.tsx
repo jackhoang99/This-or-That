@@ -6,6 +6,8 @@ import { topics, getRandomQuestions, Question } from "@/lib/questions";
 import {
   getRandomChallenges,
   resolveChallengePrompt,
+  challengeAtSlot,
+  regularIndexForSlot,
   StoredChallenge,
 } from "@/lib/challenges";
 import PixelHeart from "./PixelHeart";
@@ -14,6 +16,8 @@ import FloatingHearts from "./FloatingHearts";
 import PixelHourglass from "./PixelHourglass";
 import PixelClouds from "./PixelClouds";
 import PixelRoom, { PETS, ROOM_THEMES, PetSprite } from "./PixelRoom";
+import TreasureRoom from "./TreasureRoom";
+import SettingsMenu from "./SettingsMenu";
 import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
 import SpriteAvatar, { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
 
@@ -26,6 +30,7 @@ interface GameRoom {
   player2_name: string | null;
   selected_topics: string[];
   heart_score: number;
+  total_score?: number;
   current_question: number;
   questions: Question[];
   challenges?: StoredChallenge[];
@@ -120,6 +125,7 @@ export default function Game() {
   const [myChallengeAnswer, setMyChallengeAnswer] = useState<string | null>(null);
   const [partnerChallengeAnswer, setPartnerChallengeAnswer] = useState<string | null>(null);
   const [challengeJudgment, setChallengeJudgment] = useState<boolean | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Refs to avoid stale closures in subscription callbacks
   const roomRef = useRef(room);
@@ -136,15 +142,24 @@ export default function Game() {
   const challengeCount = room?.challenges?.length || 0;
   const totalQuestions = regularQuestionCount + challengeCount;
   const currentIdx = room?.current_question || 0;
-  const isChallenge = currentIdx >= regularQuestionCount && challengeCount > 0;
-  const challengeIdx = currentIdx - regularQuestionCount;
-  const currentChallenge: StoredChallenge | null =
-    isChallenge && room?.challenges ? (room.challenges[challengeIdx] ?? null) : null;
+  const currentChallenge: StoredChallenge | null = challengeAtSlot(
+    room?.challenges,
+    currentIdx,
+    regularQuestionCount,
+  );
+  const isChallenge = !!currentChallenge;
+  const regularQuestionIdx = regularIndexForSlot(
+    room?.challenges,
+    currentIdx,
+    regularQuestionCount,
+  );
   const challengeTargetIsMe = currentChallenge?.target === playerNumber;
   const challengePromptText = currentChallenge && room
     ? resolveChallengePrompt(currentChallenge, room.player1_name, room.player2_name)
     : "";
-  const currentQuestion = room?.questions?.[currentIdx];
+  const currentQuestion = !isChallenge && regularQuestionIdx >= 0
+    ? room?.questions?.[regularQuestionIdx]
+    : undefined;
   const questionNumber = currentIdx + 1;
 
   // Auto-rejoin from localStorage on mount
@@ -173,7 +188,12 @@ export default function Game() {
 
       // Restore answer state if mid-game
       if (existingRoom.status === "playing" && existingRoom.questions?.length > 0) {
-        const currentQ = existingRoom.questions[existingRoom.current_question];
+        const rIdx = regularIndexForSlot(
+          existingRoom.challenges,
+          existingRoom.current_question,
+          existingRoom.questions.length,
+        );
+        const currentQ = rIdx >= 0 ? existingRoom.questions[rIdx] : null;
         if (currentQ) {
           const { data: myAns } = await supabase
             .from("answers")
@@ -210,7 +230,9 @@ export default function Game() {
   useEffect(() => {
     if (!myAnswer || partnerAnswer || status !== "playing" || !room) return;
 
-    const questionId = room.questions[room.current_question]?.id;
+    const rIdx = regularIndexForSlot(room.challenges, room.current_question, room.questions.length);
+    if (rIdx < 0) return;
+    const questionId = room.questions[rIdx]?.id;
     if (!questionId) return;
 
     const pollForPartnerAnswer = async () => {
@@ -338,10 +360,14 @@ export default function Game() {
           const ans = payload.new as { player_number: number; answer: string; question_id: number };
           const currentRoom = roomRef.current;
           const currentPlayerNumber = playerNumberRef.current;
+          const rIdx = currentRoom
+            ? regularIndexForSlot(currentRoom.challenges, currentRoom.current_question, currentRoom.questions.length)
+            : -1;
           if (
             ans.player_number !== currentPlayerNumber &&
             currentRoom &&
-            ans.question_id === currentRoom.questions[currentRoom.current_question]?.id
+            rIdx >= 0 &&
+            ans.question_id === currentRoom.questions[rIdx]?.id
           ) {
             setPartnerHasPicked(true);
             setPartnerAnswer(ans.answer);
@@ -356,8 +382,11 @@ export default function Game() {
           const currentRoom = roomRef.current;
           const currentPlayerNumber = playerNumberRef.current;
           if (!currentRoom?.challenges) return;
-          const idx = (currentRoom.current_question || 0) - (currentRoom.questions?.length ?? 0);
-          const active = currentRoom.challenges[idx];
+          const active = challengeAtSlot(
+            currentRoom.challenges,
+            currentRoom.current_question || 0,
+            currentRoom.questions?.length ?? 0,
+          );
           if (!active || row.challenge_id !== active.id) return;
           if (row.player_number === currentPlayerNumber) return; // my own insert handled locally
           setPartnerChallengeAnswer(row.answer);
@@ -372,8 +401,11 @@ export default function Game() {
           const currentRoom = roomRef.current;
           const currentPlayerNumber = playerNumberRef.current;
           if (!currentRoom?.challenges) return;
-          const idx = (currentRoom.current_question || 0) - (currentRoom.questions?.length ?? 0);
-          const active = currentRoom.challenges[idx];
+          const active = challengeAtSlot(
+            currentRoom.challenges,
+            currentRoom.current_question || 0,
+            currentRoom.questions?.length ?? 0,
+          );
           if (!active || row.challenge_id !== active.id) return;
           // The guesser's row is the one that gets `judged` set.
           if (row.player_number === currentPlayerNumber && row.judged !== null) {
@@ -461,6 +493,8 @@ export default function Game() {
     if (playerNumber !== 1) return;
     if (!room || historyInsertedRef.current) return;
     historyInsertedRef.current = true;
+    const finalScore = room.heart_score ?? 0;
+    const newTotal = (room.total_score ?? 0) + finalScore;
     supabase
       .from("game_history")
       .insert({
@@ -468,11 +502,39 @@ export default function Game() {
         room_code: room.room_code,
         player1_name: room.player1_name,
         player2_name: room.player2_name,
-        final_score: room.heart_score ?? 0,
+        final_score: finalScore,
         questions_count: room.questions?.length ?? 0,
         selected_topics: room.selected_topics ?? [],
       })
       .then();
+    supabase
+      .from("game_rooms")
+      .update({ total_score: newTotal })
+      .eq("id", room.id)
+      .then();
+    setRoom((prev) => (prev ? { ...prev, total_score: newTotal } : prev));
+
+    // Achievement: both players get a "full_score_wins" bump whenever the
+    // couple finishes a game at the maximum heart score.
+    if (finalScore >= 100) {
+      (async () => {
+        for (const pNum of [1, 2] as const) {
+          const { data: existing } = await supabase
+            .from("room_achievements")
+            .select("full_score_wins")
+            .eq("room_id", room.id)
+            .eq("player_number", pNum)
+            .maybeSingle();
+          const nextCount = (existing?.full_score_wins ?? 0) + 1;
+          await supabase
+            .from("room_achievements")
+            .upsert(
+              { room_id: room.id, player_number: pNum, full_score_wins: nextCount, updated_at: new Date().toISOString() },
+              { onConflict: "room_id,player_number" },
+            );
+        }
+      })();
+    }
   }, [status, playerNumber, room]);
 
   // Challenge reveal — fires when both players have submitted and the
@@ -675,7 +737,8 @@ export default function Game() {
 
     // Restore answer state if mid-game
     if (theRoom.status === "playing" && theRoom.questions?.length > 0) {
-      const currentQ = theRoom.questions[theRoom.current_question];
+      const rIdx = regularIndexForSlot(theRoom.challenges, theRoom.current_question, theRoom.questions.length);
+      const currentQ = rIdx >= 0 ? theRoom.questions[rIdx] : null;
       if (currentQ) {
         const { data: myAns } = await supabase
           .from("answers")
@@ -795,8 +858,8 @@ export default function Game() {
     setError("");
 
     const gameQuestions = getRandomQuestions(selectedTopics, 10);
-    // 3 personal challenge questions are appended after the regular ones.
-    const gameChallenges = getRandomChallenges(3);
+    // 3 personal challenge questions interleaved between the regular ones.
+    const gameChallenges = getRandomChallenges(3, gameQuestions.length);
 
     await supabase
       .from("game_rooms")
@@ -828,7 +891,9 @@ export default function Game() {
     if (myAnswer) return;
     setMyAnswer(answer);
 
-    const questionId = room!.questions[room!.current_question].id;
+    const rIdx = regularIndexForSlot(room!.challenges, room!.current_question, room!.questions.length);
+    if (rIdx < 0) return;
+    const questionId = room!.questions[rIdx].id;
 
     // Check if we already answered this question (e.g. after rejoin)
     const { data: existing } = await supabase
@@ -1060,6 +1125,13 @@ export default function Game() {
             </p>
           </div>
           <button
+            onClick={() => setSettingsOpen(true)}
+            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 transition-opacity"
+            title="Settings"
+          >
+            ⚙
+          </button>
+          <button
             onClick={resetGame}
             className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 hover:bg-red-50 transition-opacity"
             title="Leave room"
@@ -1067,6 +1139,17 @@ export default function Game() {
             x
           </button>
         </div>
+      )}
+
+      {settingsOpen && room && (
+        <SettingsMenu
+          roomId={room.id}
+          playerNumber={playerNumber}
+          player1Name={room.player1_name}
+          player2Name={room.player2_name}
+          totalScore={room.total_score ?? 0}
+          onClose={() => setSettingsOpen(false)}
+        />
       )}
 
       {/* Header */}
@@ -1511,6 +1594,7 @@ export default function Game() {
                     {topic.id === "wouldyou" && "🤔"}
                     {topic.id === "scenarios" && "🎭"}
                     {topic.id === "dreams" && "🌙"}
+                    {topic.id === "adult18" && "🔥"}
                   </div>
                   {topic.name}
                 </button>
@@ -1904,7 +1988,20 @@ export default function Game() {
               {(room?.heart_score || 0) < 40 && (
                 <p className="text-[10px]">Opposites attract! Time for more date nights!</p>
               )}
+              {(room?.total_score ?? 0) > 0 && (
+                <p className="text-[9px] opacity-70">
+                  Room total: {room?.total_score} hearts across all games
+                </p>
+              )}
             </div>
+
+            {room && (
+              <TreasureRoom
+                roomId={room.id}
+                playerNumber={playerNumber}
+                awardOnMount={(room.heart_score || 0) >= 70}
+              />
+            )}
 
             <button
               onClick={playAgain}
