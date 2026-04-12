@@ -34,7 +34,8 @@ const EMPTY = "#ffffff";
 
 // Milestone thresholds for the Love Journey. Points are displayed as
 // percentage × 10 (so heart_score 20 = 200 points, 50 = 500, 100 = 1000).
-const MILESTONES = [20, 50, 100];
+// Four milestones, evenly spaced along the journey bar.
+const MILESTONES = [25, 50, 75, 100];
 
 // Tiny 5×5 pixel star used at both ends of the bar. Filled when the
 // corresponding milestone has been reached.
@@ -117,11 +118,24 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
         OUR LOVE JOURNEY
       </p>
 
-      {/* Bar + heart wrapper */}
+      {/* Bar + heart wrapper — four milestone stars sit along the bar at
+          25/50/75/100% of the heart score. The first and last flank the
+          bar, the inner two float above the track. */}
       <div className="flex items-center gap-1 sm:gap-1.5">
         <Star active={clamped >= MILESTONES[0]} />
 
         <div className={barWrapCls}>
+          {/* Inner milestone markers — absolute so they sit on top of the
+              rainbow bar at their exact progress percentage. */}
+          {[MILESTONES[1], MILESTONES[2]].map((m) => (
+            <div
+              key={m}
+              className="absolute top-1/2 -translate-y-1/2 z-20 pointer-events-none"
+              style={{ left: `${m}%`, transform: "translate(-50%, -50%)" }}
+            >
+              <Star active={clamped >= m} />
+            </div>
+          ))}
           {/* Horizontal rainbow progress bar (track + fill) */}
           <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 z-0 pixel-border-sm rounded-full bg-white overflow-hidden ${barHeightCls}`}>
             <div
@@ -145,7 +159,7 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
           </svg>
         </div>
 
-        <Star active={clamped >= MILESTONES[2]} />
+        <Star active={clamped >= MILESTONES[3]} />
       </div>
 
       <div className="mt-0.5 text-center">

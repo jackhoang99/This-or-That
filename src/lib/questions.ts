@@ -942,8 +942,18 @@ export function getQuestionsByTopic(topicId: string): Question[] {
   return questions.filter((q) => q.topic === topicId);
 }
 
-export function getRandomQuestions(topicIds: string[], count: number = 8): Question[] {
-  const filtered = questions.filter((q) => topicIds.includes(q.topic));
+export function getRandomQuestions(
+  topicIds: string[],
+  count: number = 8,
+  excludeIds: number[] = [],
+): Question[] {
+  const excluded = new Set(excludeIds);
+  let filtered = questions.filter((q) => topicIds.includes(q.topic) && !excluded.has(q.id));
+  // If we've exhausted the pool, relax the exclusion instead of returning
+  // fewer questions than the game expects.
+  if (filtered.length < count) {
+    filtered = questions.filter((q) => topicIds.includes(q.topic));
+  }
   const shuffled = [...filtered].sort(() => Math.random() - 0.5);
   return shuffled.slice(0, count);
 }

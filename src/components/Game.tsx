@@ -18,6 +18,7 @@ import PixelClouds from "./PixelClouds";
 import PixelRoom, { PETS, ROOM_THEMES, PetSprite } from "./PixelRoom";
 import TreasureRoom from "./TreasureRoom";
 import SettingsMenu from "./SettingsMenu";
+import DrawingCanvas, { DrawingCanvasHandle } from "./DrawingCanvas";
 import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
 import SpriteAvatar, { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
 
@@ -31,6 +32,8 @@ interface GameRoom {
   selected_topics: string[];
   heart_score: number;
   total_score?: number;
+  played_question_ids?: number[];
+  played_challenge_ids?: number[];
   current_question: number;
   questions: Question[];
   challenges?: StoredChallenge[];
@@ -126,6 +129,7 @@ export default function Game() {
   const [partnerChallengeAnswer, setPartnerChallengeAnswer] = useState<string | null>(null);
   const [challengeJudgment, setChallengeJudgment] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const drawingCanvasRef = useRef<DrawingCanvasHandle | null>(null);
 
   // Refs to avoid stale closures in subscription callbacks
   const roomRef = useRef(room);
@@ -154,6 +158,7 @@ export default function Game() {
     regularQuestionCount,
   );
   const challengeTargetIsMe = currentChallenge?.target === playerNumber;
+  const isDrawingChallenge = currentChallenge?.kind === "drawing";
   const challengePromptText = currentChallenge && room
     ? resolveChallengePrompt(currentChallenge, room.player1_name, room.player2_name)
     : "";
@@ -857,9 +862,14 @@ export default function Game() {
     }
     setError("");
 
-    const gameQuestions = getRandomQuestions(selectedTopics, 10);
-    // 3 personal challenge questions interleaved between the regular ones.
-    const gameChallenges = getRandomChallenges(3, gameQuestions.length);
+    const playedQ = room!.played_question_ids ?? [];
+    const playedC = room!.played_challenge_ids ?? [];
+    const gameQuestions = getRandomQuestions(selectedTopics, 10, playedQ);
+    // 3 personal + 2 drawing challenges interleaved between the regular ones.
+    const gameChallenges = getRandomChallenges(gameQuestions.length, 3, 2, playedC);
+
+    const nextPlayedQ = Array.from(new Set([...playedQ, ...gameQuestions.map((q) => q.id)]));
+    const nextPlayedC = Array.from(new Set([...playedC, ...gameChallenges.map((c) => c.id)]));
 
     await supabase
       .from("game_rooms")
@@ -869,6 +879,8 @@ export default function Game() {
         challenges: gameChallenges,
         status: "playing",
         current_question: 0,
+        played_question_ids: nextPlayedQ,
+        played_challenge_ids: nextPlayedC,
       })
       .eq("id", room!.id);
 
@@ -881,6 +893,8 @@ export default function Game() {
             status: "playing",
             current_question: 0,
             selected_topics: selectedTopics,
+            played_question_ids: nextPlayedQ,
+            played_challenge_ids: nextPlayedC,
           }
         : prev
     );
@@ -1744,12 +1758,157 @@ export default function Game() {
           {isChallenge && currentChallenge && (
             <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 max-w-md mx-auto w-full">
               <p className="text-[7px] lg:text-[9px] text-center tracking-[0.2em] mb-1" style={{ color: "var(--pink-dark)" }}>
-                ⚡ PERSONAL CHALLENGE ⚡
+                {isDrawingChallenge ? "🎨 DRAWING CHALLENGE 🎨" : "⚡ PERSONAL CHALLENGE ⚡"}
               </p>
-              <p className="text-[9px] sm:text-[10px] lg:text-sm text-center leading-snug mb-3">
-                {challengePromptText}
-              </p>
+              {/* In a drawing challenge the prompt is a secret — only the
+                  artist (target) sees it; the guesser sees only the sketch. */}
+              {(!isDrawingChallenge || challengeTargetIsMe) && (
+                <p className="text-[9px] sm:text-[10px] lg:text-sm text-center leading-snug mb-3">
+                  {isDrawingChallenge ? `Draw: ${challengePromptText}` : challengePromptText}
+                </p>
+              )}
+              {isDrawingChallenge && !challengeTargetIsMe && (
+                <p className="text-[9px] sm:text-[10px] lg:text-sm text-center leading-snug mb-3 opacity-70">
+                  {currentChallenge.target === 1 ? room?.player1_name : room?.player2_name} is drawing — guess what it is!
+                </p>
+              )}
 
+              {/* ================= DRAWING CHALLENGE BRANCH ================= */}
+              {isDrawingChallenge && (
+                <>
+                  {/* A: Artist drawing / Guesser waiting */}
+                  {!myChallengeAnswer && challengeTargetIsMe && (
+                    <div className="space-y-2">
+                      <DrawingCanvas ref={drawingCanvasRef} />
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => drawingCanvasRef.current?.clear()}
+                          className="pixel-btn flex-1 py-2 text-[10px] bg-gray-200 rounded"
+                        >
+                          Clear
+                        </button>
+                        <button
+                          onClick={() => {
+                            const data = drawingCanvasRef.current?.toDataURL();
+                            if (data && !drawingCanvasRef.current?.isEmpty()) {
+                              submitChallengeAnswer(data);
+                            }
+                          }}
+                          className="pixel-btn flex-1 py-2 text-[10px] bg-pink text-white rounded"
+                        >
+                          Submit drawing
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {!myChallengeAnswer && !challengeTargetIsMe && !partnerChallengeAnswer && (
+                    <div className="text-center space-y-2">
+                      <p className="text-[9px] lg:text-xs opacity-70">
+                        {currentChallenge.target === 1 ? room?.player1_name : room?.player2_name} is sketching...
+                      </p>
+                      <div className="flex justify-center gap-1">
+                        <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
+                        <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
+                        <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* B: Guesser sees drawing (artist already submitted),
+                         types a guess. */}
+                  {!myChallengeAnswer && !challengeTargetIsMe && partnerChallengeAnswer && (
+                    <div className="space-y-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={partnerChallengeAnswer}
+                        alt="Partner's drawing"
+                        className="pixel-border-sm rounded bg-white w-full"
+                      />
+                      <input
+                        type="text"
+                        value={challengeDraft}
+                        onChange={(e) => setChallengeDraft(e.target.value)}
+                        maxLength={50}
+                        placeholder="What did they draw?"
+                        className="w-full px-3 py-2 text-[10px] lg:text-xs pixel-border-sm rounded bg-cream focus:outline-none"
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
+                        }}
+                      />
+                      <button
+                        onClick={() => submitChallengeAnswer(challengeDraft)}
+                        disabled={!challengeDraft.trim()}
+                        className="pixel-btn w-full py-2 text-[10px] lg:text-xs bg-pink text-white rounded disabled:opacity-50"
+                      >
+                        Submit guess
+                      </button>
+                    </div>
+                  )}
+
+                  {/* C: Artist submitted, waiting for the guess. */}
+                  {myChallengeAnswer && challengeTargetIsMe && !partnerChallengeAnswer && (
+                    <div className="text-center space-y-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={myChallengeAnswer}
+                        alt="Your drawing"
+                        className="pixel-border-sm rounded bg-white w-full"
+                      />
+                      <p className="text-[9px] lg:text-xs opacity-70">Waiting for a guess...</p>
+                    </div>
+                  )}
+
+                  {/* D: Both answered, artist judges the guess. */}
+                  {myChallengeAnswer && partnerChallengeAnswer && challengeTargetIsMe && challengeJudgment === null && (
+                    <div className="space-y-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={myChallengeAnswer} alt="Your drawing" className="pixel-border-sm rounded bg-white w-full" />
+                      <div className="pixel-border-sm bg-peach/30 rounded p-2">
+                        <p className="text-[7px] lg:text-[9px] opacity-60 mb-0.5">
+                          {playerNumber === 1 ? room?.player2_name : room?.player1_name}&apos;s guess:
+                        </p>
+                        <p className="text-[10px] lg:text-sm font-bold">{partnerChallengeAnswer}</p>
+                      </div>
+                      <p className="text-[7px] lg:text-[9px] text-center opacity-70">
+                        Prompt: <span className="font-bold">{challengePromptText}</span>
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => judgeChallenge(true)}
+                          className="pixel-btn flex-1 py-2 text-[9px] lg:text-xs bg-pink text-white rounded"
+                        >
+                          ✓ CLOSE ENOUGH
+                        </button>
+                        <button
+                          onClick={() => judgeChallenge(false)}
+                          className="pixel-btn flex-1 py-2 text-[9px] lg:text-xs bg-purple text-white rounded"
+                        >
+                          ✗ NOT QUITE
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* E: Guess submitted, artist judging. */}
+                  {myChallengeAnswer && partnerChallengeAnswer && !challengeTargetIsMe && challengeJudgment === null && (
+                    <div className="text-center space-y-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={partnerChallengeAnswer} alt="Partner's drawing" className="pixel-border-sm rounded bg-white w-full" />
+                      <div className="pixel-border-sm bg-peach/30 rounded p-2 text-left">
+                        <p className="text-[7px] lg:text-[9px] opacity-60 mb-0.5">Your guess:</p>
+                        <p className="text-[10px] lg:text-sm font-bold">{myChallengeAnswer}</p>
+                      </div>
+                      <p className="text-[7px] lg:text-[9px] opacity-60">
+                        {currentChallenge.target === 1 ? room?.player1_name : room?.player2_name} is judging...
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* ================= PERSONAL CHALLENGE BRANCH ================ */}
+              {!isDrawingChallenge && (
+              <>
               {/* Sub-state A: I haven't submitted yet */}
               {!myChallengeAnswer && (
                 <div className="space-y-2">
@@ -1826,12 +1985,20 @@ export default function Game() {
                 </div>
               )}
 
-              {/* Sub-state D: both answered, I'm the guesser → waiting */}
+              {/* Sub-state D: both answered, I'm the guesser → waiting.
+                  Show both answers so the guesser can compare while the
+                  target decides on the verdict. */}
               {myChallengeAnswer && partnerChallengeAnswer && !challengeTargetIsMe && challengeJudgment === null && (
                 <div className="text-center space-y-2">
-                  <div className="pixel-border-sm bg-peach/30 rounded p-2">
+                  <div className="pixel-border-sm bg-peach/30 rounded p-2 text-left">
                     <p className="text-[7px] lg:text-[9px] opacity-60 mb-0.5">Your guess:</p>
                     <p className="text-[10px] lg:text-sm font-bold">{myChallengeAnswer}</p>
+                  </div>
+                  <div className="pixel-border-sm bg-baby-blue/30 rounded p-2 text-left">
+                    <p className="text-[7px] lg:text-[9px] opacity-60 mb-0.5">
+                      {currentChallenge.target === 1 ? room?.player1_name : room?.player2_name}&apos;s answer:
+                    </p>
+                    <p className="text-[10px] lg:text-sm font-bold">{partnerChallengeAnswer}</p>
                   </div>
                   <p className="text-[7px] lg:text-[9px] opacity-60">
                     {currentChallenge.target === 1 ? room?.player1_name : room?.player2_name} is judging...
@@ -1842,6 +2009,8 @@ export default function Game() {
                     <span className="w-1.5 h-1.5 bg-purple rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
                   </div>
                 </div>
+              )}
+              </>
               )}
             </div>
           )}
