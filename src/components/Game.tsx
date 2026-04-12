@@ -133,6 +133,9 @@ export default function Game() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [answersOpen, setAnswersOpen] = useState(false);
   const [tierUpBanner, setTierUpBanner] = useState<number | null>(null);
+  const [customizeTab, setCustomizeTab] = useState<
+    "body" | "hair" | "shirt" | "pants" | "hat" | "room" | "pet"
+  >("body");
   const drawingCanvasRef = useRef<DrawingCanvasHandle | null>(null);
 
   // Refs to avoid stale closures in subscription callbacks
@@ -1464,6 +1467,21 @@ export default function Game() {
               </p>
             </div>
 
+            {/* Ready button up top — the pickers below scroll a long way on
+                mobile so burying the CTA at the bottom hides it. */}
+            <button
+              onClick={toggleReady}
+              className={`pixel-btn w-full py-2.5 text-[9px] lg:text-xs rounded ${
+                meReady ? "bg-gray-300" : "bg-pink text-white"
+              }`}
+            >
+              {meReady
+                ? partnerReady
+                  ? "Starting..."
+                  : `Waiting for ${playerNumber === 1 ? room.player2_name : room.player1_name}...`
+                : "I'm Ready! ♥"}
+            </button>
+
             {/* Side-by-side rooms */}
             <div className="grid grid-cols-2 gap-2 lg:gap-4">
               <div className="space-y-1">
@@ -1502,10 +1520,13 @@ export default function Game() {
               </div>
             </div>
 
-            {/* My customization controls */}
-            <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-4 space-y-3 max-h-[60vh] overflow-y-auto">
-              {/* Live preview of me with current selections */}
-              <div className="flex items-center gap-3">
+            {/* My customization controls — compact tabbed panel so the
+                whole outfit picker stays within a single viewport-height
+                and the Ready button at the top remains reachable without
+                scrolling past a long stack of pickers. */}
+            <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-4 space-y-2">
+              {/* Live preview */}
+              <div className="flex items-center gap-3 pb-1 border-b border-pink-light/40">
                 <div className="pixel-border-sm bg-cream rounded p-2">
                   <SpriteAvatar
                     gender={me.gender}
@@ -1516,15 +1537,46 @@ export default function Game() {
                     scale={2}
                   />
                 </div>
-                <div className="flex-1">
-                  <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">BODY</p>
+                <p className="text-[8px] lg:text-[10px] opacity-60">
+                  Preview — pick a category below.
+                </p>
+              </div>
+
+              {/* Category tabs */}
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-1 text-[7px] lg:text-[9px]">
+                {(
+                  [
+                    ["body", "BODY"],
+                    ["hair", "HAIR"],
+                    ["shirt", "SHIRT"],
+                    ["pants", "PANTS"],
+                    ["hat", "HAT"],
+                    ["room", "ROOM"],
+                    ["pet", "PET"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    onClick={() => setCustomizeTab(key)}
+                    className={`pixel-border-sm rounded py-1.5 tracking-wide ${
+                      customizeTab === key ? "bg-pink text-white" : "bg-cream"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* One picker visible at a time */}
+              <div className="min-h-[68px] max-h-[30vh] overflow-y-auto pt-1">
+                {customizeTab === "body" && (
                   <div className="flex gap-1">
                     {(["male", "female"] as const).map((g) => (
                       <button
                         key={g}
                         onClick={() => updateField("gender", g)}
                         disabled={meReady}
-                        className={`pixel-border-sm rounded px-2 py-1 text-[8px] lg:text-[10px] flex-1 ${
+                        className={`pixel-border-sm rounded px-3 py-2 text-[9px] lg:text-[11px] flex-1 ${
                           me.gender === g ? "bg-pink text-white" : "bg-cream"
                         } ${meReady ? "opacity-50" : ""}`}
                       >
@@ -1532,129 +1584,107 @@ export default function Game() {
                       </button>
                     ))}
                   </div>
-                </div>
+                )}
+                {customizeTab === "hair" && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {Array.from({ length: HAIR_COUNT }, (_, i) => (
+                      <button
+                        key={i}
+                        onClick={() => updateField("hair", i)}
+                        disabled={meReady}
+                        className={tileBtnClass(me.hair === i, meReady)}
+                        title={`Hair ${i}`}
+                      >
+                        <HairTile hairIdx={i} scale={2} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {customizeTab === "shirt" && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {Array.from({ length: SHIRT_COUNT }, (_, i) => (
+                      <button
+                        key={i}
+                        onClick={() => updateField("shirt", i)}
+                        disabled={meReady}
+                        className={tileBtnClass(me.shirt === i, meReady)}
+                        title={`Shirt ${i}`}
+                      >
+                        <ShirtTile shirtIdx={i} scale={4} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {customizeTab === "pants" && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {Array.from({ length: PANTS_COUNT }, (_, i) => (
+                      <button
+                        key={i}
+                        onClick={() => updateField("pants", i)}
+                        disabled={meReady}
+                        className={tileBtnClass(me.pants === i, meReady)}
+                        title={`Pants ${i}`}
+                      >
+                        <PantsTile pantsIdx={i} gender={me.gender} scale={2} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {customizeTab === "hat" && (
+                  <div>
+                    <p className="text-[7px] lg:text-[9px] opacity-50 mb-1">
+                      Double-click a hat to remove it.
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Array.from({ length: HAT_COUNT }, (_, i) => (
+                        <button
+                          key={i}
+                          onClick={() => updateField("hat", i)}
+                          onDoubleClick={() => updateField("hat", HAT_NONE)}
+                          disabled={meReady}
+                          className={tileBtnClass(me.hat === i, meReady)}
+                          title={`Hat ${i} — double-click to remove`}
+                        >
+                          <HatTile hatIdx={i} scale={2} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {customizeTab === "room" && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {ROOM_THEMES.map((t) => (
+                      <button
+                        key={t.id}
+                        onClick={() => updateRoomTheme(t.id)}
+                        disabled={meReady}
+                        className={`shrink-0 pixel-border-sm rounded w-14 h-14 flex flex-col items-center justify-center text-[7px] ${
+                          myThemeId === t.id ? "ring-2 ring-pink-dark scale-105" : ""
+                        } ${meReady ? "opacity-50" : "hover:brightness-110"}`}
+                        style={{ backgroundColor: t.swatch, color: "#fff", textShadow: "1px 1px 0 rgba(0,0,0,0.5)" }}
+                        title={t.name}
+                      >
+                        {t.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {customizeTab === "pet" && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {PETS.map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => updatePet(p.id)}
+                        disabled={meReady}
+                        className={tileBtnClass(myPetId === p.id, meReady)}
+                        title={p.label}
+                      >
+                        <PetSprite petId={p.id} />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-
-              <div>
-                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">HAIR</p>
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {Array.from({ length: HAIR_COUNT }, (_, i) => (
-                    <button
-                      key={i}
-                      onClick={() => updateField("hair", i)}
-                      disabled={meReady}
-                      className={tileBtnClass(me.hair === i, meReady)}
-                      title={`Hair ${i}`}
-                    >
-                      <HairTile hairIdx={i} scale={2} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">SHIRT</p>
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {Array.from({ length: SHIRT_COUNT }, (_, i) => (
-                    <button
-                      key={i}
-                      onClick={() => updateField("shirt", i)}
-                      disabled={meReady}
-                      className={tileBtnClass(me.shirt === i, meReady)}
-                      title={`Shirt ${i}`}
-                    >
-                      <ShirtTile shirtIdx={i} scale={4} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">PANTS</p>
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {Array.from({ length: PANTS_COUNT }, (_, i) => (
-                    <button
-                      key={i}
-                      onClick={() => updateField("pants", i)}
-                      disabled={meReady}
-                      className={tileBtnClass(me.pants === i, meReady)}
-                      title={`Pants ${i}`}
-                    >
-                      <PantsTile pantsIdx={i} gender={me.gender} scale={2} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">
-                  HAT <span className="opacity-50">(double-click to remove)</span>
-                </p>
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {Array.from({ length: HAT_COUNT }, (_, i) => (
-                    <button
-                      key={i}
-                      onClick={() => updateField("hat", i)}
-                      onDoubleClick={() => updateField("hat", HAT_NONE)}
-                      disabled={meReady}
-                      className={tileBtnClass(me.hat === i, meReady)}
-                      title={`Hat ${i} — double-click to remove`}
-                    >
-                      <HatTile hatIdx={i} scale={2} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">BEDROOM</p>
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {ROOM_THEMES.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => updateRoomTheme(t.id)}
-                      disabled={meReady}
-                      className={`shrink-0 pixel-border-sm rounded w-12 h-12 flex flex-col items-center justify-center text-[7px] ${
-                        myThemeId === t.id ? "ring-2 ring-pink-dark scale-105" : ""
-                      } ${meReady ? "opacity-50" : "hover:brightness-110"}`}
-                      style={{ backgroundColor: t.swatch, color: "#fff", textShadow: "1px 1px 0 rgba(0,0,0,0.5)" }}
-                      title={t.name}
-                    >
-                      {t.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[8px] lg:text-[10px] mb-1.5 tracking-wide opacity-70">PETS</p>
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {PETS.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => updatePet(p.id)}
-                      disabled={meReady}
-                      className={tileBtnClass(myPetId === p.id, meReady)}
-                      title={p.label}
-                    >
-                      <PetSprite petId={p.id} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <button
-                onClick={toggleReady}
-                className={`pixel-btn w-full py-2.5 text-[9px] lg:text-xs rounded ${
-                  meReady ? "bg-gray-300" : "bg-pink text-white"
-                }`}
-              >
-                {meReady
-                  ? partnerReady
-                    ? "Starting..."
-                    : `Waiting for ${playerNumber === 1 ? room.player2_name : room.player1_name}...`
-                  : "I'm Ready! ♥"}
-              </button>
             </div>
           </div>
         );
