@@ -13,10 +13,16 @@ interface Treasure {
   opened: boolean;
 }
 
-const GIFTS = ["🎁", "💎", "🌹", "🧸", "🍫", "🍾", "💍", "🎀", "🌸", "🍰"];
+const GIFT_TIERS: string[][] = [
+  ["🎁", "🎀", "🍰", "🌸"],
+  ["💎", "🌹", "🧸", "🍫"],
+  ["💍", "🍾", "⭐", "🏵"],
+  ["🏆", "👑", "🌈", "🪄"],
+];
 
-function pickGift(): string {
-  return GIFTS[Math.floor(Math.random() * GIFTS.length)];
+function pickGift(tier: number): string {
+  const set = GIFT_TIERS[Math.min(Math.max(0, tier - 1), GIFT_TIERS.length - 1)];
+  return set[Math.floor(Math.random() * set.length)];
 }
 
 interface Props {
@@ -25,12 +31,13 @@ interface Props {
   // When true and there isn't already an unopened chest for this game,
   // spawn a fresh one.
   awardOnMount: boolean;
+  tier?: number;
 }
 
 // A self-contained overlay that lets each player collect and arrange
 // treasure chests they've won. Clicking a closed chest reveals a gift;
 // both chests and gifts can be dragged anywhere inside the container.
-export default function TreasureRoom({ roomId, playerNumber, awardOnMount }: Props) {
+export default function TreasureRoom({ roomId, playerNumber, awardOnMount, tier = 1 }: Props) {
   const [items, setItems] = useState<Treasure[]>([]);
   const awardedRef = useRef(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -56,7 +63,7 @@ export default function TreasureRoom({ roomId, playerNumber, awardOnMount }: Pro
           .insert({
             room_id: roomId,
             player_number: playerNumber,
-            gift_type: pickGift(),
+            gift_type: pickGift(tier),
             x: 40 + Math.random() * 20,
             y: 40 + Math.random() * 20,
             opened: false,

@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { Question } from "@/lib/questions";
+import { StoredChallenge } from "@/lib/challenges";
+import GameAnswersModal from "./GameAnswersModal";
 
 interface HistoryRow {
   id: string;
@@ -11,6 +14,8 @@ interface HistoryRow {
   player1_name: string;
   player2_name: string | null;
   selected_topics: string[];
+  questions_snapshot?: Question[];
+  challenges_snapshot?: StoredChallenge[];
 }
 
 interface AchievementRow {
@@ -55,6 +60,7 @@ export default function SettingsMenu({
 }: Props) {
   const [tab, setTab] = useState<Tab>("history");
   const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [selectedHistory, setSelectedHistory] = useState<HistoryRow | null>(null);
   const [achievements, setAchievements] = useState<AchievementRow[]>([]);
   const [spotifyInput, setSpotifyInput] = useState(() =>
     typeof window !== "undefined" ? localStorage.getItem(SPOTIFY_KEY) ?? "" : "",
@@ -143,20 +149,34 @@ export default function SettingsMenu({
               <span className="font-bold">{totalScore} ♥</span>
             </div>
             {history.length === 0 && <p className="opacity-60">No games played yet.</p>}
-            {history.map((h) => (
-              <div key={h.id} className="pixel-border-sm rounded bg-white p-2">
-                <div className="flex justify-between">
-                  <span className="opacity-60">
-                    {new Date(h.played_at).toLocaleDateString()}{" "}
-                    {new Date(h.played_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                  </span>
-                  <span className="font-bold">{h.final_score} ♥</span>
-                </div>
-                <div className="opacity-70 mt-0.5">
-                  {h.questions_count} Qs · {(h.selected_topics ?? []).join(", ") || "mixed"}
-                </div>
-              </div>
-            ))}
+            {history.map((h) => {
+              const hasSnapshot =
+                (h.questions_snapshot && h.questions_snapshot.length > 0) ||
+                (h.challenges_snapshot && h.challenges_snapshot.length > 0);
+              return (
+                <button
+                  key={h.id}
+                  onClick={() => hasSnapshot && setSelectedHistory(h)}
+                  disabled={!hasSnapshot}
+                  className={`pixel-border-sm rounded bg-white p-2 w-full text-left ${
+                    hasSnapshot ? "hover:bg-pink-light/20" : "opacity-70 cursor-default"
+                  }`}
+                  title={hasSnapshot ? "View answers" : "No answers recorded"}
+                >
+                  <div className="flex justify-between">
+                    <span className="opacity-60">
+                      {new Date(h.played_at).toLocaleDateString()}{" "}
+                      {new Date(h.played_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                    <span className="font-bold">{h.final_score} ♥</span>
+                  </div>
+                  <div className="opacity-70 mt-0.5">
+                    {h.questions_count} Qs · {(h.selected_topics ?? []).join(", ") || "mixed"}
+                    {hasSnapshot && <span className="opacity-60"> · tap to view</span>}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -218,6 +238,17 @@ export default function SettingsMenu({
           </div>
         )}
       </div>
+
+      {selectedHistory && (
+        <GameAnswersModal
+          roomId={roomId}
+          questions={selectedHistory.questions_snapshot ?? []}
+          challenges={selectedHistory.challenges_snapshot ?? []}
+          player1Name={selectedHistory.player1_name}
+          player2Name={selectedHistory.player2_name}
+          onClose={() => setSelectedHistory(null)}
+        />
+      )}
     </div>
   );
 }

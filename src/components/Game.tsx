@@ -19,6 +19,7 @@ import PixelRoom, { PETS, ROOM_THEMES, PetSprite } from "./PixelRoom";
 import TreasureRoom from "./TreasureRoom";
 import SettingsMenu from "./SettingsMenu";
 import DrawingCanvas, { DrawingCanvasHandle } from "./DrawingCanvas";
+import GameAnswersModal from "./GameAnswersModal";
 import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
 import SpriteAvatar, { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
 
@@ -31,6 +32,7 @@ interface GameRoom {
   player2_name: string | null;
   selected_topics: string[];
   heart_score: number;
+  room_tier?: number;
   total_score?: number;
   played_question_ids?: number[];
   played_challenge_ids?: number[];
@@ -129,6 +131,8 @@ export default function Game() {
   const [partnerChallengeAnswer, setPartnerChallengeAnswer] = useState<string | null>(null);
   const [challengeJudgment, setChallengeJudgment] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [answersOpen, setAnswersOpen] = useState(false);
+  const [tierUpBanner, setTierUpBanner] = useState<number | null>(null);
   const drawingCanvasRef = useRef<DrawingCanvasHandle | null>(null);
 
   // Refs to avoid stale closures in subscription callbacks
@@ -510,6 +514,8 @@ export default function Game() {
         final_score: finalScore,
         questions_count: room.questions?.length ?? 0,
         selected_topics: room.selected_topics ?? [],
+        questions_snapshot: room.questions ?? [],
+        challenges_snapshot: room.challenges ?? [],
       })
       .then();
     supabase
@@ -586,6 +592,62 @@ export default function Game() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isChallenge, challengeJudgment, myChallengeAnswer, partnerChallengeAnswer]);
 
+  // Tiered gift pools — each tier unlocks a fancier set of presents.
+  const TREASURE_TIERS: string[][] = [
+    ["🎁", "🎀", "🍰", "🌸"],
+    ["💎", "🌹", "🧸", "🍫"],
+    ["💍", "🍾", "⭐", "🏵"],
+    ["🏆", "👑", "🌈", "🪄"],
+  ];
+  const pickGiftForTier = (tier: number) => {
+    const set = TREASURE_TIERS[Math.min(Math.max(0, tier - 1), TREASURE_TIERS.length - 1)];
+    return set[Math.floor(Math.random() * set.length)];
+  };
+
+  // Apply a heart-score delta. When the bar would fill to 100 the tier
+  // auto-increments, a tier-matched gift drops for each player, and the
+  // bar resets to 0 so the couple can keep climbing (1000 → 2000 → ...).
+  const applyScoreDelta = async (delta: number, canWrite: boolean) => {
+    if (!room) return;
+    const current = room.heart_score ?? 10;
+    const currentTier = room.room_tier ?? 1;
+    const raw = current + delta;
+    const tierUp = raw >= 100;
+    const newScore = tierUp ? 0 : Math.max(0, Math.min(100, raw));
+    const newTier = tierUp ? currentTier + 1 : currentTier;
+
+    if (tierUp) {
+      setTierUpBanner(currentTier);
+      setShowConfetti(true);
+      setTimeout(() => {
+        setTierUpBanner(null);
+        setShowConfetti(false);
+      }, 2500);
+    }
+
+    setRoom((prev) => (prev ? { ...prev, heart_score: newScore, room_tier: newTier } : prev));
+
+    if (canWrite) {
+      await supabase
+        .from("game_rooms")
+        .update({ heart_score: newScore, room_tier: newTier })
+        .eq("id", room.id);
+      if (tierUp) {
+        const gift = pickGiftForTier(currentTier);
+        for (const pNum of [1, 2] as const) {
+          await supabase.from("room_treasures").insert({
+            room_id: room.id,
+            player_number: pNum,
+            gift_type: gift,
+            x: 30 + Math.random() * 40,
+            y: 30 + Math.random() * 40,
+            opened: false,
+          });
+        }
+      }
+    }
+  };
+
   // Check for reveal condition (regular questions)
   useEffect(() => {
     if (isChallenge) return; // challenge reveal handled separately
@@ -604,20 +666,9 @@ export default function Game() {
         setMatchSpeech(oops[Math.floor(Math.random() * oops.length)]);
       }
 
-      // +5 / -5 so 10 questions naturally span 0..100 from a 50 start
-      // without capping (prior +8/-5 hid misses because the cap masked them).
-      const newScore = Math.max(0, Math.min(100, (room?.heart_score || 50) + (isMatch ? 5 : -5)));
-
-      // Only player 1 updates the score to avoid race conditions
-      if (playerNumber === 1) {
-        supabase
-          .from("game_rooms")
-          .update({ heart_score: newScore })
-          .eq("id", room!.id)
-          .then();
-      }
-
-      setRoom((prev) => prev ? { ...prev, heart_score: newScore } : prev);
+      // Match = +10, miss = -5. When the bar hits 100 the tier increments
+      // and a treasure drops (handled by applyScoreDelta).
+      applyScoreDelta(isMatch ? 10 : -5, playerNumber === 1);
 
       setTimeout(() => {
         setHeartAnim("");
@@ -660,7 +711,7 @@ export default function Game() {
 
     const { data, error: err } = await supabase
       .from("game_rooms")
-      .insert({ room_code: code, player1_name: playerName.trim(), status: "waiting" })
+      .insert({ room_code: code, player1_name: playerName.trim(), status: "waiting", heart_score: 10, room_tier: 1 })
       .select()
       .single();
 
@@ -865,8 +916,15 @@ export default function Game() {
     const playedQ = room!.played_question_ids ?? [];
     const playedC = room!.played_challenge_ids ?? [];
     const gameQuestions = getRandomQuestions(selectedTopics, 10, playedQ);
-    // 3 personal + 2 drawing challenges interleaved between the regular ones.
-    const gameChallenges = getRandomChallenges(gameQuestions.length, 3, 2, playedC);
+    // 3 personal + 2 drawing challenges, filtered to the chosen topics and
+    // interleaved between the regular questions.
+    const gameChallenges = getRandomChallenges(
+      gameQuestions.length,
+      3,
+      2,
+      playedC,
+      selectedTopics,
+    );
 
     const nextPlayedQ = Array.from(new Set([...playedQ, ...gameQuestions.map((q) => q.id)]));
     const nextPlayedC = Array.from(new Set([...playedC, ...gameChallenges.map((c) => c.id)]));
@@ -1032,13 +1090,10 @@ export default function Game() {
       return;
     }
 
-    // Score update: +5 if correct, -5 if not. Target writes it (the same
+    // Score update: +10 if correct, -5 if not. Target writes it (the same
     // "only player 1 writes score" invariant is relaxed here because only
     // the target has the authority to judge their own challenge).
-    const delta = isCorrect ? 5 : -5;
-    const newScore = Math.max(0, Math.min(100, (room.heart_score ?? 50) + delta));
-    await supabase.from("game_rooms").update({ heart_score: newScore }).eq("id", room.id);
-    setRoom((prev) => (prev ? { ...prev, heart_score: newScore } : prev));
+    await applyScoreDelta(isCorrect ? 10 : -5, true);
   };
 
   const nextQuestion = async () => {
@@ -1079,7 +1134,9 @@ export default function Game() {
   };
 
   const playAgain = async () => {
-    // Reset game state but keep the room and players
+    // Reset game state but keep the room and players. heart_score carries
+    // over from the previous game so couples start where they left off
+    // instead of resetting to 50.
     if (playerNumber === 1) {
       await supabase
         .from("game_rooms")
@@ -1088,7 +1145,6 @@ export default function Game() {
           current_question: 0,
           questions: [],
           challenges: [],
-          heart_score: 50,
           selected_topics: [],
         })
         .eq("id", room!.id);
@@ -1125,7 +1181,7 @@ export default function Game() {
   // (derived helpers declared earlier, near the top of the component)
 
   return (
-    <div className="relative h-[100dvh] flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 z-10 overflow-hidden">
+    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start lg:justify-center p-4 sm:p-6 lg:p-6 pt-16 sm:pt-20 lg:pt-12 gap-3 lg:gap-4 z-10 overflow-y-auto overflow-x-hidden">
       <FloatingHearts />
       <PixelClouds />
 
@@ -1155,6 +1211,18 @@ export default function Game() {
         </div>
       )}
 
+      {tierUpBanner !== null && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center pointer-events-none">
+          <div className="pixel-border bg-white/95 rounded-lg px-6 py-4 text-center animate-bounce">
+            <p className="text-[10px] lg:text-sm tracking-[0.3em] opacity-70">TIER UP!</p>
+            <p className="text-2xl lg:text-3xl font-bold mt-1" style={{ color: "var(--pink-dark)" }}>
+              🎁 Tier {tierUpBanner + 1}
+            </p>
+            <p className="text-[9px] lg:text-xs opacity-70 mt-1">A gift has been added to your room!</p>
+          </div>
+        </div>
+      )}
+
       {settingsOpen && room && (
         <SettingsMenu
           roomId={room.id}
@@ -1163,6 +1231,17 @@ export default function Game() {
           player2Name={room.player2_name}
           totalScore={room.total_score ?? 0}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {answersOpen && room && (
+        <GameAnswersModal
+          roomId={room.id}
+          questions={room.questions ?? []}
+          challenges={room.challenges ?? []}
+          player1Name={room.player1_name}
+          player2Name={room.player2_name}
+          onClose={() => setAnswersOpen(false)}
         />
       )}
 
@@ -1398,7 +1477,7 @@ export default function Game() {
                   hatIdx={p1.hat}
                   playerName={room.player1_name}
                   isMe={playerNumber === 1}
-                  heartScore={room.heart_score ?? 50}
+                  heartScore={room.heart_score ?? 10}
                 />
                 {room.player1_ready && (
                   <p className="text-[7px] lg:text-[9px] text-center text-pink font-bold">READY ♥</p>
@@ -1415,7 +1494,7 @@ export default function Game() {
                   hatIdx={p2.hat}
                   playerName={room.player2_name || "..."}
                   isMe={playerNumber === 2}
-                  heartScore={room.heart_score ?? 50}
+                  heartScore={room.heart_score ?? 10}
                 />
                 {room.player2_ready && (
                   <p className="text-[7px] lg:text-[9px] text-center text-pink font-bold">READY ♥</p>
@@ -1638,14 +1717,17 @@ export default function Game() {
 
       {/* PLAYING */}
       {status === "playing" && (currentQuestion || currentChallenge) && room && (
-        <div className="w-full max-w-sm lg:max-w-2xl mx-auto space-y-2 lg:space-y-3 z-10">
+        <div className="w-full max-w-sm lg:max-w-5xl mx-auto space-y-2 lg:space-y-3 z-10">
           {/* Love-journey bar — lifted to the top and scaled up so it's the
               dominant element instead of being squeezed between the rooms. */}
           <div className="flex flex-col items-center">
-            <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} size="large" />
+            <PixelHeart percentage={room?.heart_score ?? 10} animClass={heartAnim} size="large" tier={room?.room_tier ?? 1} />
             <span className="text-[8px] lg:text-xs opacity-60 mt-1">Q {questionNumber}/{totalQuestions}</span>
           </div>
 
+          {/* Desktop: two-column layout (rooms on the left, question/challenge
+              card on the right) so the whole screen fits in one viewport. */}
+          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:items-start space-y-2 lg:space-y-0">
           {/* Two rooms side-by-side, no flanking heart. */}
           <div className="grid grid-cols-2 gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
             <div className="flex flex-col">
@@ -1664,7 +1746,7 @@ export default function Game() {
                 playerName={room.player1_name}
                 isMe={playerNumber === 1}
                 hideNameTag
-                heartScore={room.heart_score ?? 50}
+                heartScore={room.heart_score ?? 10}
               />
             </div>
             <div className="flex flex-col">
@@ -1683,11 +1765,12 @@ export default function Game() {
                 playerName={room.player2_name || "..."}
                 isMe={playerNumber === 2}
                 hideNameTag
-                heartScore={room.heart_score ?? 50}
+                heartScore={room.heart_score ?? 10}
               />
             </div>
           </div>
 
+          <div className="space-y-2 lg:space-y-3">
           {/* Progress bar */}
           <div className="pixel-progress h-2 lg:h-3 rounded-full max-w-xl mx-auto w-full">
             <div
@@ -2014,6 +2097,8 @@ export default function Game() {
               )}
             </div>
           )}
+          </div>
+          </div>
         </div>
       )}
 
@@ -2021,7 +2106,7 @@ export default function Game() {
       {status === "revealing" && (currentQuestion || currentChallenge) && room && (
         <div className="w-full max-w-sm lg:max-w-2xl mx-auto space-y-2 lg:space-y-3 z-10">
           <div className="flex flex-col items-center">
-            <PixelHeart percentage={room?.heart_score || 50} animClass={heartAnim} size="large" />
+            <PixelHeart percentage={room?.heart_score ?? 10} animClass={heartAnim} size="large" tier={room?.room_tier ?? 1} />
           </div>
           {/* Two rooms side-by-side (with speech bubbles). */}
           <div className="grid grid-cols-2 gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
@@ -2043,7 +2128,7 @@ export default function Game() {
                 speechText={matchSpeech}
                 speechTone={roundResult}
                 hideNameTag
-                heartScore={room.heart_score ?? 50}
+                heartScore={room.heart_score ?? 10}
               />
             </div>
             <div className="flex flex-col">
@@ -2064,7 +2149,7 @@ export default function Game() {
                 speechText={matchSpeech}
                 speechTone={roundResult}
                 hideNameTag
-                heartScore={room.heart_score ?? 50}
+                heartScore={room.heart_score ?? 10}
               />
             </div>
           </div>
@@ -2111,11 +2196,21 @@ export default function Game() {
                 </div>
                 <div className="pixel-border-sm rounded p-2 lg:p-3 bg-baby-blue/30">
                   <p className="text-[7px] lg:text-[9px] opacity-60 mb-0.5">
-                    {(currentChallenge.target === 1 ? room?.player1_name : room?.player2_name)}&apos;s answer:
+                    {(currentChallenge.target === 1 ? room?.player1_name : room?.player2_name)}&apos;s {isDrawingChallenge ? "drawing" : "answer"}:
                   </p>
-                  <p className="font-bold">
-                    {currentChallenge.target === playerNumber ? myChallengeAnswer : partnerChallengeAnswer}
-                  </p>
+                  {isDrawingChallenge ? (
+                    (() => {
+                      const src = currentChallenge.target === playerNumber ? myChallengeAnswer : partnerChallengeAnswer;
+                      return src?.startsWith("data:image") ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={src} alt="Drawing" className="pixel-border-sm rounded bg-white max-w-full mx-auto" />
+                      ) : null;
+                    })()
+                  ) : (
+                    <p className="font-bold">
+                      {currentChallenge.target === playerNumber ? myChallengeAnswer : partnerChallengeAnswer}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -2142,7 +2237,7 @@ export default function Game() {
           <Confetti active={(room?.heart_score || 0) >= 70} />
 
           <div className="pixel-border bg-white/90 rounded-lg p-6 lg:p-8 space-y-5 lg:space-y-6">
-            <PixelHeart percentage={room?.heart_score || 0} animClass="heartbeat" />
+            <PixelHeart percentage={room?.heart_score || 0} animClass="heartbeat" tier={room?.room_tier ?? 1} />
 
             <div className="space-y-2">
               <p className="text-xs" style={{ color: "var(--pink-dark)" }}>
@@ -2172,9 +2267,16 @@ export default function Game() {
                 roomId={room.id}
                 playerNumber={playerNumber}
                 awardOnMount={(room.heart_score || 0) >= 70}
+                tier={room.room_tier ?? 1}
               />
             )}
 
+            <button
+              onClick={() => setAnswersOpen(true)}
+              className="pixel-btn w-full py-2 text-[10px] bg-purple text-white rounded"
+            >
+              📜 See answers
+            </button>
             <button
               onClick={playAgain}
               className="pixel-btn w-full py-3 text-[10px] bg-pink text-white rounded"
