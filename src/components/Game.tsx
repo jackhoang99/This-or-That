@@ -1255,7 +1255,7 @@ export default function Game() {
           room the game UI takes over; hiding the title gives us vertical
           room for the "Our Love Journey" bar and the two pixel rooms. */}
       {(status === "home" || status === "creating" || status === "joining") && (
-        <header className="text-center mb-3 sm:mb-4 z-10">
+        <header className="text-center mb-3 sm:mb-4 z-10 mt-auto">
           <h1
             className="text-xl sm:text-3xl lg:text-4xl tracking-tight flex items-center justify-center gap-1 lg:gap-2"
             style={{ color: "var(--pink-dark)" }}
@@ -1272,7 +1272,7 @@ export default function Game() {
 
       {/* HOME */}
       {status === "home" && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 my-auto">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 mb-auto">
           {/* Pixel art couple */}
           <div className="flex justify-center mb-6"><PixelHourglass /></div>
 
@@ -1309,7 +1309,7 @@ export default function Game() {
 
       {/* CREATING */}
       {status === "creating" && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 my-auto">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 mb-auto">
           <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
             <p className="text-[10px] lg:text-sm text-center">Enter your name to create a game room!</p>
             <input
@@ -1339,7 +1339,7 @@ export default function Game() {
 
       {/* JOINING */}
       {status === "joining" && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 my-auto">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 mb-auto">
           <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
             <p className="text-[10px] lg:text-sm text-center">Enter the room code from your partner!</p>
             <input
