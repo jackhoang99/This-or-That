@@ -1977,19 +1977,22 @@ export default function Game() {
                           if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
                         }}
                         onBlur={() => {
-                          // Force the document scroll position back to 0
-                          // on every scroll surface (window, html, body)
-                          // after the keyboard closes. iOS sometimes
-                          // leaves a residual offset on either html or
-                          // body, so we hit all three.
+                          // Snap the document fully to its top after the
+                          // keyboard closes. We hit window + html + body
+                          // (different scroll roots across browsers) and
+                          // re-fire on a few timers because iOS can take
+                          // up to ~500ms to fully reflow the layout
+                          // viewport once the keyboard is dismissed.
                           const toTop = () => {
-                            window.scrollTo({ top: 0, behavior: "smooth" });
+                            window.scrollTo(0, 0);
                             document.documentElement.scrollTop = 0;
                             document.body.scrollTop = 0;
                           };
                           toTop();
-                          setTimeout(toTop, 150);
-                          setTimeout(toTop, 350);
+                          setTimeout(toTop, 50);
+                          setTimeout(toTop, 250);
+                          setTimeout(toTop, 600);
+                          setTimeout(toTop, 1000);
                         }}
                       />
                       <button
@@ -2085,13 +2088,15 @@ export default function Game() {
                     }}
                     onBlur={() => {
                       const toTop = () => {
-                        window.scrollTo({ top: 0, behavior: "smooth" });
+                        window.scrollTo(0, 0);
                         document.documentElement.scrollTop = 0;
                         document.body.scrollTop = 0;
                       };
                       toTop();
-                      setTimeout(toTop, 150);
-                      setTimeout(toTop, 350);
+                      setTimeout(toTop, 50);
+                      setTimeout(toTop, 250);
+                      setTimeout(toTop, 600);
+                      setTimeout(toTop, 1000);
                     }}
                   />
                   <button
