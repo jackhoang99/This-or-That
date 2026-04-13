@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import FurnitureSprite from "./FurnitureSprite";
+import PixelRoom from "./PixelRoom";
 
 interface CatalogItem {
   id: string;
@@ -43,6 +44,18 @@ interface Props {
   playerNumber: 1 | 2;
   stars: number;
   onClose: () => void;
+  // Room display data so the catalog canvas shows the player's actual
+  // pixel bedroom (theme + character + pet) as the backdrop, instead of
+  // an empty rectangle.
+  themeId: string;
+  petId: string;
+  gender: "male" | "female";
+  hairIdx: number;
+  shirtIdx: number;
+  pantsIdx: number;
+  hatIdx: number;
+  playerName: string;
+  heartScore: number;
 }
 
 const itemById = (id: string) => CATALOG.find((c) => c.id === id);
@@ -50,7 +63,21 @@ const itemById = (id: string) => CATALOG.find((c) => c.id === id);
 // Side-by-side store: catalog on the left, your room canvas on the right.
 // Click a catalog item → spend stars and drop the item into the room.
 // Drag any placed item to reposition it; long-press to remove.
-export default function Store({ roomId, playerNumber, stars, onClose }: Props) {
+export default function Store({
+  roomId,
+  playerNumber,
+  stars,
+  onClose,
+  themeId,
+  petId,
+  gender,
+  hairIdx,
+  shirtIdx,
+  pantsIdx,
+  hatIdx,
+  playerName,
+  heartScore,
+}: Props) {
   const [items, setItems] = useState<FurnitureRow[]>([]);
   const [wallet, setWallet] = useState(stars);
   const [error, setError] = useState<string | null>(null);
@@ -204,11 +231,29 @@ export default function Store({ roomId, playerNumber, stars, onClose }: Props) {
                 // Tap on empty canvas → deselect.
                 if (e.target === e.currentTarget) setSelectedId(null);
               }}
-              className="relative w-full bg-cream/40 pixel-border-sm rounded overflow-hidden select-none"
-              style={{ touchAction: "none", aspectRatio: "1 / 1", maxHeight: "60vh" }}
+              className="relative w-full select-none"
+              style={{ touchAction: "none" }}
             >
+              {/* The actual pixel bedroom (theme + character + pet) sits
+                  underneath as the backdrop so users decorate inside
+                  their real room, not a blank rectangle. */}
+              <div className="pointer-events-none">
+                <PixelRoom
+                  themeId={themeId}
+                  petId={petId}
+                  gender={gender}
+                  hairIdx={hairIdx}
+                  shirtIdx={shirtIdx}
+                  pantsIdx={pantsIdx}
+                  hatIdx={hatIdx}
+                  playerName={playerName}
+                  isMe
+                  hideNameTag
+                  heartScore={heartScore}
+                />
+              </div>
               {items.length === 0 && (
-                <p className="absolute inset-0 flex items-center justify-center text-[8px] opacity-50 text-center px-3">
+                <p className="absolute top-2 left-0 right-0 flex items-center justify-center text-[8px] opacity-60 text-center px-3 pointer-events-none">
                   Buy something on the left to start decorating!
                 </p>
               )}

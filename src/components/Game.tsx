@@ -1265,14 +1265,26 @@ export default function Game() {
         />
       )}
 
-      {storeOpen && room && (
-        <Store
-          roomId={room.id}
-          playerNumber={playerNumber}
-          stars={room.stars ?? 0}
-          onClose={() => setStoreOpen(false)}
-        />
-      )}
+      {storeOpen && room && (() => {
+        const isP1 = playerNumber === 1;
+        return (
+          <Store
+            roomId={room.id}
+            playerNumber={playerNumber}
+            stars={room.stars ?? 0}
+            onClose={() => setStoreOpen(false)}
+            themeId={isP1 ? (room.player1_room || "pink_cozy") : (room.player2_room || "blue_chill")}
+            petId={isP1 ? (room.player1_pet || "cat") : (room.player2_pet || "dog")}
+            gender={isP1 ? ((room.player1_gender ?? "male") as "male" | "female") : ((room.player2_gender ?? "female") as "male" | "female")}
+            hairIdx={isP1 ? (room.player1_hair ?? 0) : (room.player2_hair ?? 16)}
+            shirtIdx={isP1 ? (room.player1_shirt ?? 1) : (room.player2_shirt ?? 5)}
+            pantsIdx={isP1 ? (room.player1_pants ?? 0) : (room.player2_pants ?? 1)}
+            hatIdx={isP1 ? (room.player1_hat ?? -1) : (room.player2_hat ?? -1)}
+            playerName={isP1 ? room.player1_name : (room.player2_name || "")}
+            heartScore={room.heart_score ?? 10}
+          />
+        );
+      })()}
 
       {answersOpen && room && (
         <GameAnswersModal
