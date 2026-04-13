@@ -1977,11 +1977,19 @@ export default function Game() {
                           if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
                         }}
                         onBlur={() => {
-                          // Snap back to the top of the page after the
-                          // keyboard closes so the heart bar and rooms
-                          // are visible again instead of leaving the
-                          // user mid-scroll.
-                          setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 150);
+                          // Force the document scroll position back to 0
+                          // on every scroll surface (window, html, body)
+                          // after the keyboard closes. iOS sometimes
+                          // leaves a residual offset on either html or
+                          // body, so we hit all three.
+                          const toTop = () => {
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                            document.documentElement.scrollTop = 0;
+                            document.body.scrollTop = 0;
+                          };
+                          toTop();
+                          setTimeout(toTop, 150);
+                          setTimeout(toTop, 350);
                         }}
                       />
                       <button
@@ -2076,7 +2084,14 @@ export default function Game() {
                       if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
                     }}
                     onBlur={() => {
-                      setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 150);
+                      const toTop = () => {
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                        document.documentElement.scrollTop = 0;
+                        document.body.scrollTop = 0;
+                      };
+                      toTop();
+                      setTimeout(toTop, 150);
+                      setTimeout(toTop, 350);
                     }}
                   />
                   <button
