@@ -37,6 +37,7 @@ interface FurnitureRow {
   item_id: string;
   x: number;
   y: number;
+  placed: boolean;
 }
 
 interface Props {
@@ -92,11 +93,14 @@ export default function Store({
     (async () => {
       const { data } = await supabase
         .from("room_furniture")
-        .select("id, item_id, x, y")
+        .select("id, item_id, x, y, placed")
         .eq("room_id", roomId)
         .eq("player_number", playerNumber)
         .order("created_at", { ascending: true });
-      if (!cancelled) setItems((data as FurnitureRow[]) ?? []);
+      if (!cancelled) {
+        // Default placed=true for legacy rows that predate the column.
+        setItems(((data as FurnitureRow[]) ?? []).map((r) => ({ ...r, placed: r.placed ?? true })));
+      }
     })();
     return () => {
       cancelled = true;
@@ -120,10 +124,11 @@ export default function Store({
         item_id: cat.id,
         x: 30 + Math.random() * 40,
         y: 30 + Math.random() * 40,
+        placed: true,
       })
       .select()
       .single();
-    if (created) setItems((prev) => [...prev, created as FurnitureRow]);
+    if (created) setItems((prev) => [...prev, { ...(created as FurnitureRow), placed: true }]);
     await supabase.from("game_rooms").update({ stars: newStars }).eq("id", roomId);
   };
 
@@ -132,6 +137,25 @@ export default function Store({
     setSelectedId((cur) => (cur === id ? null : cur));
     await supabase.from("room_furniture").delete().eq("id", id);
   };
+
+  // Move an item from the room into the cabinet (kept in inventory but
+  // hidden from the room canvas).
+  const stowAway = async (id: string) => {
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, placed: false } : i)));
+    setSelectedId((cur) => (cur === id ? null : cur));
+    await supabase.from("room_furniture").update({ placed: false }).eq("id", id);
+  };
+
+  // Pull an item back out of the cabinet and drop it into the room.
+  const placeFromCabinet = async (id: string) => {
+    const x = 30 + Math.random() * 40;
+    const y = 30 + Math.random() * 40;
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, placed: true, x, y } : i)));
+    await supabase.from("room_furniture").update({ placed: true, x, y }).eq("id", id);
+  };
+
+  const placedItems = items.filter((i) => i.placed);
+  const storedItems = items.filter((i) => !i.placed);
 
   const startDrag = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
     e.preventDefault();
@@ -273,8 +297,33 @@ export default function Store({
                 ))}
               </div>
             </div>
+            <div>
+              <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">
+                🗄 CABINET ({storedItems.length})
+              </p>
+              {storedItems.length === 0 ? (
+                <p className="text-[7px] lg:text-[9px] opacity-50">
+                  Empty. Tap a piece in your room and hit{" "}
+                  <span className="font-bold">🗄 Store</span> to tuck it away here.
+                </p>
+              ) : (
+                <div className="grid grid-cols-4 gap-1.5">
+                  {storedItems.map((it) => (
+                    <button
+                      key={it.id}
+                      onClick={() => placeFromCabinet(it.id)}
+                      className="pixel-border-sm rounded p-1 bg-cream hover:bg-pink-light/30 flex items-center justify-center"
+                      title={`Place ${itemById(it.item_id)?.name ?? "item"} back in your room`}
+                    >
+                      <FurnitureSprite itemId={it.item_id} size={32} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <p className="text-[7px] lg:text-[9px] opacity-60">
-              Theme &amp; pet sync to both players in real time.
+              Theme &amp; pet sync to both players in real time. Tap a cabinet
+              item to put it back in your room.
             </p>
           </div>
           )}
@@ -286,15 +335,25 @@ export default function Store({
                 YOUR ROOM
               </p>
               {selectedId && (
-                <button
-                  onClick={() => remove(selectedId)}
-                  className="pixel-btn px-2 py-1 text-[8px] lg:text-[10px] bg-coral text-white rounded"
-                >
-                  🗑 Remove
-                </button>
+                <div className="flex gap-1">
+                  <button
+                    onClick={() => stowAway(selectedId)}
+                    className="pixel-btn px-2 py-1 text-[8px] lg:text-[10px] bg-purple text-white rounded"
+                    title="Send this item to the cabinet (keeps it for later)"
+                  >
+                    🗄 Store
+                  </button>
+                  <button
+                    onClick={() => remove(selectedId)}
+                    className="pixel-btn px-2 py-1 text-[8px] lg:text-[10px] bg-coral text-white rounded"
+                    title="Permanently delete this item"
+                  >
+                    🗑 Remove
+                  </button>
+                </div>
               )}
             </div>
-            {tab === "buy" && items.length === 0 && (
+            {tab === "buy" && placedItems.length === 0 && (
               <p className="text-[8px] lg:text-[10px] text-center opacity-60">
                 Buy something on the left to start decorating!
               </p>
@@ -326,7 +385,7 @@ export default function Store({
                   heartScore={heartScore}
                 />
               </div>
-              {items.map((it) => {
+              {placedItems.map((it) => {
                 const cat = itemById(it.item_id);
                 if (!cat) return null;
                 const isSelected = selectedId === it.id;
