@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import FurnitureSprite from "./FurnitureSprite";
-import PixelRoom from "./PixelRoom";
+import PixelRoom, { ROOM_THEMES, PETS, PetSprite } from "./PixelRoom";
 
 interface CatalogItem {
   id: string;
@@ -82,6 +82,7 @@ export default function Store({
   const [wallet, setWallet] = useState(stars);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<"buy" | "edit">("buy");
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => setWallet(stars), [stars]);
@@ -180,8 +181,28 @@ export default function Store({
           <p className="text-[9px] text-coral mb-2 text-center">{error}</p>
         )}
 
+        <div className="flex gap-1 mb-3 text-[9px] lg:text-[10px]">
+          <button
+            onClick={() => setTab("buy")}
+            className={`pixel-border-sm rounded px-2 py-1 flex-1 ${
+              tab === "buy" ? "bg-pink text-white" : "bg-cream"
+            }`}
+          >
+            🏪 Buy
+          </button>
+          <button
+            onClick={() => setTab("edit")}
+            className={`pixel-border-sm rounded px-2 py-1 flex-1 ${
+              tab === "edit" ? "bg-purple text-white" : "bg-cream"
+            }`}
+          >
+            ✏️ Edit room
+          </button>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Catalog */}
+          {/* Left panel — catalog or room editor depending on tab */}
+          {tab === "buy" ? (
           <div className="space-y-2">
             <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60">CATALOG</p>
             <div className="grid grid-cols-3 gap-1.5 max-h-[60vh] overflow-y-auto pr-1">
@@ -209,6 +230,54 @@ export default function Store({
               })}
             </div>
           </div>
+          ) : (
+          <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+            <div>
+              <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">BEDROOM THEME</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {ROOM_THEMES.map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={async () => {
+                      const field = playerNumber === 1 ? "player1_room" : "player2_room";
+                      await supabase.from("game_rooms").update({ [field]: t.id }).eq("id", roomId);
+                    }}
+                    className={`pixel-border-sm rounded h-12 flex flex-col items-center justify-center text-[7px] ${
+                      themeId === t.id ? "ring-2 ring-pink-dark scale-105" : ""
+                    } hover:brightness-110`}
+                    style={{ backgroundColor: t.swatch, color: "#fff", textShadow: "1px 1px 0 rgba(0,0,0,0.5)" }}
+                    title={t.name}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">PET</p>
+              <div className="grid grid-cols-4 gap-1.5">
+                {PETS.map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={async () => {
+                      const field = playerNumber === 1 ? "player1_pet" : "player2_pet";
+                      await supabase.from("game_rooms").update({ [field]: p.id }).eq("id", roomId);
+                    }}
+                    className={`pixel-border-sm rounded h-12 flex items-center justify-center bg-cream ${
+                      petId === p.id ? "ring-2 ring-pink-dark scale-105" : ""
+                    }`}
+                    title={p.label}
+                  >
+                    <PetSprite petId={p.id} />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[7px] lg:text-[9px] opacity-60">
+              Theme &amp; pet sync to both players in real time.
+            </p>
+          </div>
+          )}
 
           {/* Decoration canvas */}
           <div className="space-y-2">
@@ -225,6 +294,11 @@ export default function Store({
                 </button>
               )}
             </div>
+            {tab === "buy" && items.length === 0 && (
+              <p className="text-[8px] lg:text-[10px] text-center opacity-60">
+                Buy something on the left to start decorating!
+              </p>
+            )}
             <div
               ref={containerRef}
               onPointerDown={(e) => {
@@ -252,11 +326,6 @@ export default function Store({
                   heartScore={heartScore}
                 />
               </div>
-              {items.length === 0 && (
-                <p className="absolute top-2 left-0 right-0 flex items-center justify-center text-[8px] opacity-60 text-center px-3 pointer-events-none">
-                  Buy something on the left to start decorating!
-                </p>
-              )}
               {items.map((it) => {
                 const cat = itemById(it.item_id);
                 if (!cat) return null;

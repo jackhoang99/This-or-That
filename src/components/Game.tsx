@@ -1206,6 +1206,20 @@ export default function Game() {
       <FloatingHearts />
       <PixelClouds />
 
+      {/* Store button — pinned to the top-left corner so it sits opposite
+          the room/settings/leave cluster on the right. Shows the current
+          shared star wallet at a glance. */}
+      {room && (roomCode || room.room_code) &&
+        !["home", "creating", "joining", "waiting", "pick_player"].includes(status) && (
+        <button
+          onClick={() => setStoreOpen(true)}
+          className="absolute top-3 left-4 z-30 pixel-border-sm bg-white/90 rounded h-7 flex items-center justify-center px-2 text-[9px] opacity-90 hover:opacity-100 transition-opacity gap-1"
+          title={`Store — ${room?.stars ?? 0} stars`}
+        >
+          🏪 <span className="font-bold" style={{ color: "var(--pink-dark)" }}>{room?.stars ?? 0}⭐</span>
+        </button>
+      )}
+
       {/* Room code + settings + leave cluster — sits at the very top of
           the page in document flow (absolute to the relative Game root),
           so it scrolls away as the user scrolls down and returns when
@@ -1218,13 +1232,6 @@ export default function Game() {
               {roomCode || room.room_code}
             </p>
           </div>
-          <button
-            onClick={() => setStoreOpen(true)}
-            className="pixel-border-sm bg-white/90 rounded h-7 flex items-center justify-center px-2 text-[9px] opacity-80 hover:opacity-100 transition-opacity gap-1"
-            title={`Store — ${room?.stars ?? 0} stars`}
-          >
-            🏪 <span className="font-bold" style={{ color: "var(--pink-dark)" }}>{room?.stars ?? 0}⭐</span>
-          </button>
           <button
             onClick={() => setSettingsOpen(true)}
             className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 transition-opacity"
