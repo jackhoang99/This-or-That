@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import FurnitureSprite from "./FurnitureSprite";
 import PixelRoom, { ROOM_THEMES, PETS, PetSprite } from "./PixelRoom";
+import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
+import { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
 
 interface CatalogItem {
   id: string;
@@ -57,6 +59,11 @@ interface Props {
   hatIdx: number;
   playerName: string;
   heartScore: number;
+  // Merge a partial room update into the parent's local state. The
+  // postgres_changes listener in Game.tsx skips echoes of the current
+  // player's own columns, so updates made from the Store won't surface
+  // unless we notify the parent directly.
+  onPatch: (patch: Record<string, unknown>) => void;
 }
 
 const itemById = (id: string) => CATALOG.find((c) => c.id === id);
@@ -78,6 +85,7 @@ export default function Store({
   hatIdx,
   playerName,
   heartScore,
+  onPatch,
 }: Props) {
   const [items, setItems] = useState<FurnitureRow[]>([]);
   const [wallet, setWallet] = useState(stars);
@@ -264,6 +272,7 @@ export default function Store({
                     key={t.id}
                     onClick={async () => {
                       const field = playerNumber === 1 ? "player1_room" : "player2_room";
+                      onPatch({ [field]: t.id });
                       await supabase.from("game_rooms").update({ [field]: t.id }).eq("id", roomId);
                     }}
                     className={`pixel-border-sm rounded h-12 flex flex-col items-center justify-center text-[7px] ${
@@ -278,6 +287,86 @@ export default function Store({
               </div>
             </div>
             <div>
+              <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">BODY</p>
+              <div className="flex gap-1">
+                {(["male", "female"] as const).map((g) => (
+                  <button
+                    key={g}
+                    onClick={async () => {
+                      const field = playerNumber === 1 ? "player1_gender" : "player2_gender";
+                      onPatch({ [field]: g });
+                      await supabase.from("game_rooms").update({ [field]: g }).eq("id", roomId);
+                    }}
+                    className={`pixel-border-sm rounded px-3 py-2 text-[9px] flex-1 ${
+                      gender === g ? "bg-pink text-white" : "bg-cream"
+                    }`}
+                  >
+                    {g === "male" ? "Male" : "Female"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {([
+              { label: "HAIR", field: "hair", count: HAIR_COUNT, current: hairIdx, Tile: HairTile, scale: 2 },
+              { label: "SHIRT", field: "shirt", count: SHIRT_COUNT, current: shirtIdx, Tile: ShirtTile, scale: 4 },
+              { label: "PANTS", field: "pants", count: PANTS_COUNT, current: pantsIdx, Tile: PantsTile, scale: 2 },
+            ] as const).map(({ label, field, count, current, Tile, scale }) => (
+              <div key={field}>
+                <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">{label}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {Array.from({ length: count }, (_, i) => (
+                    <button
+                      key={i}
+                      onClick={async () => {
+                        const col = playerNumber === 1 ? `player1_${field}` : `player2_${field}`;
+                        onPatch({ [col]: i });
+                        await supabase.from("game_rooms").update({ [col]: i }).eq("id", roomId);
+                      }}
+                      className={`shrink-0 pixel-border-sm rounded w-10 h-10 flex items-center justify-center p-0.5 ${
+                        current === i ? "bg-pink-light/60 ring-2 ring-pink-dark scale-105" : "bg-cream"
+                      }`}
+                    >
+                      {field === "pants"
+                        ? <PantsTile pantsIdx={i} gender={gender} scale={scale} />
+                        : field === "hair"
+                        ? <HairTile hairIdx={i} scale={scale} />
+                        : <ShirtTile shirtIdx={i} scale={scale} />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+
+            <div>
+              <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">
+                HAT <span className="opacity-50">(double-click to remove)</span>
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from({ length: HAT_COUNT }, (_, i) => (
+                  <button
+                    key={i}
+                    onClick={async () => {
+                      const col = playerNumber === 1 ? "player1_hat" : "player2_hat";
+                      onPatch({ [col]: i });
+                      await supabase.from("game_rooms").update({ [col]: i }).eq("id", roomId);
+                    }}
+                    onDoubleClick={async () => {
+                      const col = playerNumber === 1 ? "player1_hat" : "player2_hat";
+                      onPatch({ [col]: HAT_NONE });
+                      await supabase.from("game_rooms").update({ [col]: HAT_NONE }).eq("id", roomId);
+                    }}
+                    className={`shrink-0 pixel-border-sm rounded w-10 h-10 flex items-center justify-center p-0.5 ${
+                      hatIdx === i ? "bg-pink-light/60 ring-2 ring-pink-dark scale-105" : "bg-cream"
+                    }`}
+                  >
+                    <HatTile hatIdx={i} scale={2} />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
               <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">PET</p>
               <div className="grid grid-cols-4 gap-1.5">
                 {PETS.map((p) => (
@@ -285,6 +374,7 @@ export default function Store({
                     key={p.id}
                     onClick={async () => {
                       const field = playerNumber === 1 ? "player1_pet" : "player2_pet";
+                      onPatch({ [field]: p.id });
                       await supabase.from("game_rooms").update({ [field]: p.id }).eq("id", roomId);
                     }}
                     className={`pixel-border-sm rounded h-12 flex items-center justify-center bg-cream ${

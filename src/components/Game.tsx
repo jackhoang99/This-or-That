@@ -1289,6 +1289,7 @@ export default function Game() {
             hatIdx={isP1 ? (room.player1_hat ?? -1) : (room.player2_hat ?? -1)}
             playerName={isP1 ? room.player1_name : (room.player2_name || "")}
             heartScore={room.heart_score ?? 10}
+            onPatch={(patch) => setRoom((prev) => (prev ? { ...prev, ...patch } as GameRoom : prev))}
           />
         );
       })()}
