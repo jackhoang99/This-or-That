@@ -32,6 +32,32 @@ const CATALOG: CatalogItem[] = [
   { id: "piano", name: "Piano", price: 15 },
   { id: "fireplace", name: "Fireplace", price: 18 },
   { id: "trophy", name: "Trophy", price: 20 },
+  // Gamer-pack additions
+  { id: "side_table", name: "Side Table", price: 4 },
+  { id: "cactus", name: "Cactus", price: 5 },
+  { id: "topiary", name: "Topiary", price: 5 },
+  { id: "floor_lamp", name: "Floor Lamp", price: 6 },
+  { id: "console", name: "Game Console", price: 9 },
+  { id: "tv_stand", name: "Flat-screen TV", price: 12 },
+  { id: "sofa_red", name: "Red Sofa", price: 13 },
+  { id: "sofa_brown", name: "Brown Sofa", price: 13 },
+  { id: "sofa_green", name: "Green Sofa", price: 13 },
+  { id: "sofa_blue", name: "Blue Sofa", price: 13 },
+  { id: "arcade", name: "Arcade", price: 22 },
+  // ---- Gamer Pixel Pack tiles (rendered from /public/furniture-pack.png).
+  // Add the PNG to /public to make these visible in the catalog.
+  { id: "sheet_sofa_red",    name: "Red Sofa HD",    price: 14 },
+  { id: "sheet_sofa_brown",  name: "Brown Sofa HD",  price: 14 },
+  { id: "sheet_sofa_green",  name: "Green Sofa HD",  price: 14 },
+  { id: "sheet_sofa_blue",   name: "Blue Sofa HD",   price: 14 },
+  { id: "sheet_tv_stand",    name: "HD TV",          price: 13 },
+  { id: "sheet_arcade",      name: "Arcade Cabinet", price: 24 },
+  { id: "sheet_console",     name: "Game Console",   price: 10 },
+  { id: "sheet_floor_lamp",  name: "Floor Lamp",     price: 7 },
+  { id: "sheet_cactus",      name: "Cactus",         price: 5 },
+  { id: "sheet_plant_tall",  name: "Tall Plant",     price: 6 },
+  { id: "sheet_speakers",    name: "Speakers",       price: 5 },
+  { id: "sheet_keyboard",    name: "Keyboard",       price: 4 },
 ];
 
 interface FurnitureRow {
@@ -40,6 +66,7 @@ interface FurnitureRow {
   x: number;
   y: number;
   placed: boolean;
+  rotation: number;
 }
 
 interface Props {
@@ -103,13 +130,19 @@ export default function Store({
     (async () => {
       const { data } = await supabase
         .from("room_furniture")
-        .select("id, item_id, x, y, placed")
+        .select("id, item_id, x, y, placed, rotation")
         .eq("room_id", roomId)
         .eq("player_number", playerNumber)
         .order("created_at", { ascending: true });
       if (!cancelled) {
-        // Default placed=true for legacy rows that predate the column.
-        setItems(((data as FurnitureRow[]) ?? []).map((r) => ({ ...r, placed: r.placed ?? true })));
+        // Defaults for rows that predate the placed/rotation columns.
+        setItems(
+          ((data as FurnitureRow[]) ?? []).map((r) => ({
+            ...r,
+            placed: r.placed ?? true,
+            rotation: r.rotation ?? 0,
+          })),
+        );
       }
     })();
     return () => {
@@ -126,19 +159,21 @@ export default function Store({
     // Optimistic: deduct stars, add a temp item
     const newStars = wallet - cat.price;
     setWallet(newStars);
+    const spot = findFreeSpot(50, 50);
     const { data: created } = await supabase
       .from("room_furniture")
       .insert({
         room_id: roomId,
         player_number: playerNumber,
         item_id: cat.id,
-        x: 30 + Math.random() * 40,
-        y: 30 + Math.random() * 40,
+        x: spot.x,
+        y: spot.y,
         placed: true,
+        rotation: 0,
       })
       .select()
       .single();
-    if (created) setItems((prev) => [...prev, { ...(created as FurnitureRow), placed: true }]);
+    if (created) setItems((prev) => [...prev, { ...(created as FurnitureRow), placed: true, rotation: 0 }]);
     await supabase.from("game_rooms").update({ stars: newStars }).eq("id", roomId);
   };
 
@@ -156,16 +191,50 @@ export default function Store({
     await supabase.from("room_furniture").update({ placed: false }).eq("id", id);
   };
 
-  // Pull an item back out of the cabinet and drop it into the room.
+  // Pull an item back out of the cabinet and drop it into the room at
+  // a free spot.
   const placeFromCabinet = async (id: string) => {
-    const x = 30 + Math.random() * 40;
-    const y = 30 + Math.random() * 40;
+    const { x, y } = findFreeSpot(50, 50);
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, placed: true, x, y } : i)));
     await supabase.from("room_furniture").update({ placed: true, x, y }).eq("id", id);
   };
 
+  // Cycle rotation in 90° steps — Stardew-style spin.
+  const rotate = async (id: string) => {
+    const current = items.find((i) => i.id === id);
+    if (!current) return;
+    const next = (current.rotation + 90) % 360;
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, rotation: next } : i)));
+    await supabase.from("room_furniture").update({ rotation: next }).eq("id", id);
+  };
+
   const placedItems = items.filter((i) => i.placed);
   const storedItems = items.filter((i) => !i.placed);
+
+  // Two placed items can't sit on the same spot. We treat each piece as
+  // a circle in the canvas's 0..100 coordinate space; new positions
+  // closer than this radius to another item are rejected.
+  const COLLISION_RADIUS = 14;
+  const wouldOverlap = (x: number, y: number, ignoreId?: string): boolean =>
+    placedItems.some((it) => {
+      if (it.id === ignoreId) return false;
+      const dx = it.x - x;
+      const dy = it.y - y;
+      return Math.sqrt(dx * dx + dy * dy) < COLLISION_RADIUS;
+    });
+
+  // Find a free spot near a preferred location (used when buying / re-
+  // placing from the cabinet). Falls back to the preferred spot if the
+  // canvas is too crowded to find an empty one in a reasonable number
+  // of attempts.
+  const findFreeSpot = (px: number, py: number): { x: number; y: number } => {
+    for (let i = 0; i < 30; i++) {
+      const x = 10 + Math.random() * 80;
+      const y = 10 + Math.random() * 80;
+      if (!wouldOverlap(x, y)) return { x, y };
+    }
+    return { x: px, y: py };
+  };
 
   const startDrag = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
     e.preventDefault();
@@ -174,18 +243,26 @@ export default function Store({
     const container = containerRef.current;
     if (!container) return;
     const rect = container.getBoundingClientRect();
+    // Snapshot of other items at drag-start so we can collision-check
+    // against them. Drag-target itself is excluded via id.
+    const others = placedItems.filter((it) => it.id !== id);
+    const collides = (x: number, y: number) =>
+      others.some((it) => Math.sqrt((it.x - x) ** 2 + (it.y - y) ** 2) < COLLISION_RADIUS);
+    // Track the last position that didn't collide so we can fall back
+    // to it when the pointer wanders into another item.
+    let lastGood = { x: items.find((it) => it.id === id)?.x ?? 0, y: items.find((it) => it.id === id)?.y ?? 0 };
     const onMove = (ev: PointerEvent) => {
-      const x = Math.max(0, Math.min(95, ((ev.clientX - rect.left) / rect.width) * 100));
-      const y = Math.max(0, Math.min(95, ((ev.clientY - rect.top) / rect.height) * 100));
-      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, x, y } : it)));
+      const rawX = Math.max(0, Math.min(95, ((ev.clientX - rect.left) / rect.width) * 100));
+      const rawY = Math.max(0, Math.min(95, ((ev.clientY - rect.top) / rect.height) * 100));
+      if (collides(rawX, rawY)) return; // refuse to move onto another piece
+      lastGood = { x: rawX, y: rawY };
+      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, x: rawX, y: rawY } : it)));
     };
     const onUp = async (ev: PointerEvent) => {
       el.releasePointerCapture(ev.pointerId);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
-      const x = Math.max(0, Math.min(95, ((ev.clientX - rect.left) / rect.width) * 100));
-      const y = Math.max(0, Math.min(95, ((ev.clientY - rect.top) / rect.height) * 100));
-      await supabase.from("room_furniture").update({ x, y }).eq("id", id);
+      await supabase.from("room_furniture").update({ x: lastGood.x, y: lastGood.y }).eq("id", id);
     };
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
@@ -462,24 +539,6 @@ export default function Store({
               <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60">
                 YOUR ROOM
               </p>
-              {selectedId && (
-                <div className="flex gap-1">
-                  <button
-                    onClick={() => stowAway(selectedId)}
-                    className="pixel-btn px-2 py-1 text-[8px] lg:text-[10px] bg-purple text-white rounded"
-                    title="Send this item to the cabinet (keeps it for later)"
-                  >
-                    🗄 Store
-                  </button>
-                  <button
-                    onClick={() => remove(selectedId)}
-                    className="pixel-btn px-2 py-1 text-[8px] lg:text-[10px] bg-coral text-white rounded"
-                    title="Permanently delete this item"
-                  >
-                    🗑 Remove
-                  </button>
-                </div>
-              )}
             </div>
             {tab === "buy" && placedItems.length === 0 && (
               <p className="text-[8px] lg:text-[10px] text-center opacity-60">
@@ -533,26 +592,68 @@ export default function Store({
                 if (!cat) return null;
                 const isSelected = selectedId === it.id;
                 return (
-                  <div
-                    key={it.id}
-                    onPointerDown={(e) => {
-                      setSelectedId(it.id);
-                      startDrag(e, it.id);
-                    }}
-                    onDoubleClick={() => remove(it.id)}
-                    className={`absolute cursor-grab active:cursor-grabbing ${
-                      isSelected ? "ring-2 ring-pink-dark rounded" : ""
-                    }`}
-                    style={{ left: `${it.x}%`, top: `${it.y}%`, transform: "translate(-50%, -50%)" }}
-                    title={`${cat.name} — tap to select, drag to move, double-click or use Remove to delete`}
-                  >
-                    <FurnitureSprite itemId={it.item_id} size={48} />
+                  <div key={it.id}>
+                    <div
+                      onPointerDown={(e) => {
+                        setSelectedId(it.id);
+                        startDrag(e, it.id);
+                      }}
+                      onDoubleClick={() => remove(it.id)}
+                      className={`absolute cursor-grab active:cursor-grabbing ${
+                        isSelected ? "ring-2 ring-pink-dark rounded" : ""
+                      }`}
+                      style={{
+                        left: `${it.x}%`,
+                        top: `${it.y}%`,
+                        transform: `translate(-50%, -50%) rotate(${it.rotation}deg)`,
+                        transformOrigin: "center",
+                      }}
+                      title={`${cat.name} — tap to select`}
+                    >
+                      <FurnitureSprite itemId={it.item_id} size={48} />
+                    </div>
+                    {/* Stardew-style action chips that float just above
+                        the selected item: rotate / store / remove. The
+                        Move action is implicit — drag the item itself. */}
+                    {isSelected && (
+                      <div
+                        className="absolute z-30 flex gap-1 pixel-border-sm bg-white/95 rounded px-1 py-1"
+                        style={{
+                          left: `${it.x}%`,
+                          top: `${it.y}%`,
+                          transform: "translate(-50%, calc(-100% - 28px))",
+                        }}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          onClick={() => rotate(it.id)}
+                          className="text-[12px] px-1.5 py-0.5 hover:bg-pink-light/40 rounded"
+                          title="Rotate 90°"
+                        >
+                          🔄
+                        </button>
+                        <button
+                          onClick={() => stowAway(it.id)}
+                          className="text-[12px] px-1.5 py-0.5 hover:bg-pink-light/40 rounded"
+                          title="Send to cabinet"
+                        >
+                          🗄
+                        </button>
+                        <button
+                          onClick={() => remove(it.id)}
+                          className="text-[12px] px-1.5 py-0.5 hover:bg-pink-light/40 rounded"
+                          title="Remove permanently"
+                        >
+                          🗑
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
             <p className="text-[7px] lg:text-[9px] opacity-50 text-center">
-              Tap an item to select · drag to move · Remove or double-click to delete
+              Tap an item · drag to move · 🔄 rotate · 🗄 store · 🗑 remove
             </p>
           </div>
         </div>

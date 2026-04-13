@@ -273,6 +273,214 @@ const SPRITES: Record<string, Sprite> = {
       "....K...",
     ],
   },
+  sofa_red: {
+    palette: { ".": T, K: "#2a1d20", R: "#d6483a", P: "#f0857a", S: "#a8281a", L: "#e89b8d" },
+    grid: [
+      "KKKKKKKKKKKKKK",
+      "KPPPPPPPPPPPPK",
+      "KPRRRRRRRRRRPK",
+      "KPRLRRRRRRRRPK",
+      "KPRRRRRRRRRRPK",
+      "KRRRRRRRRRRRRK",
+      "KSSSSSSSSSSSSK",
+      "K.K........K.K",
+      ".K..........K.",
+    ],
+  },
+  sofa_brown: {
+    palette: { ".": T, K: "#2a1d20", R: "#a26538", P: "#c2895d", S: "#7a4828", L: "#d8a37c" },
+    grid: [
+      "KKKKKKKKKKKKKK",
+      "KPPPPPPPPPPPPK",
+      "KPRRRRRRRRRRPK",
+      "KPRLRRRRRRRRPK",
+      "KPRRRRRRRRRRPK",
+      "KRRRRRRRRRRRRK",
+      "KSSSSSSSSSSSSK",
+      "K.K........K.K",
+      ".K..........K.",
+    ],
+  },
+  sofa_green: {
+    palette: { ".": T, K: "#2a1d20", R: "#3fa84a", P: "#7ad07f", S: "#1f7a2a", L: "#a3e0a3" },
+    grid: [
+      "KKKKKKKKKKKKKK",
+      "KPPPPPPPPPPPPK",
+      "KPRRRRRRRRRRPK",
+      "KPRLRRRRRRRRPK",
+      "KPRRRRRRRRRRPK",
+      "KRRRRRRRRRRRRK",
+      "KSSSSSSSSSSSSK",
+      "K.K........K.K",
+      ".K..........K.",
+    ],
+  },
+  sofa_blue: {
+    palette: { ".": T, K: "#2a1d20", R: "#3a78d6", P: "#7ba4e6", S: "#1f4ea8", L: "#a8c4f0" },
+    grid: [
+      "KKKKKKKKKKKKKK",
+      "KPPPPPPPPPPPPK",
+      "KPRRRRRRRRRRPK",
+      "KPRLRRRRRRRRPK",
+      "KPRRRRRRRRRRPK",
+      "KRRRRRRRRRRRRK",
+      "KSSSSSSSSSSSSK",
+      "K.K........K.K",
+      ".K..........K.",
+    ],
+  },
+  tv_stand: {
+    palette: { ".": T, K: "#1a1418", G: "#3aaad6", H: "#a8e0ff", S: "#5a4a45", D: "#a26538", W: "#7a4a28" },
+    grid: [
+      "KKKKKKKKKKKKKK",
+      "KGGGGGGGGGGGGK",
+      "KGHGGGGGGGGGGK",
+      "KGGGGGGGGGGGGK",
+      "KGGGGGGGGGGGGK",
+      "KGGGGGGGGGGGGK",
+      "KKKKKKKKKKKKKK",
+      "....KKKKKK....",
+      "....K....K....",
+      "..DDDDDDDDDD..",
+      "..DWWWWWWWWD..",
+      "..DDDDDDDDDD..",
+      "..D.K....K.D..",
+    ],
+  },
+  arcade: {
+    palette: { ".": T, K: "#1a1418", R: "#d6483a", Y: "#ffd96a", G: "#3fa84a", S: "#3aaad6", W: "#fdf3ee", D: "#5a4a45" },
+    grid: [
+      "..KKKKKKK..",
+      ".KRRRRRRRK.",
+      ".KRYYYYYRK.",
+      ".KRYRRRRRK.",
+      "..KKKKKKK..",
+      "..KSSSSSK..",
+      "..KSWGRYK..",
+      "..KSSSSSK..",
+      "..KKKKKKK..",
+      "..KDDDDDK..",
+      "..KDD.DDK..",
+      "..KKKKKKK..",
+      "..K.K.K.K..",
+    ],
+  },
+  floor_lamp: {
+    palette: { ".": T, K: "#2a1d20", Y: "#ffd96a", O: "#e89b1f", G: "#5a4a45", D: "#7a4828" },
+    grid: [
+      "...KKKKK...",
+      "..KYYYYYK..",
+      ".KYYYYYYYK.",
+      "..KOOOOOK..",
+      "...KKKKK...",
+      "....KGK....",
+      "....KGK....",
+      "....KGK....",
+      "....KGK....",
+      "....KGK....",
+      "....KGK....",
+      "...KGGGK...",
+      "..KDDDDDK..",
+      "..KDDDDDK..",
+    ],
+  },
+  cactus: {
+    palette: { ".": T, K: "#2a1d20", G: "#3fa84a", L: "#65d075", D: "#1f7a2a", B: "#a26538", S: "#7a4828" },
+    grid: [
+      "....KKK....",
+      "....KGK....",
+      ".KKKKGKKKK.",
+      ".KGGKGKGGK.",
+      ".KGLKGKLGK.",
+      ".KGGKGKGGK.",
+      ".KKKKGKKKK.",
+      "....KGK....",
+      "....KGK....",
+      "....KDK....",
+      "...KBBBK...",
+      "..KBSSSBK..",
+      "..KBSSSBK..",
+      "...KKKK....",
+    ],
+  },
+  console: {
+    palette: { ".": T, K: "#2a1d20", G: "#5a4a45", S: "#3aaad6", R: "#d6483a", Y: "#ffd96a" },
+    grid: [
+      "..KKKKKKKK..",
+      "..KSSSSSSSK.",
+      "..KSGGGGGSK.",
+      "..KSGGGGGSK.",
+      "..KSGGGGGSK.",
+      "..KSGGGGGSK.",
+      "..KSSSSSSSK.",
+      "..KKKKKKKKK.",
+      ".KGGGGGGGGK.",
+      ".KGRYKKYRGK.",
+      ".KKKKKKKKKK.",
+    ],
+  },
+  topiary: {
+    palette: { ".": T, K: "#2a1d20", G: "#3fa84a", L: "#65d075", D: "#1f7a2a", B: "#a26538", S: "#7a4828" },
+    grid: [
+      "...KKK...",
+      "..KGLGK..",
+      ".KGLLLGK.",
+      ".KGLLLGK.",
+      "..KGLGK..",
+      "...KGK...",
+      "...KGK...",
+      "..KKKKK..",
+      "..KBBBK..",
+      "..KBSBK..",
+      "..KBBBK..",
+      "...KKK...",
+    ],
+  },
+  side_table: {
+    palette: { ".": T, K: "#2a1d20", D: "#a26538", W: "#7a4828", L: "#d8a37c" },
+    grid: [
+      "KKKKKKKK",
+      "KDLLLLDK",
+      "KDDDDDDK",
+      "KKKKKKKK",
+      ".K....K.",
+      ".K....K.",
+      ".K....K.",
+      ".K....K.",
+      "KKK..KKK",
+    ],
+  },
+};
+
+// Tiles inside `/public/furniture-pack.png` (the GamerPixelPack 16×16
+// sprite sheet). Each entry is the tile's grid coordinate (col, row) and
+// its size in tiles — multi-tile pieces (e.g. a 2×1 couch) are also
+// supported. Edit / extend as you map more items from the sheet.
+interface SheetTile {
+  col: number;       // 16-px tile column from the left
+  row: number;       // 16-px tile row from the top
+  cols?: number;     // tile width (default 1)
+  rows?: number;     // tile height (default 1)
+}
+
+const SHEET_URL = "/furniture-pack.png";
+const TILE = 16;
+
+const SHEET_TILES: Record<string, SheetTile> = {
+  // PROVISIONAL coordinates — tweak col/row to point at the exact tile
+  // you want once you've inspected the sheet. Each unit = one 16-px tile.
+  sheet_sofa_red:    { col: 0, row: 1, cols: 2, rows: 1 },
+  sheet_sofa_brown:  { col: 4, row: 1, cols: 2, rows: 1 },
+  sheet_sofa_green:  { col: 0, row: 4, cols: 2, rows: 1 },
+  sheet_sofa_blue:   { col: 4, row: 4, cols: 2, rows: 1 },
+  sheet_tv_stand:    { col: 2, row: 0, cols: 2, rows: 1 },
+  sheet_arcade:      { col: 6, row: 0, cols: 1, rows: 2 },
+  sheet_floor_lamp:  { col: 0, row: 8, cols: 1, rows: 2 },
+  sheet_cactus:      { col: 6, row: 6, cols: 1, rows: 1 },
+  sheet_console:     { col: 0, row: 6, cols: 2, rows: 1 },
+  sheet_plant_tall:  { col: 5, row: 8, cols: 1, rows: 2 },
+  sheet_speakers:    { col: 2, row: 6, cols: 1, rows: 1 },
+  sheet_keyboard:    { col: 3, row: 6, cols: 1, rows: 1 },
 };
 
 interface Props {
@@ -281,6 +489,43 @@ interface Props {
 }
 
 export default function FurnitureSprite({ itemId, size = 48 }: Props) {
+  const sheet = SHEET_TILES[itemId];
+  if (sheet) {
+    const cols = sheet.cols ?? 1;
+    const rows = sheet.rows ?? 1;
+    // Treat `size` as the LONGEST dimension so multi-tile pieces (e.g.
+    // 2×1 sofas) don't end up twice as wide as everything else and
+    // still fit the room canvas nicely.
+    const longest = Math.max(cols, rows);
+    const tilePx = size / longest;
+    const scale = tilePx / TILE;
+    return (
+      <div
+        style={{
+          width: tilePx * cols,
+          height: tilePx * rows,
+          overflow: "hidden",
+          position: "relative",
+          imageRendering: "pixelated",
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={SHEET_URL}
+          alt=""
+          style={{
+            position: "absolute",
+            left: `-${sheet.col * tilePx}px`,
+            top: `-${sheet.row * tilePx}px`,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left",
+            imageRendering: "pixelated",
+          }}
+        />
+      </div>
+    );
+  }
+
   const sprite = SPRITES[itemId];
   if (!sprite) return <span style={{ fontSize: size * 0.7 }}>📦</span>;
   const cols = sprite.grid[0].length;
