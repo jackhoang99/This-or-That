@@ -1971,6 +1971,14 @@ export default function Game() {
                         onKeyDown={(e) => {
                           if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
                         }}
+                        onFocus={(e) => {
+                          // Pin the input near the top of the visible area
+                          // when the mobile keyboard opens, instead of
+                          // letting iOS leave it floating mid-screen with
+                          // a big empty gap underneath.
+                          const el = e.currentTarget;
+                          setTimeout(() => el.scrollIntoView({ block: "start", behavior: "smooth" }), 250);
+                        }}
                         onBlur={() => {
                           // Mobile keyboards push the page up while typing.
                           // Once the input loses focus (keyboard closed),
@@ -2065,6 +2073,10 @@ export default function Game() {
                     className="w-full px-3 py-2 text-[10px] lg:text-xs pixel-border-sm rounded bg-cream focus:outline-none"
                     onKeyDown={(e) => {
                       if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
+                    }}
+                    onFocus={(e) => {
+                      const el = e.currentTarget;
+                      setTimeout(() => el.scrollIntoView({ block: "start", behavior: "smooth" }), 250);
                     }}
                     onBlur={() => {
                       setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 120);
