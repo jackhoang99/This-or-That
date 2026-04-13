@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Question } from "@/lib/questions";
+import { Question, fillOptionNames } from "@/lib/questions";
 import { StoredChallenge, resolveChallengePrompt } from "@/lib/challenges";
 
 interface AnswerRow {
@@ -117,11 +117,11 @@ export default function GameAnswersModal({
                   <div className="space-y-0.5">
                     <div>
                       <span className="font-bold">{player1Name}:</span>{" "}
-                      {p1 ? (p1.answer === "A" ? it.q.optionA : it.q.optionB) : <i className="opacity-50">no answer</i>}
+                      {p1 ? (p1.answer === "A" ? fillOptionNames(it.q.optionA, player1Name, player2Name) : fillOptionNames(it.q.optionB, player1Name, player2Name)) : <i className="opacity-50">no answer</i>}
                     </div>
                     <div>
                       <span className="font-bold">{partnerName}:</span>{" "}
-                      {p2 ? (p2.answer === "A" ? it.q.optionA : it.q.optionB) : <i className="opacity-50">no answer</i>}
+                      {p2 ? (p2.answer === "A" ? fillOptionNames(it.q.optionA, player1Name, player2Name) : fillOptionNames(it.q.optionB, player1Name, player2Name)) : <i className="opacity-50">no answer</i>}
                     </div>
                   </div>
                 </div>

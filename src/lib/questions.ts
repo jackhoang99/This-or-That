@@ -80,7 +80,7 @@ export const questions: Question[] = [
   { id: 58, topic: "food", question: "Nachos topping style?", optionA: "Loaded with everything", optionB: "Simple cheese and salsa" },
   { id: 59, topic: "food", question: "Fancy cheese board?", optionA: "Love a good charcuterie", optionB: "Just give me regular snacks" },
   { id: 60, topic: "food", question: "Iced or hot drinks?", optionA: "Iced, even in winter", optionB: "Hot drinks are cozier" },
-  { id: 61, topic: "food", question: "Who's the better cook?", optionA: "Probably me", optionB: "Probably my partner" },
+  { id: 61, topic: "food", question: "Who's the better cook?", optionA: "{p1}", optionB: "{p2}" },
   { id: 62, topic: "food", question: "Pie preference?", optionA: "Fruit pie (apple, cherry)", optionB: "Cream pie (chocolate, banana)" },
   { id: 63, topic: "food", question: "Food delivery apps?", optionA: "Use them all the time", optionB: "Prefer to pick up or cook" },
   { id: 64, topic: "food", question: "Sharing food at a restaurant?", optionA: "Let's share everything!", optionB: "I want my own plate" },
@@ -118,7 +118,7 @@ export const questions: Question[] = [
   { id: 96, topic: "food", question: "Acai bowl or smoothie bowl?", optionA: "Acai with granola", optionB: "I'd rather have a real meal" },
   { id: 97, topic: "food", question: "Olive oil or butter?", optionA: "Olive oil for cooking", optionB: "Butter makes everything better" },
   { id: 98, topic: "food", question: "Water preference?", optionA: "Sparkling water", optionB: "Still water" },
-  { id: 99, topic: "food", question: "Who decides where to eat?", optionA: "I usually pick", optionB: "My partner usually picks" },
+  { id: 99, topic: "food", question: "Who decides where to eat?", optionA: "{p1}", optionB: "{p2}" },
   { id: 100, topic: "food", question: "Dream food experience together?", optionA: "Cooking class in Italy", optionB: "Street food tour in Asia" },
 
   // ===================== TRAVEL & ADVENTURE (101-200) =====================
@@ -231,14 +231,14 @@ export const questions: Question[] = [
   { id: 205, topic: "movies", question: "Snack during movies?", optionA: "Popcorn", optionB: "Candy / Chocolate" },
   { id: 206, topic: "movies", question: "Rewatch favorites or try new stuff?", optionA: "Rewatch our favorites", optionB: "Always something new" },
   { id: 207, topic: "movies", question: "K-drama or anime?", optionA: "K-drama", optionB: "Anime" },
-  { id: 208, topic: "movies", question: "Who falls asleep during movies first?", optionA: "Probably me", optionB: "Probably my partner" },
+  { id: 208, topic: "movies", question: "Who falls asleep during movies first?", optionA: "{p1}", optionB: "{p2}" },
   { id: 209, topic: "movies", question: "Subtitles on or off?", optionA: "Always on, even in English", optionB: "Off unless foreign language" },
   { id: 210, topic: "movies", question: "Marvel or DC?", optionA: "Marvel all the way", optionB: "DC has its charm" },
   { id: 211, topic: "movies", question: "Favorite movie era?", optionA: "Modern CGI blockbusters", optionB: "Classic 80s/90s films" },
   { id: 212, topic: "movies", question: "Reality TV guilty pleasure?", optionA: "Love it, so entertaining", optionB: "Can't stand reality TV" },
   { id: 213, topic: "movies", question: "Crying during movies?", optionA: "I cry easily at emotional scenes", optionB: "I rarely cry at movies" },
   { id: 214, topic: "movies", question: "Jump scares?", optionA: "Love the adrenaline!", optionB: "Hate them, too stressful" },
-  { id: 215, topic: "movies", question: "Who picks the movie?", optionA: "I usually decide", optionB: "My partner usually decides" },
+  { id: 215, topic: "movies", question: "Who picks the movie?", optionA: "{p1}", optionB: "{p2}" },
   { id: 216, topic: "movies", question: "Watching trailers?", optionA: "Watch every trailer", optionB: "Go in completely blind" },
   { id: 217, topic: "movies", question: "Documentary interest?", optionA: "Love a good documentary", optionB: "Too boring for me" },
   { id: 218, topic: "movies", question: "Musical movies?", optionA: "Love them, sing along!", optionB: "Not my thing" },
@@ -391,7 +391,7 @@ export const questions: Question[] = [
   { id: 363, topic: "lifestyle", question: "Music genre at home?", optionA: "Pop / R&B", optionB: "Lo-fi / indie / chill" },
   { id: 364, topic: "lifestyle", question: "Towel replacement?", optionA: "Fresh towel every shower", optionB: "Same towel for a few days" },
   { id: 365, topic: "lifestyle", question: "Couple workout?", optionA: "Running or cycling together", optionB: "Partner yoga or stretching" },
-  { id: 366, topic: "lifestyle", question: "Who's the designated driver?", optionA: "Usually me", optionB: "Usually my partner" },
+  { id: 366, topic: "lifestyle", question: "Who's the designated driver?", optionA: "{p1}", optionB: "{p2}" },
   { id: 367, topic: "lifestyle", question: "Learning each other's hobbies?", optionA: "Love trying what you love", optionB: "We can have separate hobbies" },
   { id: 368, topic: "lifestyle", question: "Smart home or simple?", optionA: "Alexa, smart lights, the works", optionB: "Keep it simple, no tech needed" },
   { id: 369, topic: "lifestyle", question: "How do you end the day?", optionA: "Talking about our day together", optionB: "Quiet time side by side" },
@@ -425,22 +425,22 @@ export const questions: Question[] = [
   { id: 397, topic: "lifestyle", question: "Taking baths?", optionA: "Love a good bath", optionB: "Showers only" },
   { id: 398, topic: "lifestyle", question: "Waking up to an alarm?", optionA: "Gentle alarm sound", optionB: "Loud alarm or I won't wake up" },
   { id: 399, topic: "lifestyle", question: "Ideal Friday night?", optionA: "Going out for date night", optionB: "Staying in and ordering food" },
-  { id: 400, topic: "lifestyle", question: "Who's more likely to lose their keys?", optionA: "Definitely me", optionB: "Definitely my partner" },
+  { id: 400, topic: "lifestyle", question: "Who's more likely to lose their keys?", optionA: "{p1}", optionB: "{p2}" },
 
   // ===================== ROMANCE (401-500) =====================
   { id: 401, topic: "romance", question: "Love language?", optionA: "Words & quality time", optionB: "Physical touch & gifts" },
   { id: 402, topic: "romance", question: "Ideal date?", optionA: "Candlelit dinner", optionB: "Fun activity (arcade, mini golf)" },
-  { id: 403, topic: "romance", question: "Who says 'I love you' more?", optionA: "Probably me", optionB: "Probably my partner" },
+  { id: 403, topic: "romance", question: "Who says 'I love you' more?", optionA: "{p1}", optionB: "{p2}" },
   { id: 404, topic: "romance", question: "Matching outfits?", optionA: "Yes, so cute!", optionB: "Nah, we're good" },
   { id: 405, topic: "romance", question: "Anniversary celebration?", optionA: "Grand surprise gesture", optionB: "Simple & meaningful" },
   { id: 406, topic: "romance", question: "PDA level?", optionA: "Hold hands everywhere", optionB: "Keep it private" },
   { id: 407, topic: "romance", question: "Goodnight texts when apart?", optionA: "Always, no matter what", optionB: "Sometimes, when we remember" },
-  { id: 408, topic: "romance", question: "Who's the big spoon?", optionA: "Me!", optionB: "My partner!" },
+  { id: 408, topic: "romance", question: "Who's the big spoon?", optionA: "{p1}", optionB: "{p2}" },
   { id: 409, topic: "romance", question: "How did we meet?", optionA: "Best story ever, tell everyone", optionB: "Keep the details between us" },
   { id: 410, topic: "romance", question: "Pet names?", optionA: "Cute ones like babe, honey", optionB: "Funny nicknames we made up" },
   { id: 411, topic: "romance", question: "Flowers for no reason?", optionA: "Yes, surprise flowers are the best!", optionB: "Sweet but not necessary" },
   { id: 412, topic: "romance", question: "Love letters?", optionA: "Handwritten notes are so romantic", optionB: "A sweet text works just as well" },
-  { id: 413, topic: "romance", question: "Who falls asleep first?", optionA: "Me", optionB: "My partner" },
+  { id: 413, topic: "romance", question: "Who falls asleep first?", optionA: "{p1}", optionB: "{p2}" },
   { id: 414, topic: "romance", question: "Jealousy?", optionA: "A little jealousy is cute", optionB: "Trust means no jealousy needed" },
   { id: 415, topic: "romance", question: "First thing you notice about your partner?", optionA: "Their smile", optionB: "Their eyes" },
   { id: 416, topic: "romance", question: "Couple bucket list?", optionA: "We have one and check things off", optionB: "We should make one!" },
@@ -456,7 +456,7 @@ export const questions: Question[] = [
   { id: 426, topic: "romance", question: "Holding hands?", optionA: "Interlocked fingers always", optionB: "Sometimes, when it feels right" },
   { id: 427, topic: "romance", question: "Meeting the parents?", optionA: "Was nerve-wracking but great", optionB: "No big deal, went smoothly" },
   { id: 428, topic: "romance", question: "Couple costumes for events?", optionA: "Always! It's adorable", optionB: "Sometimes, for special occasions" },
-  { id: 429, topic: "romance", question: "Who plans date nights?", optionA: "Usually me", optionB: "Usually my partner" },
+  { id: 429, topic: "romance", question: "Who plans date nights?", optionA: "{p1}", optionB: "{p2}" },
   { id: 430, topic: "romance", question: "Remembering small details?", optionA: "I remember everything about us", optionB: "I try but sometimes forget" },
   { id: 431, topic: "romance", question: "Sharing hoodies?", optionA: "My hoodie is your hoodie", optionB: "I want my own hoodies back!" },
   { id: 432, topic: "romance", question: "Public love declaration?", optionA: "Shout it from the rooftops", optionB: "Whisper it just for us" },
@@ -473,10 +473,10 @@ export const questions: Question[] = [
   { id: 443, topic: "romance", question: "Love at first sight?", optionA: "I believe in it", optionB: "Love grows over time" },
   { id: 444, topic: "romance", question: "Couple rings?", optionA: "Cute matching rings, yes!", optionB: "Maybe eventually" },
   { id: 445, topic: "romance", question: "Breakfast in bed?", optionA: "Dreamy and romantic!", optionB: "Crumbs in the bed though..." },
-  { id: 446, topic: "romance", question: "Who's more romantic?", optionA: "Definitely me", optionB: "Definitely my partner" },
+  { id: 446, topic: "romance", question: "Who's more romantic?", optionA: "{p1}", optionB: "{p2}" },
   { id: 447, topic: "romance", question: "Surprise weekend getaway?", optionA: "Best surprise ever!", optionB: "I need to plan and prepare first" },
   { id: 448, topic: "romance", question: "Watching old photos of us?", optionA: "Love looking back at our memories", optionB: "Living in the present is better" },
-  { id: 449, topic: "romance", question: "Love confession?", optionA: "I said it first", optionB: "My partner said it first" },
+  { id: 449, topic: "romance", question: "Who said 'I love you' first?", optionA: "{p1}", optionB: "{p2}" },
   { id: 450, topic: "romance", question: "Rainy day romance?", optionA: "Dancing in the rain together", optionB: "Cuddling inside with hot cocoa" },
   { id: 451, topic: "romance", question: "Anniversary trip?", optionA: "Travel somewhere new each year", optionB: "Revisit where we first met / dated" },
   { id: 452, topic: "romance", question: "Who gives better hugs?", optionA: "I'm the best hugger", optionB: "My partner gives the best hugs" },
@@ -485,7 +485,7 @@ export const questions: Question[] = [
   { id: 455, topic: "romance", question: "Midnight surprise?", optionA: "Late-night drive somewhere pretty", optionB: "Wake up to a sweet note or treat" },
   { id: 456, topic: "romance", question: "Couple challenges?", optionA: "Fun way to bond!", optionB: "Could get too competitive" },
   { id: 457, topic: "romance", question: "Romantic dinner at home?", optionA: "Candles, music, the whole setup", optionB: "TV on, couch, comfy dinner" },
-  { id: 458, topic: "romance", question: "Who initiates cuddles?", optionA: "Usually me", optionB: "Usually my partner" },
+  { id: 458, topic: "romance", question: "Who initiates cuddles?", optionA: "{p1}", optionB: "{p2}" },
   { id: 459, topic: "romance", question: "Wearing their clothes?", optionA: "Love wearing my partner's shirts", optionB: "Prefer my own clothes" },
   { id: 460, topic: "romance", question: "Dream proposal?", optionA: "Public and grand", optionB: "Intimate and private" },
   { id: 461, topic: "romance", question: "Date night frequency?", optionA: "At least once a week", optionB: "A few times a month is fine" },
@@ -509,7 +509,7 @@ export const questions: Question[] = [
   { id: 479, topic: "romance", question: "Couple traditions?", optionA: "We have our special rituals", optionB: "We should create more!" },
   { id: 480, topic: "romance", question: "Falling for you was...", optionA: "Instant, knew right away", optionB: "Gradual, grew over time" },
   { id: 481, topic: "romance", question: "Romantic movie scene we'd recreate?", optionA: "Running through the rain kiss", optionB: "Stargazing on a rooftop" },
-  { id: 482, topic: "romance", question: "Who texts back faster?", optionA: "Me, I reply instantly", optionB: "My partner is the quick texter" },
+  { id: 482, topic: "romance", question: "Who texts back faster?", optionA: "{p1}", optionB: "{p2}" },
   { id: 483, topic: "romance", question: "Secret love language?", optionA: "Making playlists for each other", optionB: "Saving memes to send later" },
   { id: 484, topic: "romance", question: "Couple goals inspiration?", optionA: "Older couples still in love", optionB: "Our own unique journey" },
   { id: 485, topic: "romance", question: "Love note location?", optionA: "In their lunch bag / jacket pocket", optionB: "On the bathroom mirror" },
@@ -838,7 +838,7 @@ export const questions: Question[] = [
   // ===================== 18+ SPICY (801-900) =====================
   { id: 801, topic: "adult18", question: "Ideal date night ending?", optionA: "Slow and sensual", optionB: "Wild and playful" },
   { id: 802, topic: "adult18", question: "Lights on or off?", optionA: "Lights on, I want to see you", optionB: "Candlelight, soft and low" },
-  { id: 803, topic: "adult18", question: "Who usually makes the first move?", optionA: "Me, without hesitation", optionB: "You, and I love it" },
+  { id: 803, topic: "adult18", question: "Who usually makes the first move?", optionA: "{p1}", optionB: "{p2}" },
   { id: 804, topic: "adult18", question: "Turn-on: words or touch?", optionA: "Whispered words in my ear", optionB: "A confident hand on my waist" },
   { id: 805, topic: "adult18", question: "Favorite place to be kissed?", optionA: "The neck", optionB: "The collarbone" },
   { id: 806, topic: "adult18", question: "Morning or midnight romance?", optionA: "Lazy sunrise mornings", optionB: "Late-night under the sheets" },
@@ -851,7 +851,7 @@ export const questions: Question[] = [
   { id: 813, topic: "adult18", question: "Massage preference?", optionA: "Slow back massage with oil", optionB: "Gentle scalp and neck rub" },
   { id: 814, topic: "adult18", question: "Most attractive feature on me?", optionA: "My eyes", optionB: "My smile" },
   { id: 815, topic: "adult18", question: "Roleplay or just us?", optionA: "Just us, no performance", optionB: "A little fantasy roleplay" },
-  { id: 816, topic: "adult18", question: "Who's the bigger tease?", optionA: "Definitely me", optionB: "Oh, definitely you" },
+  { id: 816, topic: "adult18", question: "Who's the bigger tease?", optionA: "{p1}", optionB: "{p2}" },
   { id: 817, topic: "adult18", question: "Romantic scent?", optionA: "Vanilla and musk", optionB: "Fresh sandalwood" },
   { id: 818, topic: "adult18", question: "Sexiest accent?", optionA: "French", optionB: "Italian" },
   { id: 819, topic: "adult18", question: "Dirty talk style?", optionA: "Sweet and praising", optionB: "Bold and demanding" },
@@ -878,7 +878,7 @@ export const questions: Question[] = [
   { id: 840, topic: "adult18", question: "Favorite flirty compliment?", optionA: "You look incredible tonight", optionB: "I can't stop thinking about you" },
   { id: 841, topic: "adult18", question: "Naughty text energy?", optionA: "Slow tease all day", optionB: "One bold message out of nowhere" },
   { id: 842, topic: "adult18", question: "Most romantic dance?", optionA: "Slow swaying in the kitchen", optionB: "Pressed close in a dim bar" },
-  { id: 843, topic: "adult18", question: "Who initiates more?", optionA: "Honestly, me", optionB: "Honestly, you" },
+  { id: 843, topic: "adult18", question: "Who initiates more?", optionA: "{p1}", optionB: "{p2}" },
   { id: 844, topic: "adult18", question: "Sexier adjective for me?", optionA: "Magnetic", optionB: "Irresistible" },
   { id: 845, topic: "adult18", question: "Bed style?", optionA: "Crisp cool sheets", optionB: "Mountains of pillows" },
   { id: 846, topic: "adult18", question: "Best place for a secret kiss?", optionA: "Elevator going up", optionB: "Parked car at night" },
@@ -904,7 +904,7 @@ export const questions: Question[] = [
   { id: 866, topic: "adult18", question: "Where do my hands wander first?", optionA: "Your hips", optionB: "The nape of your neck" },
   { id: 867, topic: "adult18", question: "Ideal in-between moment?", optionA: "A slow shared shower", optionB: "Sharing dessert in bed" },
   { id: 868, topic: "adult18", question: "Naughty nickname for me?", optionA: "Baby", optionB: "Trouble" },
-  { id: 869, topic: "adult18", question: "Who gets jealous first?", optionA: "Definitely me", optionB: "Definitely you" },
+  { id: 869, topic: "adult18", question: "Who gets jealous first?", optionA: "{p1}", optionB: "{p2}" },
   { id: 870, topic: "adult18", question: "Style of kiss I love most?", optionA: "Slow, with a hand on my face", optionB: "Hungry, pulling me in close" },
   { id: 871, topic: "adult18", question: "Best-case getaway surprise?", optionA: "A bath drawn for two", optionB: "Bed covered in rose petals" },
   { id: 872, topic: "adult18", question: "Preferred pace on a good night?", optionA: "Every-second-on-purpose slow", optionB: "Fast, laughing, losing track" },
@@ -940,6 +940,14 @@ export const questions: Question[] = [
 
 export function getQuestionsByTopic(topicId: string): Question[] {
   return questions.filter((q) => q.topic === topicId);
+}
+
+// Substitute {p1} / {p2} placeholders in option text with the actual
+// player names. Used by "who does X?" style questions so both players
+// pick the same canonical name when they agree, instead of each picking
+// "me" and being scored as a mismatch.
+export function fillOptionNames(text: string, p1: string, p2: string | null): string {
+  return text.replace(/\{p1\}/g, p1 || "Player 1").replace(/\{p2\}/g, p2 || "Player 2");
 }
 
 export function getRandomQuestions(

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
-import { topics, getRandomQuestions, Question } from "@/lib/questions";
+import { topics, getRandomQuestions, fillOptionNames, Question } from "@/lib/questions";
 import {
   getRandomChallenges,
   resolveChallengePrompt,
@@ -32,6 +32,7 @@ interface GameRoom {
   player2_name: string | null;
   selected_topics: string[];
   heart_score: number;
+  mode?: "couple" | "friends";
   room_tier?: number;
   total_score?: number;
   played_question_ids?: number[];
@@ -133,6 +134,7 @@ export default function Game() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [answersOpen, setAnswersOpen] = useState(false);
   const [tierUpBanner, setTierUpBanner] = useState<number | null>(null);
+  const [mode, setMode] = useState<"couple" | "friends">("couple");
 
   const [customizeTab, setCustomizeTab] = useState<
     "body" | "hair" | "shirt" | "pants" | "hat" | "room" | "pet"
@@ -715,7 +717,7 @@ export default function Game() {
 
     const { data, error: err } = await supabase
       .from("game_rooms")
-      .insert({ room_code: code, player1_name: playerName.trim(), status: "waiting", heart_score: 10, room_tier: 1 })
+      .insert({ room_code: code, player1_name: playerName.trim(), status: "waiting", heart_score: 10, room_tier: 1, mode })
       .select()
       .single();
 
@@ -1287,6 +1289,28 @@ export default function Game() {
               className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream focus:outline-none focus:border-pink"
             />
 
+            {/* Mode toggle — Couple keeps every topic; Friends hides the
+                Romance + 18+ topics from the picker. The host's choice
+                propagates to the partner via the room row. */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setMode("couple")}
+                className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
+                  mode === "couple" ? "bg-pink text-white" : "bg-cream"
+                }`}
+              >
+                💕 Couple
+              </button>
+              <button
+                onClick={() => setMode("friends")}
+                className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
+                  mode === "friends" ? "bg-purple text-white" : "bg-cream"
+                }`}
+              >
+                🤝 Friends
+              </button>
+            </div>
+
             <button
               onClick={createRoom}
               className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-pink text-white rounded"
@@ -1706,7 +1730,16 @@ export default function Game() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 lg:gap-4">
-              {topics.map((topic) => (
+              {topics
+                .filter((topic) =>
+                  // Friends mode hides the romance + 18+ topics so the
+                  // picker only shows things that play well between
+                  // friends (food, travel, movies, lifestyle, etc.).
+                  (room?.mode ?? "couple") === "friends"
+                    ? topic.id !== "romance" && topic.id !== "adult18"
+                    : true,
+                )
+                .map((topic) => (
                 <button
                   key={topic.id}
                   onClick={() => toggleTopic(topic.id)}
@@ -1756,7 +1789,7 @@ export default function Game() {
               On desktop the page padding is reduced so this sits near the
               very top, at the same level as the room badge cluster. */}
           <div className="flex flex-col items-center">
-            <PixelHeart percentage={room?.heart_score ?? 10} animClass={heartAnim} size="large" tier={room?.room_tier ?? 1} />
+            <PixelHeart percentage={room?.heart_score ?? 10} animClass={heartAnim} size="large" tier={room?.room_tier ?? 1} label={(room?.mode ?? "couple") === "friends" ? "OUR FRIENDSHIP" : "OUR LOVE JOURNEY"} />
             <span className="text-[8px] lg:text-xs opacity-60 mt-1">Q {questionNumber}/{totalQuestions}</span>
           </div>
 
@@ -1836,8 +1869,10 @@ export default function Game() {
                 const swapOrder = (currentQuestion.id + playerNumber) % 2 === 1;
                 const firstValue = swapOrder ? "B" : "A";
                 const secondValue = swapOrder ? "A" : "B";
-                const firstText = swapOrder ? currentQuestion.optionB : currentQuestion.optionA;
-                const secondText = swapOrder ? currentQuestion.optionA : currentQuestion.optionB;
+                const optA = fillOptionNames(currentQuestion.optionA, room.player1_name, room.player2_name);
+                const optB = fillOptionNames(currentQuestion.optionB, room.player1_name, room.player2_name);
+                const firstText = swapOrder ? optB : optA;
+                const secondText = swapOrder ? optA : optB;
                 return (
                   <div className="space-y-2 lg:space-y-3">
                     <button
@@ -1975,24 +2010,6 @@ export default function Game() {
                         spellCheck={false}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
-                        }}
-                        onBlur={() => {
-                          // Snap the document fully to its top after the
-                          // keyboard closes. We hit window + html + body
-                          // (different scroll roots across browsers) and
-                          // re-fire on a few timers because iOS can take
-                          // up to ~500ms to fully reflow the layout
-                          // viewport once the keyboard is dismissed.
-                          const toTop = () => {
-                            window.scrollTo(0, 0);
-                            document.documentElement.scrollTop = 0;
-                            document.body.scrollTop = 0;
-                          };
-                          toTop();
-                          setTimeout(toTop, 50);
-                          setTimeout(toTop, 250);
-                          setTimeout(toTop, 600);
-                          setTimeout(toTop, 1000);
                         }}
                       />
                       <button
@@ -2199,7 +2216,7 @@ export default function Game() {
       {status === "revealing" && (currentQuestion || currentChallenge) && room && (
         <div className="w-full max-w-sm lg:max-w-xl mx-auto space-y-2 lg:space-y-3 z-10">
           <div className="flex flex-col items-center">
-            <PixelHeart percentage={room?.heart_score ?? 10} animClass={heartAnim} size="large" tier={room?.room_tier ?? 1} />
+            <PixelHeart percentage={room?.heart_score ?? 10} animClass={heartAnim} size="large" tier={room?.room_tier ?? 1} label={(room?.mode ?? "couple") === "friends" ? "OUR FRIENDSHIP" : "OUR LOVE JOURNEY"} />
           </div>
           <div className="space-y-2 lg:space-y-3">
           {/* Two rooms side-by-side (with speech bubbles). */}
@@ -2262,19 +2279,23 @@ export default function Game() {
             </div>
 
             {/* Answers (regular questions) */}
-            {!isChallenge && currentQuestion && (
-              <div className="space-y-2 text-[8px] lg:text-xs">
-                <p className="text-center opacity-60 text-[7px] lg:text-[9px]">{currentQuestion.question}</p>
-                <div className={`pixel-border-sm rounded p-2 lg:p-3 ${myAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
-                  <span className="font-bold">{playerNumber === 1 ? room?.player1_name : room?.player2_name}:</span>{" "}
-                  {myAnswer === "A" ? currentQuestion.optionA : currentQuestion.optionB}
+            {!isChallenge && currentQuestion && (() => {
+              const optA = fillOptionNames(currentQuestion.optionA, room?.player1_name ?? "", room?.player2_name ?? null);
+              const optB = fillOptionNames(currentQuestion.optionB, room?.player1_name ?? "", room?.player2_name ?? null);
+              return (
+                <div className="space-y-2 text-[8px] lg:text-xs">
+                  <p className="text-center opacity-60 text-[7px] lg:text-[9px]">{currentQuestion.question}</p>
+                  <div className={`pixel-border-sm rounded p-2 lg:p-3 ${myAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
+                    <span className="font-bold">{playerNumber === 1 ? room?.player1_name : room?.player2_name}:</span>{" "}
+                    {myAnswer === "A" ? optA : optB}
+                  </div>
+                  <div className={`pixel-border-sm rounded p-2 lg:p-3 ${partnerAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
+                    <span className="font-bold">{playerNumber === 1 ? room?.player2_name : room?.player1_name}:</span>{" "}
+                    {partnerAnswer === "A" ? optA : optB}
+                  </div>
                 </div>
-                <div className={`pixel-border-sm rounded p-2 lg:p-3 ${partnerAnswer === "A" ? "bg-peach/30" : "bg-baby-blue/30"}`}>
-                  <span className="font-bold">{playerNumber === 1 ? room?.player2_name : room?.player1_name}:</span>{" "}
-                  {partnerAnswer === "A" ? currentQuestion.optionA : currentQuestion.optionB}
-                </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Challenge reveal — prompt + both free-text answers */}
             {isChallenge && currentChallenge && (
@@ -2332,7 +2353,7 @@ export default function Game() {
           <Confetti active={(room?.heart_score || 0) >= 70} />
 
           <div className="pixel-border bg-white/90 rounded-lg p-6 lg:p-8 space-y-5 lg:space-y-6">
-            <PixelHeart percentage={room?.heart_score || 0} animClass="heartbeat" tier={room?.room_tier ?? 1} size="large" />
+            <PixelHeart percentage={room?.heart_score || 0} animClass="heartbeat" tier={room?.room_tier ?? 1} size="large" label={(room?.mode ?? "couple") === "friends" ? "OUR FRIENDSHIP" : "OUR LOVE JOURNEY"} />
 
             <div className="space-y-2">
               <p className="text-xs" style={{ color: "var(--pink-dark)" }}>

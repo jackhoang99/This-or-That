@@ -8,6 +8,7 @@ interface PixelHeartProps {
   size?: "default" | "large";
   // Love-journey tier: 1 → max displayed points is 1000, 2 → 2000, etc.
   tier?: number;
+  label?: string;
 }
 
 // Original 13×11 chunky pixel heart. Interior cells ("F") fill from the
@@ -92,7 +93,7 @@ function Star({ active, big = false }: { active: boolean; big?: boolean }) {
   );
 }
 
-export default function PixelHeart({ percentage, animClass = "", size = "default", tier = 1 }: PixelHeartProps) {
+export default function PixelHeart({ percentage, animClass = "", size = "default", tier = 1, label = "OUR LOVE JOURNEY" }: PixelHeartProps) {
   const clamped = Math.max(0, Math.min(100, percentage));
 
   // Animate the bar from 0 on first mount, then tween smoothly whenever the
@@ -172,7 +173,7 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
       {/* Title sits up top with a slim gap so the inner milestone stars
           can float in the space between the title and the bar. */}
       <p className={`${titleCls} opacity-60 mb-3 lg:mb-4`}>
-        OUR LOVE JOURNEY
+        {label}
       </p>
 
       {/* Bar + heart wrapper — four milestone stars sit along the bar at
