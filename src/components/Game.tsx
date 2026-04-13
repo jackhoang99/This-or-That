@@ -1972,21 +1972,6 @@ export default function Game() {
                         onKeyDown={(e) => {
                           if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
                         }}
-                        onFocus={() => {
-                          // Keep the user pinned to the top of the page
-                          // when the keyboard opens — iOS otherwise
-                          // auto-scrolls the input into view and reveals
-                          // the empty space below the content.
-                          requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }));
-                          setTimeout(() => window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }), 300);
-                        }}
-                        onBlur={() => {
-                          // Mobile keyboards push the page up while typing.
-                          // Once the input loses focus (keyboard closed),
-                          // jump back to the top so the heart bar and
-                          // rooms are visible again.
-                          setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 120);
-                        }}
                       />
                       <button
                         onClick={() => submitChallengeAnswer(challengeDraft)}
@@ -2078,9 +2063,6 @@ export default function Game() {
                     onFocus={(e) => {
                       const el = e.currentTarget;
                       setTimeout(() => el.scrollIntoView({ block: "start", behavior: "smooth" }), 250);
-                    }}
-                    onBlur={() => {
-                      setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 120);
                     }}
                   />
                   <button
