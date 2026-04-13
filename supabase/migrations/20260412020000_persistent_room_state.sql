@@ -19,7 +19,9 @@ drop policy if exists "room_achievements_all" on public.room_achievements;
 create policy "room_achievements_all" on public.room_achievements
   for all using (true) with check (true);
 
-alter publication supabase_realtime add table public.room_achievements;
+do $$ begin
+  execute 'alter publication supabase_realtime add table public.room_achievements';
+exception when duplicate_object then null; end $$;
 
 create table if not exists public.room_treasures (
   id uuid primary key default gen_random_uuid(),
@@ -40,4 +42,6 @@ drop policy if exists "room_treasures_all" on public.room_treasures;
 create policy "room_treasures_all" on public.room_treasures
   for all using (true) with check (true);
 
-alter publication supabase_realtime add table public.room_treasures;
+do $$ begin
+  execute 'alter publication supabase_realtime add table public.room_treasures';
+exception when duplicate_object then null; end $$;

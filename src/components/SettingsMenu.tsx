@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { Question } from "@/lib/questions";
 import { StoredChallenge } from "@/lib/challenges";
 import GameAnswersModal from "./GameAnswersModal";
+import sfx from "@/lib/sfx";
 
 interface HistoryRow {
   id: string;
@@ -35,6 +36,21 @@ interface Props {
 type Tab = "history" | "sound" | "achievements";
 
 const SPOTIFY_KEY = "love-trang-spotify-url";
+const SFX_KEY = "love-trang-sfx-on";
+
+// Human-friendly relative time — "just now", "5m ago", "3h ago",
+// "2d ago", or the date for older entries.
+function relativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  if (d < 7) return `${d}d ago`;
+  return new Date(iso).toLocaleDateString();
+}
 
 // Accepts either an https://open.spotify.com/... URL or a bare spotify:
 // URI; returns the corresponding /embed URL or null if the input isn't
@@ -69,6 +85,10 @@ export default function SettingsMenu({
     if (typeof window === "undefined") return null;
     const stored = localStorage.getItem(SPOTIFY_KEY);
     return stored ? toEmbedUrl(stored) : null;
+  });
+  const [sfxOn, setSfxOn] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem(SFX_KEY) !== "0";
   });
 
   useEffect(() => {
@@ -164,10 +184,7 @@ export default function SettingsMenu({
                   title={hasSnapshot ? "View answers" : "No answers recorded"}
                 >
                   <div className="flex justify-between">
-                    <span className="opacity-60">
-                      {new Date(h.played_at).toLocaleDateString()}{" "}
-                      {new Date(h.played_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </span>
+                    <span className="opacity-60">{relativeTime(h.played_at)}</span>
                     <span className="font-bold">{h.final_score} ♥</span>
                   </div>
                   <div className="opacity-70 mt-0.5">
@@ -182,6 +199,21 @@ export default function SettingsMenu({
 
         {tab === "sound" && (
           <div className="space-y-3 text-[9px] lg:text-[10px]">
+            <div className="pixel-border-sm rounded bg-cream p-2 flex items-center justify-between">
+              <span>🔊 Game sound effects</span>
+              <button
+                onClick={() => {
+                  const next = !sfxOn;
+                  setSfxOn(next);
+                  localStorage.setItem(SFX_KEY, next ? "1" : "0");
+                  sfx.setEnabled(next);
+                  if (next) sfx.click();
+                }}
+                className={`pixel-btn px-2 py-1 rounded ${sfxOn ? "bg-pink text-white" : "bg-gray-200"}`}
+              >
+                {sfxOn ? "On" : "Off"}
+              </button>
+            </div>
             <p className="opacity-70">
               Paste a Spotify playlist, album, or track link to play music while you play.
             </p>

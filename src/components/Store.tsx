@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import FurnitureSprite from "./FurnitureSprite";
 import SpriteSheetPicker from "./SpriteSheetPicker";
+import sfx from "@/lib/sfx";
 import PixelRoom, { ROOM_THEMES, PETS, PetSprite } from "./PixelRoom";
 import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
 import { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
@@ -265,6 +266,7 @@ export default function Store({
       .eq("id", roomId);
     console.log("[Store] stars updated in DB", { newStars, error: starsErr });
     setBoughtToast(`Bought ${cat.name} — added to 📦 Inventory`);
+    sfx.buy();
     setTimeout(() => setBoughtToast(null), 2200);
     console.log("[Store] ✅ buy success", { item: cat.id, walletAfter: newStars });
   };
@@ -272,7 +274,8 @@ export default function Store({
   const remove = async (id: string) => {
     setItems((prev) => prev.filter((i) => i.id !== id));
     setSelectedId((cur) => (cur === id ? null : cur));
-    await supabase.from("room_furniture").delete().eq("id", id);
+    const { error } = await supabase.from("room_furniture").delete().eq("id", id);
+    console.log("[Store] delete result", { id, error });
   };
 
   // Move an item from the room into the cabinet (kept in inventory but
@@ -280,7 +283,12 @@ export default function Store({
   const stowAway = async (id: string) => {
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, placed: false } : i)));
     setSelectedId((cur) => (cur === id ? null : cur));
-    await supabase.from("room_furniture").update({ placed: false }).eq("id", id);
+    const { error } = await supabase.from("room_furniture").update({ placed: false }).eq("id", id);
+    console.log("[Store] stowAway → DB update", { id, placed: false, error });
+    if (error) {
+      setError(`Couldn't store item: ${error.message}. The 'placed' column may be missing — run pending migrations.`);
+      setTimeout(() => setError(null), 5000);
+    }
   };
 
   // Pull an item back out of the cabinet and drop it into the room at
@@ -288,7 +296,23 @@ export default function Store({
   const placeFromCabinet = async (id: string) => {
     const { x, y } = findFreeSpot(50, 50);
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, placed: true, x, y } : i)));
-    await supabase.from("room_furniture").update({ placed: true, x, y }).eq("id", id);
+    const { error } = await supabase
+      .from("room_furniture")
+      .update({ placed: true, x, y })
+      .eq("id", id);
+    console.log("[Store] placeFromCabinet → DB update", { id, placed: true, x, y, error });
+    if (error) {
+      // Fallback: try without `placed` (legacy schema).
+      const { error: fbErr } = await supabase
+        .from("room_furniture")
+        .update({ x, y })
+        .eq("id", id);
+      console.log("[Store] placeFromCabinet fallback (no placed)", { id, error: fbErr });
+      if (fbErr) {
+        setError(`Couldn't place: ${error.message}`);
+        setTimeout(() => setError(null), 5000);
+      }
+    }
   };
 
   // Cycle rotation in 90° steps — Stardew-style spin.
@@ -297,7 +321,8 @@ export default function Store({
     if (!current) return;
     const next = (current.rotation + 90) % 360;
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, rotation: next } : i)));
-    await supabase.from("room_furniture").update({ rotation: next }).eq("id", id);
+    const { error } = await supabase.from("room_furniture").update({ rotation: next }).eq("id", id);
+    console.log("[Store] rotate → DB update", { id, rotation: next, error });
   };
 
   const placedItems = items.filter((i) => i.placed);

@@ -22,10 +22,15 @@ import DrawingCanvas, { DrawingCanvasHandle } from "./DrawingCanvas";
 import GameAnswersModal from "./GameAnswersModal";
 import Store from "./Store";
 import StarsPill from "./StarsPill";
+import AuthScreen from "./AuthScreen";
+import OnboardingScreen from "./OnboardingScreen";
+import LobbyScreen from "./LobbyScreen";
+import type { User } from "@supabase/supabase-js";
+import sfx from "@/lib/sfx";
 import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
 import SpriteAvatar, { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
 
-type GameStatus = "home" | "creating" | "joining" | "waiting" | "customizing" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
+type GameStatus = "auth" | "onboarding" | "lobby" | "home" | "creating" | "joining" | "waiting" | "customizing" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
 
 interface GameRoom {
   id: string;
@@ -62,6 +67,7 @@ interface GameRoom {
   player2_ready?: boolean;
   player1_hidden_decor?: string[];
   player2_hidden_decor?: string[];
+  host_user_id?: string | null;
 }
 
 function generateRoomCode() {
@@ -140,7 +146,9 @@ export default function Game() {
   const [answersOpen, setAnswersOpen] = useState(false);
   const [storeOpen, setStoreOpen] = useState(false);
   const [tierUpBanner, setTierUpBanner] = useState<number | null>(null);
+  const [achievementToast, setAchievementToast] = useState<string | null>(null);
   const [mode, setMode] = useState<"couple" | "friends">("couple");
+  const [authUser, setAuthUser] = useState<User | null>(null);
 
   const [customizeTab, setCustomizeTab] = useState<
     "body" | "hair" | "shirt" | "pants" | "hat" | "room" | "pet"
@@ -182,6 +190,70 @@ export default function Game() {
     ? room?.questions?.[regularQuestionIdx]
     : undefined;
   const questionNumber = currentIdx + 1;
+
+  // Initialize the sfx enable flag from localStorage so the user's
+  // preference survives across sessions without needing a server round
+  // trip.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    sfx.setEnabled(localStorage.getItem("love-trang-sfx-on") !== "0");
+  }, []);
+
+  // Auto-fill room code from a shared link (?code=ABCDE) so a tapped
+  // share URL lands the user on the join screen with the code already
+  // in place.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const urlCode = params.get("code");
+    if (urlCode) {
+      setRoomCode(urlCode.toUpperCase());
+      // Only auto-open the join screen if we're on the initial home
+      // screen — don't interrupt an active game or saved session.
+      if (status === "home") setStatus("joining");
+      // Clean up the URL so reloading later doesn't force the join flow.
+      const clean = window.location.origin + window.location.pathname;
+      window.history.replaceState({}, "", clean);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Supabase auth subscription — tracks the current user so signed-in
+  // players get their display name pre-filled and can show up as the
+  // room host on new rooms.
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setAuthUser(session?.user ?? null);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_evt, session) => {
+      setAuthUser(session?.user ?? null);
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Auto-fill player name from the signed-in user's metadata / email
+  // the first time auth state lands. Respects any name the user typed.
+  useEffect(() => {
+    if (authUser && !playerName) {
+      const meta = authUser.user_metadata as { display_name?: string } | undefined;
+      const inferred = meta?.display_name || authUser.email?.split("@")[0] || "";
+      if (inferred) setPlayerName(inferred);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authUser]);
+
+  // Route signed-in users to the lobby (or onboarding, first time) when
+  // they land on the plain "home" screen with no saved room session.
+  useEffect(() => {
+    if (!authUser) return;
+    if (status !== "home") return;
+    if (room) return; // let auto-rejoin take precedence
+    const meta = authUser.user_metadata as { seen_onboarding?: boolean } | undefined;
+    setStatus(meta?.seen_onboarding ? "lobby" : "onboarding");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authUser, status]);
 
   // Auto-rejoin from localStorage on mount
   useEffect(() => {
@@ -612,6 +684,7 @@ export default function Game() {
     const newStars = (room.stars ?? 0) + 1;
     setRoom((prev) => (prev ? { ...prev, stars: newStars } : prev));
     await supabase.from("game_rooms").update({ stars: newStars }).eq("id", room.id);
+    sfx.star();
   };
 
   // Tiered gift pools — each tier unlocks a fancier set of presents.
@@ -641,10 +714,13 @@ export default function Game() {
     if (tierUp) {
       setTierUpBanner(currentTier);
       setShowConfetti(true);
+      setAchievementToast(`🏆 Tier ${currentTier} completed — a gift was added to your room!`);
+      sfx.tierUp();
       setTimeout(() => {
         setTierUpBanner(null);
         setShowConfetti(false);
       }, 2500);
+      setTimeout(() => setAchievementToast(null), 3500);
     }
 
     setRoom((prev) => (prev ? { ...prev, heart_score: newScore, room_tier: newTier } : prev));
@@ -692,6 +768,7 @@ export default function Game() {
       // and a treasure drops (handled by applyScoreDelta).
       applyScoreDelta(isMatch ? 10 : -5, playerNumber === 1);
       if (isMatch && playerNumber === 1) awardStar();
+      if (isMatch) sfx.match(); else sfx.miss();
 
       setTimeout(() => {
         setHeartAnim("");
@@ -734,7 +811,7 @@ export default function Game() {
 
     const { data, error: err } = await supabase
       .from("game_rooms")
-      .insert({ room_code: code, player1_name: playerName.trim(), status: "waiting", heart_score: 10, room_tier: 1, mode, stars: 10 })
+      .insert({ room_code: code, player1_name: playerName.trim(), status: "waiting", heart_score: 10, room_tier: 1, mode, stars: 10, host_user_id: authUser?.id ?? null })
       .select()
       .single();
 
@@ -771,8 +848,16 @@ export default function Game() {
       return;
     }
 
-    // If room is full, show pick-player screen to let them choose who they are
+    // If room is full, show pick-player screen to let them choose who
+    // they are — unless we can identify them automatically: a signed-in
+    // user rejoining a room they hosted is obviously player 1, so we
+    // skip the dialog for them.
     if (existingRoom.player2_name) {
+      if (authUser && existingRoom.host_user_id === authUser.id) {
+        setPendingRoom(existingRoom);
+        rejoinAs(1);
+        return;
+      }
       setPendingRoom(existingRoom);
       setStatus("pick_player");
       return;
@@ -1118,6 +1203,7 @@ export default function Game() {
     // the target has the authority to judge their own challenge).
     await applyScoreDelta(isCorrect ? 10 : -5, true);
     if (isCorrect) await awardStar();
+    if (isCorrect) sfx.match(); else sfx.miss();
   };
 
   const nextQuestion = async () => {
@@ -1232,12 +1318,30 @@ export default function Game() {
           they scroll back up. */}
       {room && (roomCode || room.room_code) && (
         <div className="absolute top-3 right-4 z-30 flex items-center gap-1.5">
-          <div className="pixel-border-sm bg-white/90 rounded px-3 py-1.5 lg:px-4 lg:py-2 text-center">
+          <button
+            onClick={async () => {
+              const code = roomCode || room.room_code;
+              const url = `${window.location.origin}?code=${code}`;
+              try {
+                if (navigator.share) {
+                  await navigator.share({ title: "Join my Soulbond game", text: `Room code ${code}`, url });
+                  return;
+                }
+              } catch {}
+              try {
+                await navigator.clipboard.writeText(url);
+                setAchievementToast("🔗 Link copied!");
+                setTimeout(() => setAchievementToast(null), 1500);
+              } catch {}
+            }}
+            className="pixel-border-sm bg-white/90 rounded px-3 py-1.5 lg:px-4 lg:py-2 text-center hover:bg-pink-light/30 transition"
+            title="Tap to share the link"
+          >
             <p className="text-[7px] lg:text-[9px] opacity-50">ROOM</p>
             <p className="text-[10px] lg:text-xs font-bold tracking-[0.2em]" style={{ color: "var(--pink-dark)" }}>
               {roomCode || room.room_code}
             </p>
-          </div>
+          </button>
           <button
             onClick={() => setSettingsOpen(true)}
             className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 transition-opacity"
@@ -1246,12 +1350,26 @@ export default function Game() {
             ⚙
           </button>
           <button
-            onClick={resetGame}
+            onClick={() => {
+              // Games in progress deserve a confirm — an accidental tap
+              // shouldn't kill 10+ minutes of play.
+              const inGame = ["playing", "revealing", "customizing", "selecting_topics"].includes(status);
+              if (inGame && !window.confirm("Leave this room? Your current progress in this game will pause.")) return;
+              resetGame();
+            }}
             className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 hover:bg-red-50 transition-opacity"
             title="Leave room"
           >
             x
           </button>
+        </div>
+      )}
+
+      {achievementToast && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
+          <div className="pixel-border-sm bg-white/95 rounded px-3 py-2 text-[10px] lg:text-xs animate-[starsPop_0.55s_ease-out]">
+            {achievementToast}
+          </div>
         </div>
       )}
 
@@ -1322,7 +1440,7 @@ export default function Game() {
             style={{ color: "var(--pink-dark)" }}
           >
             <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
-            {" Love Trang "}
+            {" Soulbond "}
             <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
           </h1>
           <p className="text-[8px] sm:text-[10px] lg:text-sm mt-2 opacity-70">
@@ -1331,11 +1449,113 @@ export default function Game() {
         </header>
       )}
 
+      {/* AUTH — sign in / sign up. Opt-in: only shown when the user
+          explicitly taps the sign-in button, so existing guest flow
+          stays untouched. */}
+      {status === "auth" && (
+        <AuthScreen
+          onAuthed={async () => {
+            const { data: { user } } = await supabase.auth.getUser();
+            const meta = user?.user_metadata as { seen_onboarding?: boolean } | undefined;
+            setStatus(meta?.seen_onboarding ? "lobby" : "onboarding");
+          }}
+          onGuest={() => setStatus("home")}
+        />
+      )}
+
+      {/* ONBOARDING — 4-slide intro. Shown on first login, also
+          accessible any time via the "how to play" link. Route back to
+          lobby if signed in, otherwise home. */}
+      {status === "onboarding" && (
+        <OnboardingScreen onDone={() => setStatus(authUser ? "lobby" : "home")} />
+      )}
+
+      {/* LOBBY — signed-in hub: past rooms + create/join. */}
+      {status === "lobby" && authUser && (
+        <LobbyScreen
+          user={authUser}
+          playerName={playerName}
+          onPlayerNameChange={setPlayerName}
+          mode={mode}
+          onModeChange={setMode}
+          onCreate={createRoom}
+          onJoinClick={() => { setError(""); setStatus("joining"); }}
+          onRejoin={async (id, code) => {
+            const { data: existing } = await supabase
+              .from("game_rooms")
+              .select("*")
+              .eq("id", id)
+              .single();
+            if (!existing) return;
+            setPendingRoom(existing as GameRoom);
+            setRoomCode(code);
+            setRoom(existing as GameRoom);
+            // Lobby rooms listed here were hosted by the current user,
+            // so whenever host_user_id matches they're player 1. Only
+            // fall through to pick_player for ambiguous edge cases
+            // (e.g. legacy rooms without host_user_id).
+            const isHost = authUser && existing.host_user_id === authUser.id;
+            if (isHost) {
+              setPlayerNumber(1);
+              setPlayerName(existing.player1_name || playerName);
+              setStatus(existing.status as GameStatus);
+              saveSession(existing.id, 1, code);
+            } else if (existing.player2_name) {
+              setStatus("pick_player");
+            } else {
+              setPlayerNumber(1);
+              setStatus(existing.status as GameStatus);
+              saveSession(existing.id, 1, code);
+            }
+          }}
+          onLogout={async () => {
+            await supabase.auth.signOut();
+            setStatus("home");
+          }}
+          onSeeOnboarding={() => setStatus("onboarding")}
+        />
+      )}
+
       {/* HOME */}
       {status === "home" && (
         <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 mb-auto">
           {/* Pixel art couple */}
           <div className="flex justify-center mb-6"><PixelHourglass /></div>
+
+          {/* Auth chip — signed in → shows name + logout; guest → sign
+              in link. Sits above the card so it's easy to find. */}
+          <div className="text-center text-[9px] lg:text-[10px]">
+            {authUser ? (
+              <span className="inline-flex items-center gap-2 pixel-border-sm bg-white/80 rounded px-2 py-1">
+                Signed in as{" "}
+                <b style={{ color: "var(--pink-dark)" }}>
+                  {(authUser.user_metadata as { display_name?: string } | undefined)?.display_name
+                    || authUser.email?.split("@")[0]}
+                </b>
+                <button
+                  onClick={async () => { await supabase.auth.signOut(); }}
+                  className="opacity-60 hover:opacity-100 underline"
+                >
+                  log out
+                </button>
+              </span>
+            ) : (
+              <div className="flex items-center justify-center gap-3">
+                <button
+                  onClick={() => setStatus("auth")}
+                  className="pixel-border-sm bg-white/80 rounded px-3 py-1"
+                >
+                  Sign in to save your account
+                </button>
+                <button
+                  onClick={() => setStatus("onboarding")}
+                  className="opacity-60 hover:opacity-100 underline"
+                >
+                  how to play
+                </button>
+              </div>
+            )}
+          </div>
 
           <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
             <input
@@ -1509,13 +1729,37 @@ export default function Game() {
                 ? "Send this code to your friend!"
                 : "Share this code with your partner!"}
             </p>
-            <div
-              className="pixel-border-sm bg-yellow/30 rounded py-4 px-6 text-2xl tracking-[0.4em] font-bold"
+            <button
+              onClick={async () => {
+                const url = `${window.location.origin}?code=${roomCode}`;
+                // Prefer native share sheet on mobile; fall back to
+                // clipboard copy + confirmation toast.
+                try {
+                  if (navigator.share) {
+                    await navigator.share({
+                      title: "Join my Soulbond game",
+                      text: `Join my room with code ${roomCode}`,
+                      url,
+                    });
+                    return;
+                  }
+                } catch {}
+                try {
+                  await navigator.clipboard.writeText(url);
+                  setAchievementToast("🔗 Link copied to clipboard!");
+                  setTimeout(() => setAchievementToast(null), 1800);
+                } catch {
+                  setError("Copy failed — share the code manually.");
+                  setTimeout(() => setError(""), 2500);
+                }
+              }}
+              className="w-full pixel-border-sm bg-yellow/30 rounded py-4 px-6 text-2xl tracking-[0.4em] font-bold hover:bg-yellow/50 transition"
               style={{ color: "var(--pink-dark)" }}
+              title="Tap to share / copy"
             >
               {roomCode}
-            </div>
-            <p className="text-[8px] opacity-60">Waiting for them to join...</p>
+            </button>
+            <p className="text-[8px] opacity-60">Tap the code to share · Waiting for them to join...</p>
             <div className="flex justify-center gap-1">
               <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
               <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
@@ -1799,18 +2043,21 @@ export default function Game() {
                 {room?.player1_name} & {room?.player2_name}
               </p>
               <p className="text-[9px] mt-2 opacity-70">Pick your topics!</p>
+              <p className="text-[7px] lg:text-[9px] mt-1 opacity-50">
+                Each topic has 100+ questions · you&apos;ll get 10 Qs + 5 surprise challenges
+              </p>
             </div>
 
             <div className="grid grid-cols-2 gap-3 lg:gap-4">
               {topics
-                .filter((topic) =>
-                  // Friends mode hides the romance + 18+ topics so the
-                  // picker only shows things that play well between
-                  // friends (food, travel, movies, lifestyle, etc.).
-                  (room?.mode ?? "couple") === "friends"
-                    ? topic.id !== "romance" && topic.id !== "adult18"
-                    : true,
-                )
+                .filter((topic) => {
+                  const isFriends = (room?.mode ?? "couple") === "friends";
+                  // Romance + 18+ are couple-only; Friendship is
+                  // friends-only. Everything else is universal.
+                  if (isFriends && (topic.id === "romance" || topic.id === "adult18")) return false;
+                  if (!isFriends && topic.id === "friendship") return false;
+                  return true;
+                })
                 .map((topic) => (
                 <button
                   key={topic.id}
@@ -1831,6 +2078,7 @@ export default function Game() {
                     {topic.id === "scenarios" && "🎭"}
                     {topic.id === "dreams" && "🌙"}
                     {topic.id === "adult18" && "🔥"}
+                    {topic.id === "friendship" && "🤝"}
                   </div>
                   {topic.name}
                 </button>
@@ -1998,6 +2246,18 @@ export default function Game() {
             <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 max-w-xl mx-auto w-full">
               <p className="text-[7px] lg:text-[9px] text-center tracking-[0.2em] mb-1" style={{ color: "var(--pink-dark)" }}>
                 {isDrawingChallenge ? "🎨 DRAWING CHALLENGE 🎨" : "⚡ PERSONAL CHALLENGE ⚡"}
+              </p>
+              {/* Role banner — immediately tells the user what they're
+                  expected to do so first-timers aren't confused about
+                  who draws / who guesses / who judges. */}
+              <p className="text-[8px] lg:text-[10px] text-center opacity-70 mb-2">
+                {isDrawingChallenge
+                  ? challengeTargetIsMe
+                    ? "You're the artist — draw the prompt below!"
+                    : "You're the guesser — wait for the drawing, then guess."
+                  : challengeTargetIsMe
+                    ? "This one's about you — type the honest answer."
+                    : "Guess your partner's answer — they'll judge how close you got."}
               </p>
               {/* In a drawing challenge the prompt is a secret — only the
                   artist (target) sees it; the guesser sees only the sketch. */}
@@ -2435,18 +2695,16 @@ export default function Game() {
               <p className="text-xs" style={{ color: "var(--pink-dark)" }}>
                 {room?.player1_name} & {room?.player2_name}
               </p>
-              {(room?.heart_score || 0) >= 80 && (
-                <p className="text-[10px]">Soulmates! You two are perfectly in sync!</p>
-              )}
-              {(room?.heart_score || 0) >= 60 && (room?.heart_score || 0) < 80 && (
-                <p className="text-[10px]">Great connection! You know each other well!</p>
-              )}
-              {(room?.heart_score || 0) >= 40 && (room?.heart_score || 0) < 60 && (
-                <p className="text-[10px]">Good start! Keep learning about each other!</p>
-              )}
-              {(room?.heart_score || 0) < 40 && (
-                <p className="text-[10px]">Opposites attract! Time for more date nights!</p>
-              )}
+              {(() => {
+                const hs = room?.heart_score || 0;
+                const friends = (room?.mode ?? "couple") === "friends";
+                let msg = "";
+                if (hs >= 80) msg = friends ? "Best-friend energy! You two are in full sync." : "Soulmates! You two are perfectly in sync!";
+                else if (hs >= 60) msg = friends ? "Solid friendship — you know each other well!" : "Great connection! You know each other well!";
+                else if (hs >= 40) msg = friends ? "Not bad — keep hanging out to level this up!" : "Good start! Keep learning about each other!";
+                else msg = friends ? "Plot twist duo! Time for more hangouts." : "Opposites attract! Time for more date nights!";
+                return <p className="text-[10px]">{msg}</p>;
+              })()}
               {(room?.total_score ?? 0) > 0 && (
                 <p className="text-[9px] opacity-70">
                   Room total: {room?.total_score} hearts across all games
@@ -2487,7 +2745,7 @@ export default function Game() {
 
       {/* Footer */}
       <footer className="pt-8 pb-4 text-center z-10">
-        <p className="text-[7px] opacity-40">Made with love by us ♥</p>
+        <p className="text-[7px] opacity-40">Made with love by Jack Hoang ♥</p>
       </footer>
     </div>
   );

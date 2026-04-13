@@ -23,4 +23,6 @@ drop policy if exists "room_furniture_all" on public.room_furniture;
 create policy "room_furniture_all" on public.room_furniture
   for all using (true) with check (true);
 
-alter publication supabase_realtime add table public.room_furniture;
+do $$ begin
+  execute 'alter publication supabase_realtime add table public.room_furniture';
+exception when duplicate_object then null; end $$;

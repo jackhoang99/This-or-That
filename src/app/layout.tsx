@@ -9,7 +9,7 @@ const pixelFont = Press_Start_2P({
 });
 
 export const metadata: Metadata = {
-  title: "Love Trang - Couples Game",
+  title: "Soulbond — Couples & Friends Game",
   description: "A cute pixel-art couples game to see how well you know each other!",
 };
 

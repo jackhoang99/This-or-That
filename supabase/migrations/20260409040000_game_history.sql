@@ -14,6 +14,7 @@ create table if not exists game_history (
 
 -- Allow public realtime + access for the same reason game_rooms does.
 alter table game_history enable row level security;
+drop policy if exists "Allow all on game_history" on game_history;
 create policy "Allow all on game_history" on game_history for all using (true) with check (true);
 
 -- Helpful index when fetching by name in the future.

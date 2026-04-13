@@ -19,7 +19,11 @@ create table if not exists challenge_answers (
 );
 
 alter table challenge_answers enable row level security;
+drop policy if exists "Allow all on challenge_answers" on challenge_answers;
 create policy "Allow all on challenge_answers" on challenge_answers for all using (true) with check (true);
 
-alter publication supabase_realtime add table challenge_answers;
+do $$ begin
+  execute 'alter publication supabase_realtime add table challenge_answers';
+exception when duplicate_object then null; end $$;
+
 alter table challenge_answers replica identity full;

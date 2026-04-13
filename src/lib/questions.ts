@@ -16,6 +16,7 @@ export const topics = [
   { id: "scenarios", name: "Scenarios", emoji: "pixel-scenario" },
   { id: "dreams", name: "Dreams & Future", emoji: "pixel-dream" },
   { id: "adult18", name: "18+ Spicy", emoji: "pixel-spicy" },
+  { id: "friendship", name: "Friendship", emoji: "pixel-friendship" },
 ];
 
 export const questions: Question[] = [
@@ -936,6 +937,38 @@ export const questions: Question[] = [
   { id: 898, topic: "adult18", question: "Most tempting snack in bed?", optionA: "Strawberries and something sweet", optionB: "Ice cubes and whipped cream" },
   { id: 899, topic: "adult18", question: "Favorite thing to hear in the dark?", optionA: "I've been thinking about you all day", optionB: "Don't stop" },
   { id: 900, topic: "adult18", question: "Our signature spicy memory?", optionA: "That one unforgettable night", optionB: "We're still writing it" },
+
+  // ===================== FRIENDSHIP (901-930) =====================
+  { id: 901, topic: "friendship", question: "Our ideal hangout vibe?", optionA: "Chill night in with snacks", optionB: "Going out somewhere new" },
+  { id: 902, topic: "friendship", question: "Who's more likely to text first?", optionA: "{p1}", optionB: "{p2}" },
+  { id: 903, topic: "friendship", question: "Group trip dynamic?", optionA: "Planner with the spreadsheet", optionB: "Go-with-the-flow navigator" },
+  { id: 904, topic: "friendship", question: "When we've got a problem?", optionA: "Vent it all out, then move on", optionB: "Brainstorm fixes together" },
+  { id: 905, topic: "friendship", question: "How we celebrate each other?", optionA: "Loud public hype", optionB: "Thoughtful private gesture" },
+  { id: 906, topic: "friendship", question: "Pick-a-night restaurant?", optionA: "Our go-to spot", optionB: "Try somewhere brand new" },
+  { id: 907, topic: "friendship", question: "Friendship fuel?", optionA: "Inside jokes nobody gets", optionB: "Sharing the same weird hobbies" },
+  { id: 908, topic: "friendship", question: "Who ruins surprises?", optionA: "{p1}", optionB: "{p2}" },
+  { id: 909, topic: "friendship", question: "Running late to plans?", optionA: "I text 'omw' from my bed", optionB: "I'm always there early" },
+  { id: 910, topic: "friendship", question: "Birthday gift style?", optionA: "Something handmade / personal", optionB: "Experience or outing together" },
+  { id: 911, topic: "friendship", question: "Bad day pick-me-up?", optionA: "Movie marathon + pizza", optionB: "Long walk and a real talk" },
+  { id: 912, topic: "friendship", question: "Karaoke duet pick?", optionA: "Cheesy pop bangers", optionB: "Throwback ballads" },
+  { id: 913, topic: "friendship", question: "Splitting the bill?", optionA: "Venmo to the cent", optionB: "We'll just take turns paying" },
+  { id: 914, topic: "friendship", question: "Group-chat archetype I am?", optionA: "The meme dealer", optionB: "The planner keeping us alive" },
+  { id: 915, topic: "friendship", question: "Who gets lost navigating?", optionA: "{p1}", optionB: "{p2}" },
+  { id: 916, topic: "friendship", question: "Our vibe at a party?", optionA: "Dancing with everyone", optionB: "Deep convo in the kitchen" },
+  { id: 917, topic: "friendship", question: "Advice style?", optionA: "Tell it like it is, no sugar", optionB: "Kind and reassuring first" },
+  { id: 918, topic: "friendship", question: "Biggest friendship love language?", optionA: "Quality time together", optionB: "Random texts / voice notes" },
+  { id: 919, topic: "friendship", question: "Road-trip snack duty?", optionA: "I pack the whole cooler", optionB: "I'll grab gas-station junk food" },
+  { id: 920, topic: "friendship", question: "If we started a business?", optionA: "Cute cafe / bakery", optionB: "Travel vlog / content duo" },
+  { id: 921, topic: "friendship", question: "Scariest situation to face together?", optionA: "Public speaking", optionB: "A haunted house" },
+  { id: 922, topic: "friendship", question: "Who cries at movies?", optionA: "{p1}", optionB: "{p2}" },
+  { id: 923, topic: "friendship", question: "Shared guilty pleasure?", optionA: "Reality TV / trash shows", optionB: "Over-analyzing everyone we know" },
+  { id: 924, topic: "friendship", question: "Favorite inside joke origin?", optionA: "Something mid-crisis", optionB: "Random food-court moment" },
+  { id: 925, topic: "friendship", question: "Gym buddy energy?", optionA: "I hype you up the whole set", optionB: "I silently judge your form" },
+  { id: 926, topic: "friendship", question: "If we won the lottery together?", optionA: "Split it cleanly, invest", optionB: "One huge trip, then figure it out" },
+  { id: 927, topic: "friendship", question: "Best way to tell secrets?", optionA: "Late-night voice call", optionB: "Whispered over coffee" },
+  { id: 928, topic: "friendship", question: "Friendship anniversary move?", optionA: "Matching tattoo / keepsake", optionB: "Annual tradition dinner" },
+  { id: 929, topic: "friendship", question: "Biggest friendship flex?", optionA: "We finish each other's sentences", optionB: "We've seen each other at rock bottom" },
+  { id: 930, topic: "friendship", question: "Friendship in one word?", optionA: "Chaos", optionB: "Comfort" },
 ];
 
 export function getQuestionsByTopic(topicId: string): Question[] {
