@@ -1438,7 +1438,11 @@ export default function Game() {
         <div className="w-full max-w-sm lg:max-w-md space-y-6 z-10 text-center my-auto">
           <div className="pixel-border bg-white/90 rounded-lg p-6 lg:p-8 space-y-5 lg:space-y-6">
             <div className="text-3xl heartbeat">💌</div>
-            <p className="text-[10px]">Share this code with your partner!</p>
+            <p className="text-[10px]">
+              {(room?.mode ?? mode) === "friends"
+                ? "Send this code to your friend!"
+                : "Share this code with your partner!"}
+            </p>
             <div
               className="pixel-border-sm bg-yellow/30 rounded py-4 px-6 text-2xl tracking-[0.4em] font-bold"
               style={{ color: "var(--pink-dark)" }}
