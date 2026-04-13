@@ -26,8 +26,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${pixelFont.variable} h-full`}>
-      <body className="min-h-full flex flex-col" style={{ fontFamily: "var(--font-pixel), monospace" }}>
+    <html lang="en" className={pixelFont.variable}>
+      <body style={{ fontFamily: "var(--font-pixel), monospace" }}>
         {children}
       </body>
     </html>
