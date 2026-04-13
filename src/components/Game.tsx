@@ -2299,11 +2299,11 @@ export default function Game() {
 
       {/* FINISHED */}
       {status === "finished" && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 text-center">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 text-center lg:my-auto">
           <Confetti active={(room?.heart_score || 0) >= 70} />
 
           <div className="pixel-border bg-white/90 rounded-lg p-6 lg:p-8 space-y-5 lg:space-y-6">
-            <PixelHeart percentage={room?.heart_score || 0} animClass="heartbeat" tier={room?.room_tier ?? 1} />
+            <PixelHeart percentage={room?.heart_score || 0} animClass="heartbeat" tier={room?.room_tier ?? 1} size="large" />
 
             <div className="space-y-2">
               <p className="text-xs" style={{ color: "var(--pink-dark)" }}>
