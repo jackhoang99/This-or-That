@@ -1289,9 +1289,24 @@ export default function Game() {
               className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream focus:outline-none focus:border-pink"
             />
 
-            {/* Mode toggle — Couple keeps every topic; Friends hides the
-                Romance + 18+ topics from the picker. The host's choice
-                propagates to the partner via the room row. */}
+            {/* Join first — if a friend already shared a code, this is
+                the most common path and they don't need to pick a mode
+                (the host already did). */}
+            <button
+              onClick={() => { setError(""); setStatus("joining"); }}
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
+            >
+              Join Room
+            </button>
+
+            <div className="flex items-center gap-2 text-[8px] lg:text-[10px] opacity-50">
+              <div className="flex-1 h-px bg-pink-dark/30" />
+              <span>or start a new room</span>
+              <div className="flex-1 h-px bg-pink-dark/30" />
+            </div>
+
+            {/* Mode toggle is grouped with Create Room since only the
+                host's choice matters; the joiner inherits it. */}
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => setMode("couple")}
@@ -1316,13 +1331,6 @@ export default function Game() {
               className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-pink text-white rounded"
             >
               Create Room
-            </button>
-
-            <button
-              onClick={() => { setError(""); setStatus("joining"); }}
-              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
-            >
-              Join Room
             </button>
           </div>
 
@@ -1492,7 +1500,7 @@ export default function Game() {
           <div className="w-full max-w-md lg:max-w-3xl space-y-3 z-10">
             <div className="text-center">
               <p className="text-[9px] lg:text-xs" style={{ color: "var(--pink-dark)" }}>
-                Connecting Love...
+                {(room?.mode ?? mode) === "friends" ? "Squad Up..." : "Connecting Love..."}
               </p>
               <p className="text-[7px] lg:text-[10px] opacity-60 mt-0.5">
                 Mix &amp; match — character, hair, shirt, pants, hat!
