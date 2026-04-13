@@ -20,6 +20,7 @@ import TreasureRoom from "./TreasureRoom";
 import SettingsMenu from "./SettingsMenu";
 import DrawingCanvas, { DrawingCanvasHandle } from "./DrawingCanvas";
 import GameAnswersModal from "./GameAnswersModal";
+import Store from "./Store";
 import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
 import SpriteAvatar, { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
 
@@ -35,6 +36,7 @@ interface GameRoom {
   mode?: "couple" | "friends";
   room_tier?: number;
   total_score?: number;
+  stars?: number;
   played_question_ids?: number[];
   played_challenge_ids?: number[];
   current_question: number;
@@ -133,6 +135,7 @@ export default function Game() {
   const [challengeJudgment, setChallengeJudgment] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [answersOpen, setAnswersOpen] = useState(false);
+  const [storeOpen, setStoreOpen] = useState(false);
   const [tierUpBanner, setTierUpBanner] = useState<number | null>(null);
   const [mode, setMode] = useState<"couple" | "friends">("couple");
 
@@ -598,6 +601,16 @@ export default function Game() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isChallenge, challengeJudgment, myChallengeAnswer, partnerChallengeAnswer]);
 
+  // Award one star to the shared room wallet whenever the couple matches
+  // (or correctly judges a personal/drawing challenge). Stars are spent
+  // in the Store to buy furniture for each player's room.
+  const awardStar = async () => {
+    if (!room) return;
+    const newStars = (room.stars ?? 0) + 1;
+    setRoom((prev) => (prev ? { ...prev, stars: newStars } : prev));
+    await supabase.from("game_rooms").update({ stars: newStars }).eq("id", room.id);
+  };
+
   // Tiered gift pools — each tier unlocks a fancier set of presents.
   const TREASURE_TIERS: string[][] = [
     ["🎁", "🎀", "🍰", "🌸"],
@@ -675,6 +688,7 @@ export default function Game() {
       // Match = +10, miss = -5. When the bar hits 100 the tier increments
       // and a treasure drops (handled by applyScoreDelta).
       applyScoreDelta(isMatch ? 10 : -5, playerNumber === 1);
+      if (isMatch && playerNumber === 1) awardStar();
 
       setTimeout(() => {
         setHeartAnim("");
@@ -1100,6 +1114,7 @@ export default function Game() {
     // "only player 1 writes score" invariant is relaxed here because only
     // the target has the authority to judge their own challenge).
     await applyScoreDelta(isCorrect ? 10 : -5, true);
+    if (isCorrect) await awardStar();
   };
 
   const nextQuestion = async () => {
@@ -1204,6 +1219,13 @@ export default function Game() {
             </p>
           </div>
           <button
+            onClick={() => setStoreOpen(true)}
+            className="pixel-border-sm bg-white/90 rounded h-7 flex items-center justify-center px-2 text-[9px] opacity-80 hover:opacity-100 transition-opacity gap-1"
+            title={`Store — ${room?.stars ?? 0} stars`}
+          >
+            🏪 <span className="font-bold" style={{ color: "var(--pink-dark)" }}>{room?.stars ?? 0}⭐</span>
+          </button>
+          <button
             onClick={() => setSettingsOpen(true)}
             className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 transition-opacity"
             title="Settings"
@@ -1240,6 +1262,15 @@ export default function Game() {
           player2Name={room.player2_name}
           totalScore={room.total_score ?? 0}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {storeOpen && room && (
+        <Store
+          roomId={room.id}
+          playerNumber={playerNumber}
+          stars={room.stars ?? 0}
+          onClose={() => setStoreOpen(false)}
         />
       )}
 
