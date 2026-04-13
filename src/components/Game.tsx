@@ -1750,7 +1750,7 @@ export default function Game() {
 
       {/* PLAYING */}
       {status === "playing" && (currentQuestion || currentChallenge) && room && (
-        <div className="w-full max-w-sm lg:max-w-xl mx-auto space-y-2 lg:space-y-3 z-10">
+        <div className="w-full max-w-sm lg:max-w-5xl mx-auto space-y-2 lg:space-y-3 z-10">
           {/* Love-journey bar — lifted to the top and scaled up so it's the
               dominant element instead of being squeezed between the rooms. */}
           <div className="flex flex-col items-center">
@@ -1758,9 +1758,10 @@ export default function Game() {
             <span className="text-[8px] lg:text-xs opacity-60 mt-1">Q {questionNumber}/{totalQuestions}</span>
           </div>
 
-          {/* Stacked layout on every breakpoint — matches the mobile design
-              even on desktop (the user prefers the compact centered look). */}
-          <div className="space-y-2 lg:space-y-3">
+          {/* Mobile = stacked single column. Desktop = two columns: rooms
+              on the left, question/challenge card on the right, so the
+              whole game fits in one viewport without scrolling. */}
+          <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:items-start">
           {/* Two rooms side-by-side. */}
           <div className="grid grid-cols-2 gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
             <div className="flex flex-col">
@@ -1912,10 +1913,18 @@ export default function Game() {
                       <DrawingCanvas ref={drawingCanvasRef} />
                       <div className="flex gap-2">
                         <button
+                          onClick={() => drawingCanvasRef.current?.undo()}
+                          className="pixel-btn flex-1 py-2 text-[10px] bg-cream rounded"
+                          title="Undo last stroke"
+                        >
+                          ↶ Undo
+                        </button>
+                        <button
                           onClick={() => drawingCanvasRef.current?.clear()}
                           className="pixel-btn flex-1 py-2 text-[10px] bg-gray-200 rounded"
+                          title="Clear the whole drawing"
                         >
-                          Clear
+                          Clear all
                         </button>
                         <button
                           onClick={() => {
@@ -1924,7 +1933,7 @@ export default function Game() {
                               submitChallengeAnswer(data);
                             }
                           }}
-                          className="pixel-btn flex-1 py-2 text-[10px] bg-pink text-white rounded"
+                          className="pixel-btn flex-[2] py-2 text-[10px] bg-pink text-white rounded"
                         >
                           Submit drawing
                         </button>
@@ -2151,10 +2160,12 @@ export default function Game() {
 
       {/* REVEALING */}
       {status === "revealing" && (currentQuestion || currentChallenge) && room && (
-        <div className="w-full max-w-sm lg:max-w-2xl mx-auto space-y-2 lg:space-y-3 z-10">
+        <div className="w-full max-w-sm lg:max-w-5xl mx-auto space-y-2 lg:space-y-3 z-10">
           <div className="flex flex-col items-center">
             <PixelHeart percentage={room?.heart_score ?? 10} animClass={heartAnim} size="large" tier={room?.room_tier ?? 1} />
           </div>
+          {/* Mobile = stacked. Desktop = rooms left, reveal card right. */}
+          <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:items-start">
           {/* Two rooms side-by-side (with speech bubbles). */}
           <div className="grid grid-cols-2 gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
             <div className="flex flex-col">
@@ -2272,6 +2283,7 @@ export default function Game() {
                 </p>
               )}
             </div>
+          </div>
           </div>
 
           <Confetti active={showConfetti} />

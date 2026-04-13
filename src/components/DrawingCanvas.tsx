@@ -5,7 +5,9 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 export interface DrawingCanvasHandle {
   toDataURL: () => string;
   clear: () => void;
+  undo: () => void;
   isEmpty: () => boolean;
+  hasStrokes: () => boolean;
 }
 
 interface Props {
@@ -14,48 +16,84 @@ interface Props {
   disabled?: boolean;
 }
 
-// Minimal freehand sketching surface. Uses pointer events so it works on
-// mouse, touch, and stylus. Strokes are stored as connected line segments
-// on a plain 2D context — we don't need anything fancier than pencil +
-// clear for charades-style prompts.
+interface Point {
+  x: number;
+  y: number;
+}
+
+// Freehand sketching surface. Each completed stroke is kept in memory as
+// an array of points so we can support an undo (drop the latest stroke
+// and redraw everything from scratch) instead of just a destructive
+// "clear all". A thinner brush + slightly larger canvas makes finer
+// drawings easier than the original 3px / 280×200 setup.
 const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function DrawingCanvas(
-  { width = 280, height = 200, disabled = false },
+  { width = 320, height = 220, disabled = false },
   ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
-  const emptyRef = useRef(true);
+  const strokesRef = useRef<Point[][]>([]);
+  const currentStrokeRef = useRef<Point[]>([]);
   const [, setTick] = useState(0);
+
+  const setupCtx = (ctx: CanvasRenderingContext2D) => {
+    ctx.strokeStyle = "#4a3548";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+  };
+
+  const paintBackground = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+  };
+
+  const redrawAll = () => {
+    const c = canvasRef.current;
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    paintBackground(ctx, c.width, c.height);
+    setupCtx(ctx);
+    for (const stroke of strokesRef.current) {
+      if (stroke.length === 0) continue;
+      ctx.beginPath();
+      ctx.moveTo(stroke[0].x, stroke[0].y);
+      for (let i = 1; i < stroke.length; i++) ctx.lineTo(stroke[i].x, stroke[i].y);
+      // Single-tap dot — give it a visible nub.
+      if (stroke.length === 1) ctx.lineTo(stroke[0].x + 0.1, stroke[0].y + 0.1);
+      ctx.stroke();
+    }
+  };
 
   useEffect(() => {
     const c = canvasRef.current;
     if (!c) return;
     const ctx = c.getContext("2d");
     if (!ctx) return;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.strokeStyle = "#4a3548";
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
+    paintBackground(ctx, c.width, c.height);
+    setupCtx(ctx);
   }, [width, height]);
 
   useImperativeHandle(ref, () => ({
     toDataURL: () => canvasRef.current?.toDataURL("image/png") ?? "",
     clear: () => {
-      const c = canvasRef.current;
-      if (!c) return;
-      const ctx = c.getContext("2d");
-      if (!ctx) return;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, c.width, c.height);
-      emptyRef.current = true;
+      strokesRef.current = [];
+      currentStrokeRef.current = [];
+      redrawAll();
       setTick((t) => t + 1);
     },
-    isEmpty: () => emptyRef.current,
+    undo: () => {
+      if (strokesRef.current.length === 0) return;
+      strokesRef.current.pop();
+      redrawAll();
+      setTick((t) => t + 1);
+    },
+    isEmpty: () => strokesRef.current.length === 0,
+    hasStrokes: () => strokesRef.current.length > 0,
   }));
 
-  const pointAt = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const pointAt = (e: React.PointerEvent<HTMLCanvasElement>): Point => {
     const c = canvasRef.current!;
     const rect = c.getBoundingClientRect();
     return {
@@ -70,8 +108,10 @@ const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function DrawingCan
     const c = canvasRef.current!;
     c.setPointerCapture(e.pointerId);
     const ctx = c.getContext("2d")!;
+    setupCtx(ctx);
     const p = pointAt(e);
     drawingRef.current = true;
+    currentStrokeRef.current = [p];
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
   };
@@ -80,13 +120,20 @@ const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function DrawingCan
     if (!drawingRef.current || disabled) return;
     const ctx = canvasRef.current!.getContext("2d")!;
     const p = pointAt(e);
+    currentStrokeRef.current.push(p);
     ctx.lineTo(p.x, p.y);
     ctx.stroke();
-    emptyRef.current = false;
   };
 
   const onUp = () => {
+    if (!drawingRef.current) return;
     drawingRef.current = false;
+    if (currentStrokeRef.current.length > 0) {
+      strokesRef.current.push(currentStrokeRef.current);
+      currentStrokeRef.current = [];
+      // Re-render once so single-tap dots become visible nubs.
+      redrawAll();
+    }
     setTick((t) => t + 1);
   };
 
