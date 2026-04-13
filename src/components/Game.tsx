@@ -134,33 +134,6 @@ export default function Game() {
   const [answersOpen, setAnswersOpen] = useState(false);
   const [tierUpBanner, setTierUpBanner] = useState<number | null>(null);
 
-  // Lock both html and body scroll while in the active game so the page
-  // can't scroll at all (iOS uses the html element as the scroll root, so
-  // locking only body leaves a residual scroll). Also constrain heights
-  // so nothing overflows the viewport during keyboard interactions.
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const lock = status === "playing" || status === "revealing";
-    const html = document.documentElement;
-    const body = document.body;
-    if (lock) {
-      html.style.overflow = "hidden";
-      body.style.overflow = "hidden";
-      html.style.height = "100%";
-      body.style.height = "100%";
-    } else {
-      html.style.overflow = "";
-      body.style.overflow = "";
-      html.style.height = "";
-      body.style.height = "";
-    }
-    return () => {
-      html.style.overflow = "";
-      body.style.overflow = "";
-      html.style.height = "";
-      body.style.height = "";
-    };
-  }, [status]);
   const [customizeTab, setCustomizeTab] = useState<
     "body" | "hair" | "shirt" | "pants" | "hat" | "room" | "pet"
   >("body");
