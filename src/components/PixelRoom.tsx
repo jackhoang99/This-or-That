@@ -1290,16 +1290,26 @@ interface PixelRoomProps {
   /** Starter decor pieces the player has chosen to hide: any of
    *  "window", "painting", "bookshelf", "bed", "desk", "rug". */
   hiddenDecor?: string[];
+  /** Edit mode — if provided, each starter decor group becomes tappable
+   *  and calling the callback with its id toggles visibility. */
+  onStarterClick?: (id: string) => void;
 }
 
 // 80x70 viewBox — each unit is one "pixel"; image-rendering: pixelated keeps it crisp.
 export default function PixelRoom({
-  themeId, petId, gender, hairIdx, shirtIdx, pantsIdx, hatIdx, playerName, isMe, speechText, speechTone, hideNameTag, heartScore = 0, hiddenDecor = [],
+  themeId, petId, gender, hairIdx, shirtIdx, pantsIdx, hatIdx, playerName, isMe, speechText, speechTone, hideNameTag, heartScore = 0, hiddenDecor = [], onStarterClick,
 }: PixelRoomProps) {
   const theme = getRoomTheme(themeId);
   const dark = "#3d2818";
   const hidden = new Set(hiddenDecor);
   const show = (id: string) => !hidden.has(id);
+  const starterProps = (id: string) =>
+    onStarterClick
+      ? {
+          onClick: () => onStarterClick(id),
+          style: { cursor: "pointer" as const },
+        }
+      : {};
 
   // Milestone unlocks — each tier reveals a new decoration in the room.
   // heart_score is 0..100, which maps to 0..1000 "Love Journey points".
@@ -1345,7 +1355,7 @@ export default function PixelRoom({
         ))}
 
         {/* WINDOW */}
-        {show("window") && <g>
+        {show("window") && <g {...starterProps("window")}>
           {/* sky */}
           <rect x="14" y="4" width="20" height="14" fill="#6dc1ed" />
           {/* grass strip */}
@@ -1372,7 +1382,7 @@ export default function PixelRoom({
         </g>}
 
         {/* HEART PICTURE FRAME */}
-        {show("painting") && <g>
+        {show("painting") && <g {...starterProps("painting")}>
           <rect x="42" y="6" width="14" height="12" fill="#8b4513" />
           <rect x="43" y="7" width="12" height="10" fill="#fff5e1" />
           <rect x="46" y="9" width="2" height="1" fill="#ff6b9d" />
@@ -1386,7 +1396,7 @@ export default function PixelRoom({
         </g>}
 
         {/* BOOKSHELF */}
-        {show("bookshelf") && <g>
+        {show("bookshelf") && <g {...starterProps("bookshelf")}>
           <rect x="62" y="4" width="14" height="22" fill="#5d2f0a" />
           <rect x="62" y="9" width="14" height="1" fill="#3d1a05" />
           <rect x="62" y="15" width="14" height="1" fill="#3d1a05" />
@@ -1417,7 +1427,7 @@ export default function PixelRoom({
         </g>}
 
         {/* BED */}
-        {show("bed") && <g>
+        {show("bed") && <g {...starterProps("bed")}>
           {/* frame */}
           <rect x="4" y="32" width="26" height="26" fill={theme.bedFrame} />
           {/* mattress */}
@@ -1445,7 +1455,7 @@ export default function PixelRoom({
         </g>}
 
         {/* DESK */}
-        {show("desk") && <g>
+        {show("desk") && <g {...starterProps("desk")}>
           {/* monitor */}
           <rect x="56" y="28" width="14" height="10" fill="#1a1a1a" />
           <rect x="57" y="29" width="12" height="8" fill="#5fa8d3" />
@@ -1468,7 +1478,7 @@ export default function PixelRoom({
         </g>}
 
         {/* RUG */}
-        {show("rug") && <g>
+        {show("rug") && <g {...starterProps("rug")}>
           <rect x="30" y="55" width="24" height="14" fill={theme.rug} />
           <rect x="32" y="56" width="20" height="12" fill={theme.rugAccent} />
           <rect x="33" y="57" width="18" height="10" fill={theme.rug} opacity="0.4" />

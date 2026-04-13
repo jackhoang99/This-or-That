@@ -497,8 +497,10 @@ export default function Store({
             >
               {/* The actual pixel bedroom (theme + character + pet) sits
                   underneath as the backdrop so users decorate inside
-                  their real room, not a blank rectangle. */}
-              <div className="pointer-events-none">
+                  their real room, not a blank rectangle. In Edit mode
+                  the starter decor (window, bookshelf, etc.) becomes
+                  tap-to-hide directly from the room. */}
+              <div className={tab === "buy" ? "pointer-events-none" : ""}>
                 <PixelRoom
                   themeId={themeId}
                   petId={petId}
@@ -512,6 +514,18 @@ export default function Store({
                   hideNameTag
                   heartScore={heartScore}
                   hiddenDecor={hiddenDecor}
+                  onStarterClick={
+                    tab === "edit"
+                      ? async (id) => {
+                          const next = hiddenDecor.includes(id)
+                            ? hiddenDecor.filter((x) => x !== id)
+                            : [...hiddenDecor, id];
+                          const col = playerNumber === 1 ? "player1_hidden_decor" : "player2_hidden_decor";
+                          onPatch({ [col]: next });
+                          await supabase.from("game_rooms").update({ [col]: next }).eq("id", roomId);
+                        }
+                      : undefined
+                  }
                 />
               </div>
               {placedItems.map((it) => {
