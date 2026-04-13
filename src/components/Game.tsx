@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { supabase } from "@/lib/supabase";
 import { topics, getRandomQuestions, Question } from "@/lib/questions";
 import {
@@ -1188,31 +1189,38 @@ export default function Game() {
       <FloatingHearts />
       <PixelClouds />
 
-      {/* Room code top-right */}
-      {room && (roomCode || room.room_code) && (
-        <div className="fixed top-3 right-4 z-20 flex items-center gap-1.5">
-          <div className="pixel-border-sm bg-white/90 rounded px-3 py-1.5 lg:px-4 lg:py-2 text-center">
-            <p className="text-[7px] lg:text-[9px] opacity-50">ROOM</p>
-            <p className="text-[10px] lg:text-xs font-bold tracking-[0.2em]" style={{ color: "var(--pink-dark)" }}>
-              {roomCode || room.room_code}
-            </p>
-          </div>
-          <button
-            onClick={() => setSettingsOpen(true)}
-            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 transition-opacity"
-            title="Settings"
-          >
-            ⚙
-          </button>
-          <button
-            onClick={resetGame}
-            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 hover:bg-red-50 transition-opacity"
-            title="Leave room"
-          >
-            x
-          </button>
-        </div>
-      )}
+      {/* Room code + settings + leave cluster — portaled to <body> so it's
+          a direct child of the document and `position: fixed` reliably
+          pins it to the viewport. (Some ancestor utilities can otherwise
+          turn fixed into a containing-block-relative position on Safari
+          and Chromium, making the cluster scroll with the page.) */}
+      {room && (roomCode || room.room_code) && typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed top-3 right-4 z-50 flex items-center gap-1.5">
+            <div className="pixel-border-sm bg-white/90 rounded px-3 py-1.5 lg:px-4 lg:py-2 text-center">
+              <p className="text-[7px] lg:text-[9px] opacity-50">ROOM</p>
+              <p className="text-[10px] lg:text-xs font-bold tracking-[0.2em]" style={{ color: "var(--pink-dark)" }}>
+                {roomCode || room.room_code}
+              </p>
+            </div>
+            <button
+              onClick={() => setSettingsOpen(true)}
+              className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 transition-opacity"
+              title="Settings"
+            >
+              ⚙
+            </button>
+            <button
+              onClick={resetGame}
+              className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 hover:bg-red-50 transition-opacity"
+              title="Leave room"
+            >
+              x
+            </button>
+          </div>,
+          document.body,
+        )
+      }
 
       {tierUpBanner !== null && (
         <div className="fixed inset-0 z-40 flex items-center justify-center pointer-events-none">
