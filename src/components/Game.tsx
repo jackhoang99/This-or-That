@@ -1272,7 +1272,7 @@ export default function Game() {
 
       {/* HOME */}
       {status === "home" && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 my-auto">
           {/* Pixel art couple */}
           <div className="flex justify-center mb-6"><PixelHourglass /></div>
 
@@ -1309,7 +1309,7 @@ export default function Game() {
 
       {/* CREATING */}
       {status === "creating" && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 my-auto">
           <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
             <p className="text-[10px] lg:text-sm text-center">Enter your name to create a game room!</p>
             <input
@@ -1339,7 +1339,7 @@ export default function Game() {
 
       {/* JOINING */}
       {status === "joining" && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 my-auto">
           <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
             <p className="text-[10px] lg:text-sm text-center">Enter the room code from your partner!</p>
             <input
@@ -1377,7 +1377,7 @@ export default function Game() {
 
       {/* PICK PLAYER (rejoin) */}
       {status === "pick_player" && pendingRoom && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 my-auto">
           <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
             <div className="text-center">
               <div className="text-3xl mb-2">👋</div>
@@ -1410,7 +1410,7 @@ export default function Game() {
 
       {/* WAITING FOR PARTNER */}
       {status === "waiting" && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-6 z-10 text-center">
+        <div className="w-full max-w-sm lg:max-w-md space-y-6 z-10 text-center my-auto">
           <div className="pixel-border bg-white/90 rounded-lg p-6 lg:p-8 space-y-5 lg:space-y-6">
             <div className="text-3xl heartbeat">💌</div>
             <p className="text-[10px]">Share this code with your partner!</p>
@@ -2299,7 +2299,7 @@ export default function Game() {
 
       {/* FINISHED */}
       {status === "finished" && (
-        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 text-center lg:my-auto">
+        <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 text-center my-auto">
           <Confetti active={(room?.heart_score || 0) >= 70} />
 
           <div className="pixel-border bg-white/90 rounded-lg p-6 lg:p-8 space-y-5 lg:space-y-6">
