@@ -1814,7 +1814,7 @@ export default function Game() {
 
           {/* Regular question card */}
           {!isChallenge && currentQuestion && (
-            <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 max-w-md mx-auto w-full">
+            <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 max-w-xl mx-auto w-full">
               <p className="text-[9px] sm:text-[10px] lg:text-sm text-center leading-snug mb-3">
                 {currentQuestion.question}
               </p>
@@ -1886,7 +1886,7 @@ export default function Game() {
 
           {/* Challenge card — free-text guess + judge UI */}
           {isChallenge && currentChallenge && (
-            <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 max-w-md mx-auto w-full">
+            <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 max-w-xl mx-auto w-full">
               <p className="text-[7px] lg:text-[9px] text-center tracking-[0.2em] mb-1" style={{ color: "var(--pink-dark)" }}>
                 {isDrawingChallenge ? "🎨 DRAWING CHALLENGE 🎨" : "⚡ PERSONAL CHALLENGE ⚡"}
               </p>
@@ -1969,6 +1969,10 @@ export default function Game() {
                         maxLength={50}
                         placeholder="What did they draw?"
                         className="w-full px-3 py-2 text-[10px] lg:text-xs pixel-border-sm rounded bg-cream focus:outline-none"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="off"
+                        spellCheck={false}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
                         }}
@@ -2057,12 +2061,12 @@ export default function Game() {
                     maxLength={50}
                     placeholder={challengeTargetIsMe ? "Type your answer..." : `Guess ${currentChallenge.target === 1 ? room?.player1_name : room?.player2_name}'s answer...`}
                     className="w-full px-3 py-2 text-[10px] lg:text-xs pixel-border-sm rounded bg-cream focus:outline-none"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
-                    }}
-                    onFocus={(e) => {
-                      const el = e.currentTarget;
-                      setTimeout(() => el.scrollIntoView({ block: "start", behavior: "smooth" }), 250);
                     }}
                   />
                   <button
@@ -2214,7 +2218,7 @@ export default function Game() {
             </div>
           </div>
 
-          <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 space-y-3 lg:space-y-4 reveal-anim max-w-md mx-auto w-full">
+          <div className="pixel-border bg-white/90 rounded-lg p-3 lg:p-6 space-y-3 lg:space-y-4 reveal-anim max-w-xl mx-auto w-full">
             {/* Result banner */}
             <div className={`text-center py-2 lg:py-3 rounded ${roundResult === "match" ? "bg-pink/20" : "bg-purple/20"}`}>
               <div className="text-2xl lg:text-3xl mb-1">
