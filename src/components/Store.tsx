@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import FurnitureSprite from "./FurnitureSprite";
+import SpriteSheetPicker from "./SpriteSheetPicker";
 import PixelRoom, { ROOM_THEMES, PETS, PetSprite } from "./PixelRoom";
 import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
 import { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
@@ -44,20 +45,29 @@ const CATALOG: CatalogItem[] = [
   { id: "sofa_green", name: "Green Sofa", price: 13 },
   { id: "sofa_blue", name: "Blue Sofa", price: 13 },
   { id: "arcade", name: "Arcade", price: 22 },
-  // ---- Gamer Pixel Pack tiles (rendered from /public/furniture-pack.png).
-  // Add the PNG to /public to make these visible in the catalog.
+  // ---- Gamer Pixel Pack tiles (rendered from /public/GamerPixelPack.png) ----
+  { id: "sheet_heart",       name: "Heart",          price: 1 },
+  { id: "sheet_diamond",     name: "Gem",            price: 2 },
+  { id: "sheet_icecream",    name: "Ice Cream",      price: 2 },
+  { id: "sheet_lamp_short",  name: "Table Lamp",     price: 4 },
+  { id: "sheet_floor_lamp",  name: "Floor Lamp",     price: 6 },
+  { id: "sheet_cactus",      name: "Cactus",         price: 5 },
+  { id: "sheet_plant_potted",name: "Potted Plant",   price: 5 },
+  { id: "sheet_plant_tall",  name: "Tall Plant",     price: 7 },
+  { id: "sheet_console",     name: "Game Console",   price: 9 },
+  { id: "sheet_chest",       name: "Treasure Chest", price: 10 },
+  { id: "sheet_boat",        name: "Boat",           price: 12 },
+  { id: "sheet_tv_red",      name: "TV (Red)",       price: 11 },
+  { id: "sheet_tv_brown",    name: "TV (Brown)",     price: 11 },
+  { id: "sheet_tv_green",    name: "TV (Green)",     price: 11 },
+  { id: "sheet_tv_blue",     name: "TV (Blue)",      price: 11 },
+  { id: "sheet_tv_stand",    name: "TV on Stand",    price: 13 },
+  { id: "sheet_bench_red",   name: "Bench",          price: 8 },
+  { id: "sheet_petbed_red",  name: "Pet Bed",        price: 6 },
   { id: "sheet_sofa_red",    name: "Red Sofa HD",    price: 14 },
   { id: "sheet_sofa_brown",  name: "Brown Sofa HD",  price: 14 },
   { id: "sheet_sofa_green",  name: "Green Sofa HD",  price: 14 },
   { id: "sheet_sofa_blue",   name: "Blue Sofa HD",   price: 14 },
-  { id: "sheet_tv_stand",    name: "HD TV",          price: 13 },
-  { id: "sheet_arcade",      name: "Arcade Cabinet", price: 24 },
-  { id: "sheet_console",     name: "Game Console",   price: 10 },
-  { id: "sheet_floor_lamp",  name: "Floor Lamp",     price: 7 },
-  { id: "sheet_cactus",      name: "Cactus",         price: 5 },
-  { id: "sheet_plant_tall",  name: "Tall Plant",     price: 6 },
-  { id: "sheet_speakers",    name: "Speakers",       price: 5 },
-  { id: "sheet_keyboard",    name: "Keyboard",       price: 4 },
 ];
 
 interface FurnitureRow {
@@ -123,6 +133,7 @@ export default function Store({
   const [tab, setTab] = useState<"buy" | "edit">("buy");
   const [pendingStarter, setPendingStarter] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => setWallet(stars), [stars]);
@@ -314,6 +325,15 @@ export default function Store({
             🏪 Store
           </h2>
           <div className="flex items-center gap-3">
+            {process.env.NODE_ENV !== "production" && (
+              <button
+                onClick={() => setPickerOpen(true)}
+                className="text-[10px] opacity-60 hover:opacity-100"
+                title="Sprite sheet coordinate picker (dev only)"
+              >
+                🎯
+              </button>
+            )}
             <span className="text-[10px] lg:text-xs font-bold" style={{ color: "var(--pink-dark)" }}>
               {wallet} ⭐
             </span>
@@ -722,6 +742,7 @@ export default function Store({
           </div>
         </div>
       </div>
+      {pickerOpen && <SpriteSheetPicker onClose={() => setPickerOpen(false)} />}
     </div>
   );
 }
