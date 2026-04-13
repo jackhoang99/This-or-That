@@ -134,15 +134,31 @@ export default function Game() {
   const [answersOpen, setAnswersOpen] = useState(false);
   const [tierUpBanner, setTierUpBanner] = useState<number | null>(null);
 
-  // Lock body scroll while in the active game (playing / revealing) so
-  // tapping the personal-challenge input on mobile doesn't make iOS
-  // scroll the page down past the content into empty space.
+  // Lock both html and body scroll while in the active game so the page
+  // can't scroll at all (iOS uses the html element as the scroll root, so
+  // locking only body leaves a residual scroll). Also constrain heights
+  // so nothing overflows the viewport during keyboard interactions.
   useEffect(() => {
     if (typeof document === "undefined") return;
     const lock = status === "playing" || status === "revealing";
-    document.body.style.overflow = lock ? "hidden" : "";
+    const html = document.documentElement;
+    const body = document.body;
+    if (lock) {
+      html.style.overflow = "hidden";
+      body.style.overflow = "hidden";
+      html.style.height = "100%";
+      body.style.height = "100%";
+    } else {
+      html.style.overflow = "";
+      body.style.overflow = "";
+      html.style.height = "";
+      body.style.height = "";
+    }
     return () => {
-      document.body.style.overflow = "";
+      html.style.overflow = "";
+      body.style.overflow = "";
+      html.style.height = "";
+      body.style.height = "";
     };
   }, [status]);
   const [customizeTab, setCustomizeTab] = useState<
