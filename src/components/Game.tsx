@@ -133,6 +133,18 @@ export default function Game() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [answersOpen, setAnswersOpen] = useState(false);
   const [tierUpBanner, setTierUpBanner] = useState<number | null>(null);
+
+  // Lock body scroll while in the active game (playing / revealing) so
+  // tapping the personal-challenge input on mobile doesn't make iOS
+  // scroll the page down past the content into empty space.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const lock = status === "playing" || status === "revealing";
+    document.body.style.overflow = lock ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [status]);
   const [customizeTab, setCustomizeTab] = useState<
     "body" | "hair" | "shirt" | "pants" | "hat" | "room" | "pet"
   >("body");
