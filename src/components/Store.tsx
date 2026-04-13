@@ -134,6 +134,7 @@ export default function Store({
   const [pendingStarter, setPendingStarter] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [boughtToast, setBoughtToast] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => setWallet(stars), [stars]);
@@ -174,12 +175,20 @@ export default function Store({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("room_furniture")
         .select("id, item_id, x, y, placed, rotation")
         .eq("room_id", roomId)
         .eq("player_number", playerNumber)
         .order("created_at", { ascending: true });
+      console.log("[Store] initial furniture load", {
+        roomId,
+        playerNumber,
+        rows: data?.length ?? 0,
+        placedRows: (data ?? []).filter((r: { placed?: boolean }) => r.placed !== false).length,
+        inventoryRows: (data ?? []).filter((r: { placed?: boolean }) => r.placed === false).length,
+        error,
+      });
       if (!cancelled) {
         // Defaults for rows that predate the placed/rotation columns.
         setItems(
@@ -197,32 +206,67 @@ export default function Store({
   }, [roomId, playerNumber]);
 
   const buy = async (cat: CatalogItem) => {
+    console.log("[Store] buy clicked", { item: cat, wallet, roomId, playerNumber });
     if (wallet < cat.price) {
       setError(`Need ${cat.price} ⭐ — you have ${wallet}.`);
       setTimeout(() => setError(null), 2000);
+      console.warn("[Store] buy aborted — not enough stars", { needed: cat.price, have: wallet });
       return;
     }
     // Optimistic: deduct stars, add a temp item
     const newStars = wallet - cat.price;
     setWallet(newStars);
+    console.log("[Store] optimistic deduct", { newStars });
     // Newly bought items land in the inventory (placed: false) so the
-    // user can choose where to put them instead of having them appear
-    // at a random spot in the room.
-    const { data: created } = await supabase
-      .from("room_furniture")
-      .insert({
-        room_id: roomId,
-        player_number: playerNumber,
-        item_id: cat.id,
-        x: 50,
-        y: 50,
-        placed: false,
-        rotation: 0,
-      })
-      .select()
-      .single();
-    if (created) setItems((prev) => [...prev, { ...(created as FurnitureRow), placed: false, rotation: 0 }]);
-    await supabase.from("game_rooms").update({ stars: newStars }).eq("id", roomId);
+    // user can choose where to put them. We try the full insert first
+    // and fall back to a minimal insert if the optional columns
+    // (placed/rotation) don't exist yet on the schema — that way the
+    // store still works on databases that haven't run every migration.
+    const tryInsert = async (full: boolean) =>
+      supabase
+        .from("room_furniture")
+        .insert(
+          full
+            ? { room_id: roomId, player_number: playerNumber, item_id: cat.id, x: 50, y: 50, placed: false, rotation: 0 }
+            : { room_id: roomId, player_number: playerNumber, item_id: cat.id, x: 50, y: 50 },
+        )
+        .select()
+        .single();
+
+    let { data: created, error: insertErr } = await tryInsert(true);
+    console.log("[Store] insert (full) result", { data: created, error: insertErr });
+    if (insertErr) {
+      console.warn("[Store] full insert failed, trying fallback without placed/rotation");
+      const fallback = await tryInsert(false);
+      created = fallback.data;
+      insertErr = fallback.error;
+      console.log("[Store] insert (fallback) result", { data: created, error: insertErr });
+    }
+    if (insertErr || !created) {
+      console.error("[Store] BUY FAILED — rolling back wallet", insertErr);
+      setWallet(wallet);
+      setError(`Couldn't buy: ${insertErr?.message ?? "unknown DB error"}. Run pending migrations?`);
+      setTimeout(() => setError(null), 5000);
+      return;
+    }
+    setItems((prev) => {
+      const next = [...prev, { ...(created as FurnitureRow), placed: false, rotation: 0 }];
+      console.log("[Store] items state after buy", {
+        total: next.length,
+        placed: next.filter((i) => i.placed).length,
+        inventory: next.filter((i) => !i.placed).length,
+        newRow: created,
+      });
+      return next;
+    });
+    const { error: starsErr } = await supabase
+      .from("game_rooms")
+      .update({ stars: newStars })
+      .eq("id", roomId);
+    console.log("[Store] stars updated in DB", { newStars, error: starsErr });
+    setBoughtToast(`Bought ${cat.name} — added to 📦 Inventory`);
+    setTimeout(() => setBoughtToast(null), 2200);
+    console.log("[Store] ✅ buy success", { item: cat.id, walletAfter: newStars });
   };
 
   const remove = async (id: string) => {
@@ -346,7 +390,12 @@ export default function Store({
         </div>
 
         {error && (
-          <p className="text-[9px] text-coral mb-2 text-center">{error}</p>
+          <p className="text-[9px] text-coral mb-2 text-center font-bold">{error}</p>
+        )}
+        {boughtToast && (
+          <p className="text-[9px] text-pink-dark mb-2 text-center font-bold animate-[starsPop_0.55s_ease-out]">
+            {boughtToast}
+          </p>
         )}
 
         <div className="flex gap-1 mb-3 text-[9px] lg:text-[10px]">
