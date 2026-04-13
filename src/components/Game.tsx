@@ -1976,6 +1976,13 @@ export default function Game() {
                         onKeyDown={(e) => {
                           if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
                         }}
+                        onBlur={() => {
+                          // Snap back to the top of the page after the
+                          // keyboard closes so the heart bar and rooms
+                          // are visible again instead of leaving the
+                          // user mid-scroll.
+                          setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 150);
+                        }}
                       />
                       <button
                         onClick={() => submitChallengeAnswer(challengeDraft)}
@@ -2067,6 +2074,9 @@ export default function Game() {
                     spellCheck={false}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
+                    }}
+                    onBlur={() => {
+                      setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 150);
                     }}
                   />
                   <button
