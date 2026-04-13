@@ -205,21 +205,23 @@ export default function Store({
     // Optimistic: deduct stars, add a temp item
     const newStars = wallet - cat.price;
     setWallet(newStars);
-    const spot = findFreeSpot(50, 50);
+    // Newly bought items land in the inventory (placed: false) so the
+    // user can choose where to put them instead of having them appear
+    // at a random spot in the room.
     const { data: created } = await supabase
       .from("room_furniture")
       .insert({
         room_id: roomId,
         player_number: playerNumber,
         item_id: cat.id,
-        x: spot.x,
-        y: spot.y,
-        placed: true,
+        x: 50,
+        y: 50,
+        placed: false,
         rotation: 0,
       })
       .select()
       .single();
-    if (created) setItems((prev) => [...prev, { ...(created as FurnitureRow), placed: true, rotation: 0 }]);
+    if (created) setItems((prev) => [...prev, { ...(created as FurnitureRow), placed: false, rotation: 0 }]);
     await supabase.from("game_rooms").update({ stars: newStars }).eq("id", roomId);
   };
 
@@ -370,6 +372,27 @@ export default function Store({
           {/* Left panel — catalog or room editor depending on tab */}
           {tab === "buy" ? (
           <div className="space-y-2">
+            {/* Inventory — items you've bought but haven't placed yet.
+                Click one to drop it into your room. Hidden when empty. */}
+            {storedItems.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60">
+                  📦 INVENTORY ({storedItems.length}) — tap to place in room
+                </p>
+                <div className="grid grid-cols-6 gap-1 max-h-24 overflow-y-auto">
+                  {storedItems.map((it) => (
+                    <button
+                      key={it.id}
+                      onClick={() => placeFromCabinet(it.id)}
+                      className="pixel-border-sm rounded p-1 bg-cream hover:bg-pink-light/30 flex items-center justify-center"
+                      title={`Place ${itemById(it.item_id)?.name ?? "item"} in your room`}
+                    >
+                      <FurnitureSprite itemId={it.item_id} size={28} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60">CATALOG</p>
             <div className="grid grid-cols-3 gap-1.5 max-h-[60vh] overflow-y-auto pr-1">
               {CATALOG.map((cat) => {
@@ -559,12 +582,12 @@ export default function Store({
 
             <div>
               <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">
-                🗄 CABINET ({storedItems.length})
+                📦 INVENTORY ({storedItems.length})
               </p>
               {storedItems.length === 0 ? (
                 <p className="text-[7px] lg:text-[9px] opacity-50">
-                  Empty. Tap a piece in your room and hit{" "}
-                  <span className="font-bold">🗄 Store</span> to tuck it away here.
+                  Empty. Buy something from the catalog or tap a placed
+                  item and hit <span className="font-bold">🗄</span> to tuck it away here.
                 </p>
               ) : (
                 <div className="grid grid-cols-4 gap-1.5">
@@ -597,7 +620,9 @@ export default function Store({
             </div>
             {tab === "buy" && placedItems.length === 0 && (
               <p className="text-[8px] lg:text-[10px] text-center opacity-60">
-                Buy something on the left to start decorating!
+                {storedItems.length > 0
+                  ? "Tap an item from your inventory to drop it in the room."
+                  : "Buy something on the left to start decorating!"}
               </p>
             )}
             <div
