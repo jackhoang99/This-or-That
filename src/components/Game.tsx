@@ -59,6 +59,8 @@ interface GameRoom {
   player2_hat?: number;
   player1_ready?: boolean;
   player2_ready?: boolean;
+  player1_hidden_decor?: string[];
+  player2_hidden_decor?: string[];
 }
 
 function generateRoomCode() {
@@ -1289,6 +1291,7 @@ export default function Game() {
             hatIdx={isP1 ? (room.player1_hat ?? -1) : (room.player2_hat ?? -1)}
             playerName={isP1 ? room.player1_name : (room.player2_name || "")}
             heartScore={room.heart_score ?? 10}
+            hiddenDecor={isP1 ? (room.player1_hidden_decor ?? []) : (room.player2_hidden_decor ?? [])}
             onPatch={(patch) => setRoom((prev) => (prev ? { ...prev, ...patch } as GameRoom : prev))}
           />
         );
@@ -1587,6 +1590,7 @@ export default function Game() {
                   playerName={room.player1_name}
                   isMe={playerNumber === 1}
                   heartScore={room.heart_score ?? 10}
+                  hiddenDecor={room.player1_hidden_decor ?? []}
                 />
                 {room.player1_ready && (
                   <p className="text-[7px] lg:text-[9px] text-center text-pink font-bold">READY ♥</p>
@@ -1604,6 +1608,7 @@ export default function Game() {
                   playerName={room.player2_name || "..."}
                   isMe={playerNumber === 2}
                   heartScore={room.heart_score ?? 10}
+                  hiddenDecor={room.player2_hidden_decor ?? []}
                 />
                 {room.player2_ready && (
                   <p className="text-[7px] lg:text-[9px] text-center text-pink font-bold">READY ♥</p>
@@ -1876,6 +1881,7 @@ export default function Game() {
                 isMe={playerNumber === 1}
                 hideNameTag
                 heartScore={room.heart_score ?? 10}
+                hiddenDecor={room.player1_hidden_decor ?? []}
               />
             </div>
             <div className="flex flex-col">
@@ -1895,6 +1901,7 @@ export default function Game() {
                 isMe={playerNumber === 2}
                 hideNameTag
                 heartScore={room.heart_score ?? 10}
+                hiddenDecor={room.player2_hidden_decor ?? []}
               />
             </div>
           </div>
@@ -2303,6 +2310,7 @@ export default function Game() {
                 speechTone={roundResult}
                 hideNameTag
                 heartScore={room.heart_score ?? 10}
+                hiddenDecor={room.player1_hidden_decor ?? []}
               />
             </div>
             <div className="flex flex-col">
@@ -2324,6 +2332,7 @@ export default function Game() {
                 speechTone={roundResult}
                 hideNameTag
                 heartScore={room.heart_score ?? 10}
+                hiddenDecor={room.player2_hidden_decor ?? []}
               />
             </div>
           </div>

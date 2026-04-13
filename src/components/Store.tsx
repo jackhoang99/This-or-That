@@ -59,6 +59,7 @@ interface Props {
   hatIdx: number;
   playerName: string;
   heartScore: number;
+  hiddenDecor: string[];
   // Merge a partial room update into the parent's local state. The
   // postgres_changes listener in Game.tsx skips echoes of the current
   // player's own columns, so updates made from the Store won't surface
@@ -85,6 +86,7 @@ export default function Store({
   hatIdx,
   playerName,
   heartScore,
+  hiddenDecor,
   onPatch,
 }: Props) {
   const [items, setItems] = useState<FurnitureRow[]>([]);
@@ -389,6 +391,42 @@ export default function Store({
             </div>
             <div>
               <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">
+                STARTER DECOR (tap to toggle)
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: "window", label: "Window" },
+                  { id: "painting", label: "Painting" },
+                  { id: "bookshelf", label: "Bookshelf" },
+                  { id: "bed", label: "Bed" },
+                  { id: "desk", label: "Desk / TV" },
+                  { id: "rug", label: "Rug" },
+                ].map((d) => {
+                  const isHidden = hiddenDecor.includes(d.id);
+                  return (
+                    <button
+                      key={d.id}
+                      onClick={async () => {
+                        const next = isHidden
+                          ? hiddenDecor.filter((x) => x !== d.id)
+                          : [...hiddenDecor, d.id];
+                        const col = playerNumber === 1 ? "player1_hidden_decor" : "player2_hidden_decor";
+                        onPatch({ [col]: next });
+                        await supabase.from("game_rooms").update({ [col]: next }).eq("id", roomId);
+                      }}
+                      className={`pixel-border-sm rounded py-2 text-[8px] lg:text-[9px] ${
+                        isHidden ? "bg-gray-200 opacity-60 line-through" : "bg-cream"
+                      }`}
+                    >
+                      {isHidden ? `+ ${d.label}` : `– ${d.label}`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">
                 🗄 CABINET ({storedItems.length})
               </p>
               {storedItems.length === 0 ? (
@@ -473,6 +511,7 @@ export default function Store({
                   isMe
                   hideNameTag
                   heartScore={heartScore}
+                  hiddenDecor={hiddenDecor}
                 />
               </div>
               {placedItems.map((it) => {

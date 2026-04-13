@@ -1287,14 +1287,19 @@ interface PixelRoomProps {
   hideNameTag?: boolean;
   /** 0–100 love-journey score. Drives milestone-unlocked room assets. */
   heartScore?: number;
+  /** Starter decor pieces the player has chosen to hide: any of
+   *  "window", "painting", "bookshelf", "bed", "desk", "rug". */
+  hiddenDecor?: string[];
 }
 
 // 80x70 viewBox — each unit is one "pixel"; image-rendering: pixelated keeps it crisp.
 export default function PixelRoom({
-  themeId, petId, gender, hairIdx, shirtIdx, pantsIdx, hatIdx, playerName, isMe, speechText, speechTone, hideNameTag, heartScore = 0,
+  themeId, petId, gender, hairIdx, shirtIdx, pantsIdx, hatIdx, playerName, isMe, speechText, speechTone, hideNameTag, heartScore = 0, hiddenDecor = [],
 }: PixelRoomProps) {
   const theme = getRoomTheme(themeId);
   const dark = "#3d2818";
+  const hidden = new Set(hiddenDecor);
+  const show = (id: string) => !hidden.has(id);
 
   // Milestone unlocks — each tier reveals a new decoration in the room.
   // heart_score is 0..100, which maps to 0..1000 "Love Journey points".
@@ -1340,7 +1345,7 @@ export default function PixelRoom({
         ))}
 
         {/* WINDOW */}
-        <g>
+        {show("window") && <g>
           {/* sky */}
           <rect x="14" y="4" width="20" height="14" fill="#6dc1ed" />
           {/* grass strip */}
@@ -1364,10 +1369,10 @@ export default function PixelRoom({
           <rect x="33" y="3" width="2" height="22" fill={dark} />
           <rect x="23" y="3" width="2" height="22" fill={dark} />
           <rect x="13" y="13" width="22" height="2" fill={dark} />
-        </g>
+        </g>}
 
         {/* HEART PICTURE FRAME */}
-        <g>
+        {show("painting") && <g>
           <rect x="42" y="6" width="14" height="12" fill="#8b4513" />
           <rect x="43" y="7" width="12" height="10" fill="#fff5e1" />
           <rect x="46" y="9" width="2" height="1" fill="#ff6b9d" />
@@ -1378,10 +1383,10 @@ export default function PixelRoom({
           <rect x="46" y="12" width="6" height="1" fill="#ff6b9d" />
           <rect x="47" y="13" width="4" height="1" fill="#ff6b9d" />
           <rect x="48" y="14" width="2" height="1" fill="#ff6b9d" />
-        </g>
+        </g>}
 
         {/* BOOKSHELF */}
-        <g>
+        {show("bookshelf") && <g>
           <rect x="62" y="4" width="14" height="22" fill="#5d2f0a" />
           <rect x="62" y="9" width="14" height="1" fill="#3d1a05" />
           <rect x="62" y="15" width="14" height="1" fill="#3d1a05" />
@@ -1409,10 +1414,10 @@ export default function PixelRoom({
           <rect x="73" y="17" width="2" height="4" fill="#ff6b9d" />
           {/* shelf base */}
           <rect x="62" y="25" width="14" height="1" fill={dark} />
-        </g>
+        </g>}
 
         {/* BED */}
-        <g>
+        {show("bed") && <g>
           {/* frame */}
           <rect x="4" y="32" width="26" height="26" fill={theme.bedFrame} />
           {/* mattress */}
@@ -1437,10 +1442,10 @@ export default function PixelRoom({
           )}
           {/* edge highlight */}
           <rect x="4" y="32" width="26" height="1" fill="#fff" opacity="0.2" />
-        </g>
+        </g>}
 
         {/* DESK */}
-        <g>
+        {show("desk") && <g>
           {/* monitor */}
           <rect x="56" y="28" width="14" height="10" fill="#1a1a1a" />
           <rect x="57" y="29" width="12" height="8" fill="#5fa8d3" />
@@ -1460,10 +1465,10 @@ export default function PixelRoom({
           <rect x="72" y="34" width="1" height="4" fill="#8b4513" />
           <rect x="69" y="31" width="6" height="4" fill="#ffe66d" />
           <rect x="70" y="32" width="4" height="2" fill="#fff5a3" />
-        </g>
+        </g>}
 
         {/* RUG */}
-        <g>
+        {show("rug") && <g>
           <rect x="30" y="55" width="24" height="14" fill={theme.rug} />
           <rect x="32" y="56" width="20" height="12" fill={theme.rugAccent} />
           <rect x="33" y="57" width="18" height="10" fill={theme.rug} opacity="0.4" />
@@ -1473,7 +1478,7 @@ export default function PixelRoom({
           <rect x="39" y="61" width="6" height="2" fill={theme.rugAccent} />
           <rect x="40" y="63" width="4" height="1" fill={theme.rugAccent} />
           <rect x="41" y="64" width="2" height="1" fill={theme.rugAccent} />
-        </g>
+        </g>}
 
         {/* CHARACTER — sprite-sheet avatar (16w × 32h native) sized 16×32 in room units */}
         <SpriteAvatarSvg
