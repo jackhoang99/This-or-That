@@ -18,6 +18,10 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  // Re-measure the layout viewport when the on-screen keyboard opens so
+  // 100dvh and friends shrink to the visible area instead of triggering
+  // iOS's "scroll into view" jump on focus.
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({

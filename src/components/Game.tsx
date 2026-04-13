@@ -1983,13 +1983,13 @@ export default function Game() {
                         onKeyDown={(e) => {
                           if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
                         }}
-                        onFocus={(e) => {
-                          // Pin the input near the top of the visible area
-                          // when the mobile keyboard opens, instead of
-                          // letting iOS leave it floating mid-screen with
-                          // a big empty gap underneath.
-                          const el = e.currentTarget;
-                          setTimeout(() => el.scrollIntoView({ block: "start", behavior: "smooth" }), 250);
+                        onFocus={() => {
+                          // Keep the user pinned to the top of the page
+                          // when the keyboard opens — iOS otherwise
+                          // auto-scrolls the input into view and reveals
+                          // the empty space below the content.
+                          requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }));
+                          setTimeout(() => window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }), 300);
                         }}
                         onBlur={() => {
                           // Mobile keyboards push the page up while typing.
