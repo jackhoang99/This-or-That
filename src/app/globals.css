@@ -3,7 +3,6 @@
 html, body {
   min-height: 100dvh;
   width: 100%;
-  overflow-x: hidden;
 }
 
 @font-face {
@@ -59,7 +58,6 @@ body {
      desktop and mobile look different. Scroll-with-content stays consistent. */
   min-height: 100dvh;
   color: #4a3548;
-  overflow-x: hidden;
 }
 
 
