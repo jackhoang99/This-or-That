@@ -244,6 +244,39 @@ body {
   transform-origin: center bottom;
 }
 
+/* Star wallet animations — pop on earn, shake on spend, idle twinkle. */
+@keyframes twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50%      { transform: scale(1.18) rotate(8deg); filter: drop-shadow(0 0 4px #ffd96a); }
+}
+@keyframes starsPop {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.25); box-shadow: 0 0 0 4px rgba(255, 217, 106, 0.55); }
+  100% { transform: scale(1); box-shadow: none; }
+}
+.stars-pop {
+  position: relative;
+  animation: starsPop 0.55s ease-out;
+}
+@keyframes starsShake {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-3px) rotate(-2deg); }
+  40%      { transform: translateX(3px)  rotate(2deg); }
+  60%      { transform: translateX(-2px) rotate(-1deg); }
+  80%      { transform: translateX(2px)  rotate(1deg); }
+}
+.stars-shake {
+  position: relative;
+  animation: starsShake 0.45s ease-in-out;
+}
+@keyframes starsFloat {
+  0%   { transform: translateY(0)    scale(1);   opacity: 1; }
+  100% { transform: translateY(-22px) scale(1.2); opacity: 0; }
+}
+.stars-floater {
+  animation: starsFloat 0.85s ease-out forwards;
+}
+
 /* Reveal animation */
 @keyframes revealSlide {
   0% { transform: scaleY(0); opacity: 0; }

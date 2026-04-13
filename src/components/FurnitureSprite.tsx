@@ -463,7 +463,7 @@ interface SheetTile {
   rows?: number;     // tile height (default 1)
 }
 
-const SHEET_URL = "/furniture-pack.png";
+const SHEET_URL = "/GamerPixelPack.png";
 const TILE = 16;
 
 const SHEET_TILES: Record<string, SheetTile> = {

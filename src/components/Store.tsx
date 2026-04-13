@@ -121,9 +121,44 @@ export default function Store({
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<"buy" | "edit">("buy");
+  const [pendingStarter, setPendingStarter] = useState<string | null>(null);
+  const [movingId, setMovingId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => setWallet(stars), [stars]);
+
+  // Stardew-style "follow the cursor" move mode. Tapping ✋ Move on an
+  // item's chip enters this mode — the item glides under the pointer
+  // until the next click commits its position. Tapping outside the
+  // canvas cancels.
+  useEffect(() => {
+    if (!movingId) return;
+    const container = containerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    const onMove = (ev: PointerEvent) => {
+      const x = Math.max(0, Math.min(95, ((ev.clientX - rect.left) / rect.width) * 100));
+      const y = Math.max(0, Math.min(95, ((ev.clientY - rect.top) / rect.height) * 100));
+      // Live preview — don't commit to DB yet.
+      setItems((prev) => prev.map((it) => (it.id === movingId ? { ...it, x, y } : it)));
+    };
+    const onClick = async (ev: PointerEvent) => {
+      const x = Math.max(0, Math.min(95, ((ev.clientX - rect.left) / rect.width) * 100));
+      const y = Math.max(0, Math.min(95, ((ev.clientY - rect.top) / rect.height) * 100));
+      // Reject overlaps — keep the item where it last was if invalid.
+      if (!wouldOverlap(x, y, movingId)) {
+        await supabase.from("room_furniture").update({ x, y }).eq("id", movingId);
+      }
+      setMovingId(null);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("click", onClick);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("click", onClick);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [movingId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -573,20 +608,39 @@ export default function Store({
                   hideNameTag
                   heartScore={heartScore}
                   hiddenDecor={hiddenDecor}
-                  onStarterClick={
-                    tab === "edit"
-                      ? async (id) => {
-                          const next = hiddenDecor.includes(id)
-                            ? hiddenDecor.filter((x) => x !== id)
-                            : [...hiddenDecor, id];
-                          const col = playerNumber === 1 ? "player1_hidden_decor" : "player2_hidden_decor";
-                          onPatch({ [col]: next });
-                          await supabase.from("game_rooms").update({ [col]: next }).eq("id", roomId);
-                        }
-                      : undefined
-                  }
+                  // In Edit mode tapping starter decor opens a confirm
+                  // chip instead of disappearing it instantly. The chip
+                  // gives Hide / Cancel options.
+                  onStarterClick={tab === "edit" ? (id) => setPendingStarter(id) : undefined}
                 />
               </div>
+              {pendingStarter && (
+                <div className="absolute inset-x-0 top-2 z-40 flex justify-center pointer-events-none">
+                  <div className="pixel-border-sm bg-white/95 rounded px-2 py-1 flex items-center gap-2 text-[9px] lg:text-[10px] pointer-events-auto">
+                    <span>Hide <b>{pendingStarter}</b>?</span>
+                    <button
+                      onClick={async () => {
+                        const next = hiddenDecor.includes(pendingStarter)
+                          ? hiddenDecor.filter((x) => x !== pendingStarter)
+                          : [...hiddenDecor, pendingStarter];
+                        const col = playerNumber === 1 ? "player1_hidden_decor" : "player2_hidden_decor";
+                        onPatch({ [col]: next });
+                        await supabase.from("game_rooms").update({ [col]: next }).eq("id", roomId);
+                        setPendingStarter(null);
+                      }}
+                      className="pixel-btn px-2 py-0.5 bg-coral text-white rounded"
+                    >
+                      👁 Hide
+                    </button>
+                    <button
+                      onClick={() => setPendingStarter(null)}
+                      className="pixel-btn px-2 py-0.5 bg-gray-200 rounded"
+                    >
+                      ✗
+                    </button>
+                  </div>
+                </div>
+              )}
               {placedItems.map((it) => {
                 const cat = itemById(it.item_id);
                 if (!cat) return null;
@@ -612,9 +666,8 @@ export default function Store({
                     >
                       <FurnitureSprite itemId={it.item_id} size={48} />
                     </div>
-                    {/* Stardew-style action chips that float just above
-                        the selected item: rotate / store / remove. The
-                        Move action is implicit — drag the item itself. */}
+                    {/* Stardew-style action chips above the selected
+                        item: move / rotate / store / remove. */}
                     {isSelected && (
                       <div
                         className="absolute z-30 flex gap-1 pixel-border-sm bg-white/95 rounded px-1 py-1"
@@ -625,6 +678,16 @@ export default function Store({
                         }}
                         onPointerDown={(e) => e.stopPropagation()}
                       >
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setTimeout(() => setMovingId(it.id), 0);
+                          }}
+                          className="text-[12px] px-1.5 py-0.5 hover:bg-pink-light/40 rounded"
+                          title="Move — follow the cursor, click to place"
+                        >
+                          ✋
+                        </button>
                         <button
                           onClick={() => rotate(it.id)}
                           className="text-[12px] px-1.5 py-0.5 hover:bg-pink-light/40 rounded"
@@ -653,7 +716,8 @@ export default function Store({
               })}
             </div>
             <p className="text-[7px] lg:text-[9px] opacity-50 text-center">
-              Tap an item · drag to move · 🔄 rotate · 🗄 store · 🗑 remove
+              Tap an item · ✋ move (click to place) · 🔄 rotate · 🗄 store · 🗑 remove
+              {movingId ? " · click anywhere to place" : ""}
             </p>
           </div>
         </div>

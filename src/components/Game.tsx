@@ -21,6 +21,7 @@ import SettingsMenu from "./SettingsMenu";
 import DrawingCanvas, { DrawingCanvasHandle } from "./DrawingCanvas";
 import GameAnswersModal from "./GameAnswersModal";
 import Store from "./Store";
+import StarsPill from "./StarsPill";
 import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
 import SpriteAvatar, { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
 
@@ -733,7 +734,7 @@ export default function Game() {
 
     const { data, error: err } = await supabase
       .from("game_rooms")
-      .insert({ room_code: code, player1_name: playerName.trim(), status: "waiting", heart_score: 10, room_tier: 1, mode })
+      .insert({ room_code: code, player1_name: playerName.trim(), status: "waiting", heart_score: 10, room_tier: 1, mode, stars: 10 })
       .select()
       .single();
 
@@ -1208,18 +1209,21 @@ export default function Game() {
       <FloatingHearts />
       <PixelClouds />
 
-      {/* Store button — pinned to the top-left corner so it sits opposite
-          the room/settings/leave cluster on the right. Shows the current
-          shared star wallet at a glance. */}
+      {/* Top-left cluster: Store button + Stars wallet, two separate
+          elements so the wallet can animate independently when stars
+          are earned or spent. */}
       {room && (roomCode || room.room_code) &&
         !["home", "creating", "joining", "waiting", "pick_player"].includes(status) && (
-        <button
-          onClick={() => setStoreOpen(true)}
-          className="absolute top-3 left-4 z-30 pixel-border-sm bg-white/90 rounded h-7 flex items-center justify-center px-2 text-[9px] opacity-90 hover:opacity-100 transition-opacity gap-1"
-          title={`Store — ${room?.stars ?? 0} stars`}
-        >
-          🏪 <span className="font-bold" style={{ color: "var(--pink-dark)" }}>{room?.stars ?? 0}⭐</span>
-        </button>
+        <div className="absolute top-3 left-4 z-30 flex items-center gap-1.5">
+          <button
+            onClick={() => setStoreOpen(true)}
+            className="pixel-border-sm bg-white/95 rounded w-9 h-7 flex items-center justify-center text-base hover:bg-pink-light/30 transition"
+            title="Store"
+          >
+            🏪
+          </button>
+          <StarsPill count={room?.stars ?? 0} />
+        </div>
       )}
 
       {/* Room code + settings + leave cluster — sits at the very top of
