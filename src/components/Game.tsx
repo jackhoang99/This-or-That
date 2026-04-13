@@ -1184,7 +1184,7 @@ export default function Game() {
   // (derived helpers declared earlier, near the top of the component)
 
   return (
-    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 lg:p-6 pt-20 sm:pt-20 lg:pt-20 pb-10 gap-2 lg:gap-3 z-10">
+    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 lg:p-6 pt-20 sm:pt-20 lg:pt-3 pb-10 gap-2 lg:gap-3 z-10">
       <FloatingHearts />
       <PixelClouds />
 
@@ -1750,23 +1750,21 @@ export default function Game() {
 
       {/* PLAYING */}
       {status === "playing" && (currentQuestion || currentChallenge) && room && (
-        <div className="w-full max-w-sm lg:max-w-5xl mx-auto space-y-2 lg:space-y-3 z-10">
-          {/* Love-journey bar — lifted to the top and scaled up so it's the
-              dominant element instead of being squeezed between the rooms. */}
+        <div className="w-full max-w-sm lg:max-w-xl mx-auto space-y-2 lg:space-y-3 z-10">
+          {/* Love-journey bar — same single-column layout on every screen.
+              On desktop the page padding is reduced so this sits near the
+              very top, at the same level as the room badge cluster. */}
           <div className="flex flex-col items-center">
             <PixelHeart percentage={room?.heart_score ?? 10} animClass={heartAnim} size="large" tier={room?.room_tier ?? 1} />
             <span className="text-[8px] lg:text-xs opacity-60 mt-1">Q {questionNumber}/{totalQuestions}</span>
           </div>
 
-          {/* Mobile = stacked single column. Desktop = two columns: rooms
-              on the left, question/challenge card on the right, so the
-              whole game fits in one viewport without scrolling. */}
-          <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:items-start">
+          <div className="space-y-2 lg:space-y-3">
           {/* Two rooms side-by-side. */}
           <div className="grid grid-cols-2 gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
             <div className="flex flex-col">
               <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-start truncate max-w-full flex items-center gap-1" style={{ color: "var(--pink-dark)" }}>
-                {playerNumber === 2 && <PresenceDot online={partnerOnline} />}
+                {playerNumber === 1 && <PresenceDot online={partnerOnline} />}
                 <span className="truncate">{room.player1_name}</span>
               </p>
               <PixelRoom
@@ -1786,7 +1784,7 @@ export default function Game() {
             <div className="flex flex-col">
               <p className="text-[8px] lg:text-[10px] font-bold mb-1 self-end truncate max-w-full text-right flex items-center gap-1" style={{ color: "var(--pink-dark)" }}>
                 <span className="truncate">{room.player2_name || "..."}</span>
-                {playerNumber === 1 && <PresenceDot online={partnerOnline} />}
+                {playerNumber === 2 && <PresenceDot online={partnerOnline} />}
               </p>
               <PixelRoom
                 themeId={room.player2_room || "blue_chill"}
@@ -1973,6 +1971,13 @@ export default function Game() {
                         onKeyDown={(e) => {
                           if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
                         }}
+                        onBlur={() => {
+                          // Mobile keyboards push the page up while typing.
+                          // Once the input loses focus (keyboard closed),
+                          // jump back to the top so the heart bar and
+                          // rooms are visible again.
+                          setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 120);
+                        }}
                       />
                       <button
                         onClick={() => submitChallengeAnswer(challengeDraft)}
@@ -2060,6 +2065,9 @@ export default function Game() {
                     className="w-full px-3 py-2 text-[10px] lg:text-xs pixel-border-sm rounded bg-cream focus:outline-none"
                     onKeyDown={(e) => {
                       if (e.key === "Enter") submitChallengeAnswer(challengeDraft);
+                    }}
+                    onBlur={() => {
+                      setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 120);
                     }}
                   />
                   <button
@@ -2160,12 +2168,11 @@ export default function Game() {
 
       {/* REVEALING */}
       {status === "revealing" && (currentQuestion || currentChallenge) && room && (
-        <div className="w-full max-w-sm lg:max-w-5xl mx-auto space-y-2 lg:space-y-3 z-10">
+        <div className="w-full max-w-sm lg:max-w-xl mx-auto space-y-2 lg:space-y-3 z-10">
           <div className="flex flex-col items-center">
             <PixelHeart percentage={room?.heart_score ?? 10} animClass={heartAnim} size="large" tier={room?.room_tier ?? 1} />
           </div>
-          {/* Mobile = stacked. Desktop = rooms left, reveal card right. */}
-          <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:items-start">
+          <div className="space-y-2 lg:space-y-3">
           {/* Two rooms side-by-side (with speech bubbles). */}
           <div className="grid grid-cols-2 gap-2 lg:gap-3 items-end max-w-xl mx-auto w-full">
             <div className="flex flex-col">
