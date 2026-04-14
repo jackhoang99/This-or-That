@@ -6,6 +6,9 @@ import type { User } from "@supabase/supabase-js";
 import { useLocale } from "@/lib/i18n";
 import PixelRoom from "./PixelRoom";
 import StarsPill from "./StarsPill";
+import FriendsPanel from "./FriendsPanel";
+import GiftsInbox from "./GiftsInbox";
+import VisitRoomModal from "./VisitRoomModal";
 
 interface UserProfile {
   user_id: string;
@@ -19,6 +22,7 @@ interface UserProfile {
   hat: number;
   hidden_decor: string[];
   owned_fashion: string[];
+  friend_code?: string;
 }
 
 interface RoomRow {
@@ -68,6 +72,8 @@ export default function LobbyScreen({
 }: Props) {
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [visiting, setVisiting] = useState<{ id: string; name: string } | null>(null);
+  const [socialTick, setSocialTick] = useState(0);
   const { t } = useLocale();
 
   useEffect(() => {
@@ -109,6 +115,7 @@ export default function LobbyScreen({
           {t("lobby.hi")} <b style={{ color: "var(--pink-dark)" }}>{displayName}</b>
         </span>
         <div className="flex items-center gap-2">
+          <GiftsInbox myUserId={user.id} refreshTick={socialTick} />
           <button onClick={onSeeOnboarding} className="opacity-60 hover:opacity-100 underline">
             {t("home.howToPlay")}
           </button>
@@ -268,8 +275,31 @@ export default function LobbyScreen({
           {t("home.createRoom")}
         </button>
       </div>
+
+      {/* Friends — shown below create/join so the primary "play" CTAs
+          stay above the fold. Accepted friends' rooms are visitable. */}
+      {profile?.friend_code && (
+        <FriendsPanel
+          myUserId={user.id}
+          myFriendCode={profile.friend_code}
+          myDisplayName={displayName || "You"}
+          onVisit={(id, name) => setVisiting({ id, name })}
+          refreshTick={socialTick}
+        />
+      )}
       </div>
       </div>
+
+      {visiting && (
+        <VisitRoomModal
+          friendUserId={visiting.id}
+          friendName={visiting.name}
+          myUserId={user.id}
+          myDisplayName={displayName || "You"}
+          onClose={() => setVisiting(null)}
+          onGiftSent={() => setSocialTick((v) => v + 1)}
+        />
+      )}
     </div>
   );
 }

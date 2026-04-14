@@ -167,6 +167,7 @@ export default function Game() {
     hat: number;
     hidden_decor: string[];
     owned_fashion: string[];
+    friend_code?: string;
   }
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [personalRoom, setPersonalRoom] = useState<GameRoom | null>(null);
@@ -266,7 +267,7 @@ export default function Game() {
     (async () => {
       const { data } = await supabase
         .from("user_profiles")
-        .select("user_id, stars, room_theme, pet, gender, hair, shirt, pants, hat, hidden_decor, owned_fashion")
+        .select("user_id, stars, room_theme, pet, gender, hair, shirt, pants, hat, hidden_decor, owned_fashion, friend_code")
         .eq("user_id", authUser.id)
         .maybeSingle();
       if (data) {
