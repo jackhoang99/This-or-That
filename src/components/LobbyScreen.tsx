@@ -282,8 +282,11 @@ export default function LobbyScreen({
         </button>
       </div>
 
-      {/* Friends — shown below create/join so the primary "play" CTAs
-          stay above the fold. Accepted friends' rooms are visitable. */}
+      </div>
+      </div>
+
+      {/* Friends — full-width row below both columns so it spans the
+          lobby instead of being cramped under the join/create card. */}
       {profile?.friend_code && (
         <FriendsPanel
           myUserId={user.id}
@@ -294,8 +297,6 @@ export default function LobbyScreen({
           giftsSlot={<GiftsInbox myUserId={user.id} refreshTick={socialTick} />}
         />
       )}
-      </div>
-      </div>
 
       {visiting && (
         <VisitRoomModal
