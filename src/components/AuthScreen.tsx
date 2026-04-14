@@ -36,7 +36,7 @@ export default function AuthScreen({ onAuthed, onGuest, modal = false, onClose }
     const { error: err } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: "https://soulbond.netlify.app/",
+        redirectTo: "https://soulbond.netlify.app",
       },
     });
     setLoading(false);

@@ -866,7 +866,18 @@ export default function Game() {
         .eq("id", room.id);
       if (tierUp) {
         const gift = pickGiftForTier(currentTier);
+        // Pick a tier-themed furniture reward and put one copy in
+        // each player's inventory (placed=false). Players choose
+        // where to put it via the Store → Inventory flow.
+        const TIER_FURNITURE = [
+          ["sheet_heart", "trophy", "sheet_chest", "fireplace"],   // tier 1 → 2
+          ["painting", "sheet_diamond", "guitar", "fish"],         // tier 2 → 3
+          ["piano", "arcade", "sheet_plant_tall", "sheet_tv_stand"], // tier 3+ →
+        ];
+        const pool = TIER_FURNITURE[Math.min(currentTier - 1, TIER_FURNITURE.length - 1)];
+        const itemId = pool[Math.floor(Math.random() * pool.length)];
         for (const pNum of [1, 2] as const) {
+          // Treasure chest (visual celebration)
           await supabase.from("room_treasures").insert({
             room_id: room.id,
             player_number: pNum,
@@ -874,6 +885,17 @@ export default function Game() {
             x: 30 + Math.random() * 40,
             y: 30 + Math.random() * 40,
             opened: false,
+          });
+          // Furniture inventory item — non-destructive, lives in
+          // their inventory until they decide to place it.
+          await supabase.from("room_furniture").insert({
+            room_id: room.id,
+            player_number: pNum,
+            item_id: itemId,
+            x: 50,
+            y: 50,
+            placed: false,
+            rotation: 0,
           });
         }
       }
@@ -1497,17 +1519,17 @@ export default function Game() {
           <button
             onClick={async () => {
               const code = roomCode || room.room_code;
-              const url = `${window.location.origin}?code=${code}`;
               try {
                 if (navigator.share) {
+                  const url = `${window.location.origin}?code=${code}`;
                   await navigator.share({ title: "Join my Soulbond game", text: `Room code ${code}`, url });
                   return;
                 }
               } catch {}
               try {
-                await navigator.clipboard.writeText(url);
-                setAchievementToast("🔗 Link copied!");
-                setTimeout(() => setAchievementToast(null), 1500);
+                await navigator.clipboard.writeText(code);
+                setAchievementToast(`📋 Code "${code}" copied to clipboard!`);
+                setTimeout(() => setAchievementToast(null), 2200);
               } catch {}
             }}
             className="pixel-border-sm bg-white/90 rounded h-7 px-2 flex flex-col items-center justify-center hover:bg-pink-light/30 transition leading-none"
@@ -1944,11 +1966,13 @@ export default function Game() {
             </p>
             <button
               onClick={async () => {
-                const url = `${window.location.origin}?code=${roomCode}`;
-                // Prefer native share sheet on mobile; fall back to
-                // clipboard copy + confirmation toast.
+                // Just the code itself — short, easy to type into the
+                // partner's Join Room field. The native share sheet still
+                // includes a join URL for convenience but the clipboard
+                // gets the code only.
                 try {
                   if (navigator.share) {
+                    const url = `${window.location.origin}?code=${roomCode}`;
                     await navigator.share({
                       title: "Join my Soulbond game",
                       text: `Join my room with code ${roomCode}`,
@@ -1958,9 +1982,9 @@ export default function Game() {
                   }
                 } catch {}
                 try {
-                  await navigator.clipboard.writeText(url);
-                  setAchievementToast("🔗 Link copied to clipboard!");
-                  setTimeout(() => setAchievementToast(null), 1800);
+                  await navigator.clipboard.writeText(roomCode);
+                  setAchievementToast(`📋 Code "${roomCode}" copied to clipboard!`);
+                  setTimeout(() => setAchievementToast(null), 2200);
                 } catch {
                   setError("Copy failed — share the code manually.");
                   setTimeout(() => setError(""), 2500);

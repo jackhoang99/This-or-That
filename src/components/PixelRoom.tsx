@@ -1313,9 +1313,9 @@ export default function PixelRoom({
 
   // Milestone unlocks — each tier reveals a new decoration in the room.
   // heart_score is 0..100, which maps to 0..1000 "Love Journey points".
-  const unlockPhoto    = heartScore >= 20;  // 200 pts: couple photo on the wall
-  const unlockConsole  = heartScore >= 50;  // 500 pts: gaming console on the floor
-  const unlockSparkles = heartScore >= 100; // 1000 pts: trophy + sparkles
+  // Milestone-based auto-decor was removed — every gift now flows
+  // through the player's inventory or the treasure chest, so they
+  // decide where it lives in the room.
 
   // Speech bubble width scales with text length so short and long words both
   // look balanced. Bubble sits above the character at translate(32, 32).
@@ -1546,61 +1546,10 @@ export default function PixelRoom({
           <rect x="9" y="66" width="1" height="1" fill="#ffd700" />
         </g>
 
-        {/* MILESTONE 200 — couple photo frame on the wall (next to heart pic) */}
-        {unlockPhoto && (
-          <g>
-            <rect x="58" y="6" width="10" height="11" fill="#8b4513" />
-            <rect x="59" y="7" width="8" height="9" fill="#fff5e1" />
-            {/* Two tiny figures */}
-            <rect x="60" y="9" width="2" height="2" fill="#ffd6b3" />
-            <rect x="60" y="11" width="2" height="3" fill="#ff6b9d" />
-            <rect x="64" y="9" width="2" height="2" fill="#ffd6b3" />
-            <rect x="64" y="11" width="2" height="3" fill="#42a5f5" />
-            {/* tiny heart between */}
-            <rect x="63" y="11" width="1" height="1" fill="#ef3424" />
-          </g>
-        )}
-
-        {/* MILESTONE 500 — gaming console on the floor near the door */}
-        {unlockConsole && (
-          <g>
-            {/* console body */}
-            <rect x="14" y="64" width="10" height="4" fill="#1a1a1a" />
-            <rect x="14" y="64" width="10" height="1" fill="#3d3d3d" />
-            {/* power LED */}
-            <rect x="22" y="65" width="1" height="1" fill="#22c55e" />
-            {/* d-pad on a tiny controller */}
-            <rect x="15" y="66" width="3" height="1" fill="#5d5d5d" />
-            <rect x="20" y="66" width="3" height="1" fill="#5d5d5d" />
-          </g>
-        )}
-
-        {/* MILESTONE 1000 — golden trophy + floating sparkles */}
-        {unlockSparkles && (
-          <g>
-            {/* trophy on the bookshelf top */}
-            <rect x="68" y="2" width="4" height="1" fill="#b77c00" />
-            <rect x="67" y="0" width="6" height="2" fill="#ffd700" />
-            <rect x="68" y="-1" width="4" height="1" fill="#ffd700" />
-            <rect x="69" y="3" width="2" height="1" fill="#b77c00" />
-            {/* floating sparkles around the room */}
-            <g className="sparkle">
-              <rect x="6" y="34" width="1" height="1" fill="#ffe66d" />
-              <rect x="5" y="35" width="3" height="1" fill="#ffe66d" />
-              <rect x="6" y="36" width="1" height="1" fill="#ffe66d" />
-            </g>
-            <g className="sparkle" style={{ animationDelay: "0.5s" }}>
-              <rect x="50" y="20" width="1" height="1" fill="#ffe66d" />
-              <rect x="49" y="21" width="3" height="1" fill="#ffe66d" />
-              <rect x="50" y="22" width="1" height="1" fill="#ffe66d" />
-            </g>
-            <g className="sparkle" style={{ animationDelay: "1s" }}>
-              <rect x="72" y="46" width="1" height="1" fill="#ffe66d" />
-              <rect x="71" y="47" width="3" height="1" fill="#ffe66d" />
-              <rect x="72" y="48" width="1" height="1" fill="#ffe66d" />
-            </g>
-          </g>
-        )}
+        {/* Milestone unlocks (couple photo, console, trophy + sparkles)
+            removed from the auto-room — gifts now flow through the
+            inventory + treasure-chest system instead, so players choose
+            where to place them. */}
       </svg>
 
       {/* Name tag — hidden when caller renders the name externally */}
