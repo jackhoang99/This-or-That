@@ -224,8 +224,8 @@ export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, on
       </div>
 
       {/* Friend code — dedicated pill row with label · value · copy. */}
-      <div className="pixel-border-sm bg-cream/70 rounded flex items-center gap-2 px-2.5 py-1.5 text-[9px] lg:text-[10px]">
-        <span className="opacity-60">Your friend code</span>
+      <div className="pixel-border-sm bg-cream/70 rounded flex items-center gap-3 px-3 py-2 text-[9px] lg:text-[10px]">
+        <span className="opacity-60 whitespace-nowrap">Friend code</span>
         <span
           className="flex-1 text-center font-bold tracking-[0.25em]"
           style={{ color: "var(--pink-dark)" }}
@@ -234,7 +234,7 @@ export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, on
         </span>
         <button
           onClick={copyCode}
-          className="pixel-border-sm bg-white rounded px-2 py-0.5 text-[9px] hover:bg-pink-light/40"
+          className="pixel-border-sm bg-white rounded px-3 py-1 text-[9px] hover:bg-pink-light/40"
         >
           {copied ? "Copied!" : "Copy"}
         </button>
@@ -352,11 +352,14 @@ function FriendAvatar({ name, seed }: { name: string; seed: string }) {
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("") || "?";
-  const hue = Array.from(seed).reduce((a, c) => (a + c.charCodeAt(0)) % 360, 0);
+  // Keep hues within the pink/purple/magenta band so avatars match the
+  // rest of the pixel UI instead of going fully rainbow.
+  const raw = Array.from(seed).reduce((a, c) => (a + c.charCodeAt(0)) % 100, 0);
+  const hue = 270 + raw * 0.9; // ~270°–360°, wrapping into red-pink
   return (
     <div
       className="w-7 h-7 rounded-full flex items-center justify-center text-[9px] font-bold text-white shrink-0"
-      style={{ background: `hsl(${hue}, 55%, 55%)` }}
+      style={{ background: `hsl(${hue % 360}, 60%, 60%)` }}
       aria-hidden
     >
       {initials}

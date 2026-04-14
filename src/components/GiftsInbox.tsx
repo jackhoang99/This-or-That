@@ -2,6 +2,10 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
+import FurnitureSprite from "./FurnitureSprite";
+import { FURNITURE } from "./Store";
+
+const FURNITURE_BY_ID = new Map(FURNITURE.map((f) => [f.id, f]));
 
 interface Gift {
   id: string;
@@ -130,6 +134,30 @@ export default function GiftsInbox({ myUserId, refreshTick }: Props) {
                             Join →
                           </button>
                         </div>
+                      </div>
+                    );
+                  }
+                  // Furniture gifts: gift_emoji="📦" and message
+                  // encodes the item id (+ optional "|note").
+                  const isFurniture = g.gift_emoji === "📦" && g.message;
+                  if (isFurniture) {
+                    const [itemId, ...noteParts] = (g.message ?? "").split("|");
+                    const note = noteParts.join("|");
+                    const cat = FURNITURE_BY_ID.get(itemId);
+                    return (
+                      <div key={g.id} className="pixel-border-sm bg-cream rounded px-2 py-1.5 text-[9px] space-y-1">
+                        <div className="flex items-center gap-2">
+                          <div className="shrink-0 pixel-border-sm bg-white/80 rounded p-0.5">
+                            <FurnitureSprite itemId={itemId} size={28} />
+                          </div>
+                          <span className="flex-1 truncate">
+                            <b style={{ color: "var(--pink-dark)" }}>{g.sender_name}</b> sent{" "}
+                            <b>{cat?.name ?? "a gift"}</b>
+                          </span>
+                        </div>
+                        {note && (
+                          <p className="text-[8px] opacity-70 italic pl-10">&ldquo;{note}&rdquo;</p>
+                        )}
                       </div>
                     );
                   }

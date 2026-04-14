@@ -132,7 +132,7 @@ export default function LobbyScreen({
       <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-4 lg:items-stretch">
       {/* YOUR ROOM card (full PixelRoom preview) */}
       {profile && (
-        <div className="pixel-border bg-white/90 rounded-lg p-3 space-y-2">
+        <div className="pixel-border bg-white/90 rounded-lg p-3 flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">YOUR ROOM</p>
             <div className="flex items-center gap-2">
@@ -146,7 +146,8 @@ export default function LobbyScreen({
               </button>
             </div>
           </div>
-          <div className="pointer-events-none">
+          <hr className="border-0 border-t border-pink-light/50" />
+          <div className="pointer-events-none flex-1 flex items-center justify-center">
             <PixelRoom
               themeId={profile.room_theme}
               petId={profile.pet}
@@ -162,6 +163,12 @@ export default function LobbyScreen({
               hiddenDecor={profile.hidden_decor ?? []}
             />
           </div>
+          <button
+            onClick={onOpenStore}
+            className="pixel-btn w-full py-2 text-[9px] lg:text-[10px] bg-pink text-white rounded"
+          >
+            ✨ Customize room
+          </button>
         </div>
       )}
 

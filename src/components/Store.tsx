@@ -13,14 +13,14 @@ import SpriteAvatar, { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteA
 // Catalogs
 // =============================================================================
 
-interface CatalogItem {
+export interface CatalogItem {
   id: string;
   name: string;
   price: number;
   category: "living" | "bedroom" | "lighting" | "tech" | "plants" | "decor";
 }
 
-const FURNITURE: CatalogItem[] = [
+export const FURNITURE: CatalogItem[] = [
   { id: "couch", name: "Couch", price: 5, category: "living" },
   { id: "side_table", name: "Side Table", price: 4, category: "living" },
   { id: "desk", name: "Chair", price: 4, category: "living" },

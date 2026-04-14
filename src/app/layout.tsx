@@ -9,7 +9,7 @@ const pixelFont = Press_Start_2P({
 });
 
 export const metadata: Metadata = {
-  title: "Soulbond — Couples & Friends Game",
+  title: "Soulbond — How well do you know each other?",
   description: "A cute pixel-art couples game to see how well you know each other!",
 };
 
