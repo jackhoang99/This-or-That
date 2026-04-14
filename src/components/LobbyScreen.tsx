@@ -78,6 +78,9 @@ export default function LobbyScreen({
         .from("game_rooms")
         .select("id, room_code, player1_name, player2_name, status, mode, heart_score, room_tier, stars, total_score")
         .eq("host_user_id", user.id)
+        // Hide the user's hidden "personal" room — it's the storage
+        // backend for the lobby Store, not a real game.
+        .neq("status", "personal")
         .order("id", { ascending: false })
         .limit(10);
       if (!cancelled) {
