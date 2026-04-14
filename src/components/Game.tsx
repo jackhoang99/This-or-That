@@ -521,8 +521,14 @@ export default function Game() {
             setStatus("selecting_topics");
           }
           if (updated.status === "playing") {
-            if (currentStatus === "selecting_topics" || currentStatus === "waiting") {
-              // Starting the game — go straight to playing
+            if (
+              currentStatus === "selecting_topics" ||
+              currentStatus === "waiting" ||
+              currentStatus === "finished" ||
+              currentStatus === "customizing"
+            ) {
+              // Starting a game (fresh, rematch, or from customizing) —
+              // drop straight into play and clear any leftover round state.
               setMyAnswer(null);
               setPartnerAnswer(null);
               setPartnerHasPicked(false);
@@ -785,7 +791,7 @@ export default function Game() {
       setShowConfetti(false);
       setMatchSpeech(null);
     }, 2000);
-    setCountdown(3);
+    setCountdown(2);
     const countdownInterval = setInterval(() => {
       setCountdown((prev) => {
         if (prev === null || prev <= 1) {
@@ -798,7 +804,7 @@ export default function Game() {
     if (playerNumber === 1) {
       setTimeout(() => {
         nextQuestion();
-      }, 3000);
+      }, 2000);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isChallenge, challengeJudgment, myChallengeAnswer, partnerChallengeAnswer]);
@@ -932,8 +938,9 @@ export default function Game() {
         setMatchSpeech(null);
       }, 2000);
 
-      // Start countdown: 3, 2, 1, then advance
-      setCountdown(3);
+      // Start countdown: 2, 1, then advance. Tighter pacing keeps the
+      // game moving — players can still see the reveal animation.
+      setCountdown(2);
       const countdownInterval = setInterval(() => {
         setCountdown((prev) => {
           if (prev === null || prev <= 1) {
@@ -951,7 +958,7 @@ export default function Game() {
       if (playerNumber === 1) {
         setTimeout(() => {
           nextQuestion();
-        }, 3000);
+        }, 2000);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -967,7 +974,7 @@ export default function Game() {
 
     const { data, error: err } = await supabase
       .from("game_rooms")
-      .insert({ room_code: code, player1_name: playerName.trim(), status: "waiting", heart_score: 10, room_tier: 1, mode, stars: 10, host_user_id: authUser?.id ?? null })
+      .insert({ room_code: code, player1_name: playerName.trim(), status: "customizing", heart_score: 10, room_tier: 1, mode, stars: 10, host_user_id: authUser?.id ?? null })
       .select()
       .single();
 
@@ -979,7 +986,11 @@ export default function Game() {
     setRoom(data);
     setRoomCode(code);
     setPlayerNumber(1);
-    setStatus("waiting");
+    // Skip the dedicated "waiting" screen — drop the host straight
+    // into customizing so they can pick their look while the partner
+    // joins. A share-code banner appears inside customizing until
+    // player 2 arrives.
+    setStatus("customizing");
     saveSession(data.id, 1, code);
   };
 
@@ -1452,6 +1463,79 @@ export default function Game() {
     setStatus("selecting_topics");
   };
 
+  // Instant rematch — same topics, new questions, straight into play.
+  // Skips the topic-picker entirely so couples can keep the momentum
+  // from a good round into another one.
+  const rematch = async () => {
+    if (playerNumber !== 1) return;
+    if (!room) return;
+    const prevTopics = room.selected_topics?.length ? room.selected_topics : selectedTopics;
+    if (prevTopics.length === 0) {
+      // Fall back to the topic picker if the previous topics are lost.
+      playAgain();
+      return;
+    }
+
+    const playedQ = room.played_question_ids ?? [];
+    const playedC = room.played_challenge_ids ?? [];
+    let partnerPlayedQ: number[] = [];
+    let partnerPlayedC: number[] = [];
+    const r = room as GameRoom & { joiner_user_id?: string | null };
+    const otherIds = [r.host_user_id, r.joiner_user_id].filter(Boolean) as string[];
+    if (otherIds.length > 0) {
+      const { data: profiles } = await supabase
+        .from("user_profiles")
+        .select("played_question_ids, played_challenge_ids")
+        .in("user_id", otherIds);
+      for (const p of (profiles ?? []) as { played_question_ids: number[]; played_challenge_ids: number[] }[]) {
+        partnerPlayedQ = [...partnerPlayedQ, ...(p.played_question_ids ?? [])];
+        partnerPlayedC = [...partnerPlayedC, ...(p.played_challenge_ids ?? [])];
+      }
+    }
+    const allExcludeQ = Array.from(new Set([...playedQ, ...partnerPlayedQ]));
+    const allExcludeC = Array.from(new Set([...playedC, ...partnerPlayedC]));
+    const gameQuestions = getRandomQuestions(prevTopics, 10, allExcludeQ);
+    const gameChallenges = getRandomChallenges(gameQuestions.length, 3, 2, allExcludeC, prevTopics);
+    const nextPlayedQ = Array.from(new Set([...playedQ, ...gameQuestions.map((q) => q.id)]));
+    const nextPlayedC = Array.from(new Set([...playedC, ...gameChallenges.map((c) => c.id)]));
+
+    await supabase
+      .from("game_rooms")
+      .update({
+        selected_topics: prevTopics,
+        questions: gameQuestions,
+        challenges: gameChallenges,
+        status: "playing",
+        current_question: 0,
+        played_question_ids: nextPlayedQ,
+        played_challenge_ids: nextPlayedC,
+      })
+      .eq("id", room.id);
+
+    setSelectedTopics(prevTopics);
+    setMyAnswer(null);
+    setPartnerAnswer(null);
+    setPartnerHasPicked(false);
+    setRoundResult(null);
+    setCountdown(null);
+    setHeartAnim("");
+    setMyChallengeAnswer(null);
+    setPartnerChallengeAnswer(null);
+    setChallengeJudgment(null);
+    setChallengeDraft("");
+    setRoom((prev) => prev ? {
+      ...prev,
+      questions: gameQuestions,
+      challenges: gameChallenges,
+      status: "playing",
+      current_question: 0,
+      selected_topics: prevTopics,
+      played_question_ids: nextPlayedQ,
+      played_challenge_ids: nextPlayedC,
+    } : prev);
+    setStatus("playing");
+  };
+
   const resetGame = () => {
     clearSession();
     setStatus("home");
@@ -1696,11 +1780,40 @@ export default function Game() {
         />
       )}
 
-      {/* ONBOARDING — 4-slide intro. Shown on first login, also
-          accessible any time via the "how to play" link. Route back to
-          lobby if signed in, otherwise home. */}
+      {/* ONBOARDING — first-login setup flow (name, avatar, pet, room),
+          or a short "how to play" info carousel for users who've
+          already set up. Route back to lobby if signed in, else home. */}
       {status === "onboarding" && (
-        <OnboardingScreen onDone={() => setStatus(authUser ? "lobby" : "home")} />
+        authUser ? (
+          <OnboardingScreen
+            user={authUser}
+            profile={profile}
+            infoOnly={
+              !!(authUser.user_metadata as { seen_onboarding?: boolean } | undefined)?.seen_onboarding
+            }
+            onDone={(updated) => {
+              if (updated) {
+                setProfile(updated);
+                const displayName =
+                  (authUser.user_metadata as { display_name?: string } | undefined)?.display_name
+                  || authUser.email?.split("@")[0]
+                  || "";
+                if (!playerName && displayName) setPlayerName(displayName);
+              }
+              setStatus("lobby");
+            }}
+          />
+        ) : (
+          // Guest viewing "how to play" from the home screen — no
+          // profile to customize, so fall back to the info-only flow
+          // with a stub user object.
+          <OnboardingScreen
+            user={{ id: "", email: "", user_metadata: {} } as unknown as User}
+            profile={null}
+            infoOnly
+            onDone={() => setStatus("home")}
+          />
+        )
       )}
 
       {/* LOBBY — signed-in hub: past rooms + create/join. */}
@@ -2035,6 +2148,8 @@ export default function Game() {
         const meReady = playerNumber === 1 ? !!room.player1_ready : !!room.player2_ready;
         const partnerReady = playerNumber === 1 ? !!room.player2_ready : !!room.player1_ready;
 
+        const partnerPending = !room.player2_name;
+
         return (
           <div className="w-full max-w-md lg:max-w-3xl space-y-3 z-10">
             <div className="text-center">
@@ -2046,19 +2161,65 @@ export default function Game() {
               </p>
             </div>
 
+            {/* Share-code banner — shown only while the host is waiting
+                for their partner to join. Lets the host customize
+                their look instead of staring at a dead "waiting" screen. */}
+            {partnerPending && (
+              <div className="pixel-border bg-white/90 rounded-lg p-3 text-center space-y-2">
+                <p className="text-[9px] lg:text-[10px]">
+                  💌 Share your code — you can customize while you wait
+                </p>
+                <button
+                  onClick={async () => {
+                    try {
+                      if (navigator.share) {
+                        const url = `${window.location.origin}?code=${roomCode}`;
+                        await navigator.share({
+                          title: "Join my Soulbond game",
+                          text: `Join my room with code ${roomCode}`,
+                          url,
+                        });
+                        return;
+                      }
+                    } catch {}
+                    try {
+                      await navigator.clipboard.writeText(roomCode);
+                      setAchievementToast(`📋 Code "${roomCode}" copied to clipboard!`);
+                      setTimeout(() => setAchievementToast(null), 2200);
+                    } catch {}
+                  }}
+                  className="w-full pixel-border-sm bg-yellow/30 rounded py-3 px-4 text-xl tracking-[0.4em] font-bold hover:bg-yellow/50 transition"
+                  style={{ color: "var(--pink-dark)" }}
+                  title="Tap to share / copy"
+                >
+                  {roomCode}
+                </button>
+                <div className="flex justify-center gap-1">
+                  <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
+                  <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
+                  <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
+                </div>
+              </div>
+            )}
+
             {/* Ready button up top — the pickers below scroll a long way on
-                mobile so burying the CTA at the bottom hides it. */}
+                mobile so burying the CTA at the bottom hides it. Disabled
+                until the partner actually joins — otherwise Ready has no
+                game to start. */}
             <button
               onClick={toggleReady}
+              disabled={partnerPending}
               className={`pixel-btn w-full py-2.5 text-[9px] lg:text-xs rounded ${
-                meReady ? "bg-gray-300" : "bg-pink text-white"
+                partnerPending ? "bg-gray-200 opacity-60" : meReady ? "bg-gray-300" : "bg-pink text-white"
               }`}
             >
-              {meReady
-                ? partnerReady
-                  ? t("custom.starting")
-                  : `${t("custom.waitingFor")} ${playerNumber === 1 ? room.player2_name : room.player1_name}...`
-                : t("custom.ready")}
+              {partnerPending
+                ? "Waiting for your partner to join..."
+                : meReady
+                  ? partnerReady
+                    ? t("custom.starting")
+                    : `${t("custom.waitingFor")} ${playerNumber === 1 ? room.player2_name : room.player1_name}...`
+                  : t("custom.ready")}
             </button>
 
             {/* Side-by-side rooms */}
@@ -2991,9 +3152,19 @@ export default function Game() {
             >
               {t("finish.seeAnswers")}
             </button>
+            {/* Instant rematch — same topics, new questions. Only the
+                host can trigger it; P2 follows via realtime. */}
+            {playerNumber === 1 && (room?.selected_topics?.length ?? 0) > 0 && (
+              <button
+                onClick={rematch}
+                className="pixel-btn w-full py-3 text-[10px] bg-pink text-white rounded"
+              >
+                🔁 Rematch (same topics)
+              </button>
+            )}
             <button
               onClick={playAgain}
-              className="pixel-btn w-full py-3 text-[10px] bg-pink text-white rounded"
+              className="pixel-btn w-full py-2 text-[10px] bg-cream rounded"
             >
               {t("finish.playAgain")}
             </button>
