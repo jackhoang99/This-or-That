@@ -9,78 +9,78 @@ import PixelRoom, { ROOM_THEMES, PETS, PetSprite } from "./PixelRoom";
 import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
 import SpriteAvatar, { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
 
-// -------- Catalog ------------------------------------------------------
+// =============================================================================
+// Catalogs
+// =============================================================================
 
 interface CatalogItem {
   id: string;
   name: string;
   price: number;
-  category: "living" | "bedroom" | "lighting" | "tech" | "plants" | "decor" | "special";
+  category: "living" | "bedroom" | "lighting" | "tech" | "plants" | "decor";
 }
 
 const FURNITURE: CatalogItem[] = [
-  // Living
-  { id: "couch",        name: "Couch",        price: 5,  category: "living" },
-  { id: "side_table",   name: "Side Table",   price: 4,  category: "living" },
-  { id: "desk",         name: "Chair",        price: 4,  category: "living" },
-  { id: "rug",          name: "Rug",          price: 3,  category: "living" },
-  { id: "sheet_sofa_red",   name: "Red Sofa HD",   price: 14, category: "living" },
+  { id: "couch", name: "Couch", price: 5, category: "living" },
+  { id: "side_table", name: "Side Table", price: 4, category: "living" },
+  { id: "desk", name: "Chair", price: 4, category: "living" },
+  { id: "rug", name: "Rug", price: 3, category: "living" },
+  { id: "sheet_sofa_red", name: "Red Sofa HD", price: 14, category: "living" },
   { id: "sheet_sofa_brown", name: "Brown Sofa HD", price: 14, category: "living" },
   { id: "sheet_sofa_green", name: "Green Sofa HD", price: 14, category: "living" },
-  { id: "sheet_sofa_blue",  name: "Blue Sofa HD",  price: 14, category: "living" },
-  { id: "sofa_red",   name: "Red Sofa",   price: 13, category: "living" },
+  { id: "sheet_sofa_blue", name: "Blue Sofa HD", price: 14, category: "living" },
+  { id: "sofa_red", name: "Red Sofa", price: 13, category: "living" },
   { id: "sofa_brown", name: "Brown Sofa", price: 13, category: "living" },
   { id: "sofa_green", name: "Green Sofa", price: 13, category: "living" },
-  { id: "sofa_blue",  name: "Blue Sofa",  price: 13, category: "living" },
-  { id: "sheet_bench_red",  name: "Bench",          price: 8,  category: "living" },
-  // Bedroom
-  { id: "bed",          name: "Bed",          price: 10, category: "bedroom" },
-  { id: "mirror",       name: "Mirror",       price: 4,  category: "bedroom" },
-  { id: "books",        name: "Bookshelf",    price: 5,  category: "bedroom" },
-  { id: "clock",        name: "Clock",        price: 6,  category: "bedroom" },
-  { id: "painting",     name: "Painting",     price: 4,  category: "bedroom" },
-  // Lighting
-  { id: "lamp",            name: "Lamp",         price: 2,  category: "lighting" },
-  { id: "candle",          name: "Candle",       price: 1,  category: "lighting" },
-  { id: "floor_lamp",      name: "Floor Lamp",   price: 6,  category: "lighting" },
-  { id: "sheet_lamp_short",name: "Table Lamp",   price: 4,  category: "lighting" },
-  { id: "sheet_floor_lamp",name: "Floor Lamp",   price: 6,  category: "lighting" },
-  { id: "fireplace",       name: "Fireplace",    price: 18, category: "lighting" },
-  // Tech
-  { id: "tv",             name: "TV",            price: 8,  category: "tech" },
-  { id: "tv_stand",       name: "Flat-screen TV", price: 12, category: "tech" },
-  { id: "sheet_tv_stand", name: "TV on Stand",   price: 13, category: "tech" },
-  { id: "sheet_tv_red",   name: "TV (Red)",      price: 11, category: "tech" },
-  { id: "sheet_tv_brown", name: "TV (Brown)",    price: 11, category: "tech" },
-  { id: "sheet_tv_green", name: "TV (Green)",    price: 11, category: "tech" },
-  { id: "sheet_tv_blue",  name: "TV (Blue)",     price: 11, category: "tech" },
-  { id: "console",        name: "Game Console",  price: 9,  category: "tech" },
-  { id: "sheet_console",  name: "Game Console",  price: 9,  category: "tech" },
-  { id: "arcade",         name: "Arcade",        price: 22, category: "tech" },
-  { id: "piano",          name: "Piano",         price: 15, category: "tech" },
-  { id: "guitar",         name: "Guitar",        price: 7,  category: "tech" },
-  { id: "fish",           name: "Aquarium",      price: 12, category: "tech" },
-  // Plants
-  { id: "plant",              name: "Plant",        price: 3, category: "plants" },
-  { id: "cactus",             name: "Cactus",       price: 5, category: "plants" },
-  { id: "topiary",            name: "Topiary",      price: 5, category: "plants" },
-  { id: "sheet_cactus",       name: "Cactus",       price: 5, category: "plants" },
+  { id: "sofa_blue", name: "Blue Sofa", price: 13, category: "living" },
+  { id: "sheet_bench_red", name: "Bench", price: 8, category: "living" },
+  { id: "bed", name: "Bed", price: 10, category: "bedroom" },
+  { id: "mirror", name: "Mirror", price: 4, category: "bedroom" },
+  { id: "books", name: "Bookshelf", price: 5, category: "bedroom" },
+  { id: "clock", name: "Clock", price: 6, category: "bedroom" },
+  { id: "painting", name: "Painting", price: 4, category: "bedroom" },
+  { id: "lamp", name: "Lamp", price: 2, category: "lighting" },
+  { id: "candle", name: "Candle", price: 1, category: "lighting" },
+  { id: "floor_lamp", name: "Floor Lamp", price: 6, category: "lighting" },
+  { id: "sheet_lamp_short", name: "Table Lamp", price: 4, category: "lighting" },
+  { id: "sheet_floor_lamp", name: "Floor Lamp", price: 6, category: "lighting" },
+  { id: "fireplace", name: "Fireplace", price: 18, category: "lighting" },
+  { id: "tv", name: "TV", price: 8, category: "tech" },
+  { id: "tv_stand", name: "Flat-screen TV", price: 12, category: "tech" },
+  { id: "sheet_tv_stand", name: "TV on Stand", price: 13, category: "tech" },
+  { id: "sheet_tv_red", name: "TV (Red)", price: 11, category: "tech" },
+  { id: "sheet_tv_brown", name: "TV (Brown)", price: 11, category: "tech" },
+  { id: "sheet_tv_green", name: "TV (Green)", price: 11, category: "tech" },
+  { id: "sheet_tv_blue", name: "TV (Blue)", price: 11, category: "tech" },
+  { id: "console", name: "Game Console", price: 9, category: "tech" },
+  { id: "sheet_console", name: "Game Console", price: 9, category: "tech" },
+  { id: "arcade", name: "Arcade", price: 22, category: "tech" },
+  { id: "piano", name: "Piano", price: 15, category: "tech" },
+  { id: "guitar", name: "Guitar", price: 7, category: "tech" },
+  { id: "fish", name: "Aquarium", price: 12, category: "tech" },
+  { id: "plant", name: "Plant", price: 3, category: "plants" },
+  { id: "cactus", name: "Cactus", price: 5, category: "plants" },
+  { id: "topiary", name: "Topiary", price: 5, category: "plants" },
+  { id: "sheet_cactus", name: "Cactus", price: 5, category: "plants" },
   { id: "sheet_plant_potted", name: "Potted Plant", price: 5, category: "plants" },
-  { id: "sheet_plant_tall",   name: "Tall Plant",   price: 7, category: "plants" },
-  // Decor
-  { id: "balloon",        name: "Balloon",        price: 1,  category: "decor" },
-  { id: "sheet_heart",    name: "Heart",          price: 1,  category: "decor" },
-  { id: "sheet_diamond",  name: "Gem",            price: 2,  category: "decor" },
-  { id: "sheet_icecream", name: "Ice Cream",      price: 2,  category: "decor" },
-  { id: "sheet_boat",     name: "Boat",           price: 12, category: "decor" },
-  { id: "sheet_chest",    name: "Treasure Chest", price: 10, category: "decor" },
-  { id: "trophy",         name: "Trophy",         price: 20, category: "decor" },
-  { id: "sheet_petbed_red", name: "Pet Bed",      price: 6,  category: "decor" },
+  { id: "sheet_plant_tall", name: "Tall Plant", price: 7, category: "plants" },
+  { id: "balloon", name: "Balloon", price: 1, category: "decor" },
+  { id: "sheet_heart", name: "Heart", price: 1, category: "decor" },
+  { id: "sheet_diamond", name: "Gem", price: 2, category: "decor" },
+  { id: "sheet_icecream", name: "Ice Cream", price: 2, category: "decor" },
+  { id: "sheet_boat", name: "Boat", price: 12, category: "decor" },
+  { id: "sheet_chest", name: "Treasure Chest", price: 10, category: "decor" },
+  { id: "trophy", name: "Trophy", price: 20, category: "decor" },
+  { id: "sheet_petbed_red", name: "Pet Bed", price: 6, category: "decor" },
 ];
-
 const FURNITURE_BY_ID = new Map(FURNITURE.map((f) => [f.id, f]));
 
-// -------- Types --------------------------------------------------------
+// Fashion item pricing — fixed per category for simplicity.
+const FASHION_PRICE = { hair: 3, shirt: 4, pants: 3, hat: 3 };
+
+// =============================================================================
+// Types
+// =============================================================================
 
 interface FurnitureRow {
   id: string;
@@ -91,7 +91,7 @@ interface FurnitureRow {
   rotation: number;
 }
 
-type Tab = "furniture" | "fashion" | "room" | "inventory" | "themes";
+type Tab = "furniture" | "fashion" | "room" | "themes";
 
 interface Props {
   roomId: string;
@@ -108,10 +108,13 @@ interface Props {
   playerName: string;
   heartScore: number;
   hiddenDecor: string[];
+  ownedFashion: string[];
   onPatch: (patch: Record<string, unknown>) => void;
 }
 
-// -------- Component ----------------------------------------------------
+// =============================================================================
+// Main component
+// =============================================================================
 
 export default function Store({
   roomId,
@@ -128,13 +131,14 @@ export default function Store({
   playerName,
   heartScore,
   hiddenDecor,
+  ownedFashion,
   onPatch,
 }: Props) {
   const [tab, setTab] = useState<Tab>("furniture");
   const [items, setItems] = useState<FurnitureRow[]>([]);
   const [wallet, setWallet] = useState(stars);
   const [error, setError] = useState<string | null>(null);
-  const [boughtToast, setBoughtToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingStarter, setPendingStarter] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -142,51 +146,34 @@ export default function Store({
   const [catCategory, setCatCategory] = useState<"all" | CatalogItem["category"]>("all");
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  // ---- Live preview state for the Fashion tab. These start as the
-  //      committed values and update as the user browses items, giving
-  //      instant visual feedback on the mannequin without hitting the
-  //      DB. Apply flushes them to Supabase + parent state.
+  // Fashion preview is decoupled from ownership/equip. These fields only
+  // drive the mannequin — nothing gets committed until the user actually
+  // buys an item (which also auto-equips).
   const [preview, setPreview] = useState({
-    gender,
-    hair: hairIdx,
-    shirt: shirtIdx,
-    pants: pantsIdx,
-    hat: hatIdx,
-    pet: petId,
+    gender, hair: hairIdx, shirt: shirtIdx, pants: pantsIdx, hat: hatIdx,
   });
-  // Reset preview any time the committed props change (e.g. realtime
-  // partner update while Store is open).
   useEffect(() => {
-    setPreview({ gender, hair: hairIdx, shirt: shirtIdx, pants: pantsIdx, hat: hatIdx, pet: petId });
-  }, [gender, hairIdx, shirtIdx, pantsIdx, hatIdx, petId]);
+    setPreview({ gender, hair: hairIdx, shirt: shirtIdx, pants: pantsIdx, hat: hatIdx });
+  }, [gender, hairIdx, shirtIdx, pantsIdx, hatIdx]);
 
-  const hasPendingFashion =
+  const hasFashionPreview =
     preview.gender !== gender ||
     preview.hair !== hairIdx ||
     preview.shirt !== shirtIdx ||
     preview.pants !== pantsIdx ||
-    preview.hat !== hatIdx ||
-    preview.pet !== petId;
+    preview.hat !== hatIdx;
 
   useEffect(() => setWallet(stars), [stars]);
 
-  // Load the room's furniture on mount so placed items + inventory are
-  // hydrated before the first render reaches the canvas.
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from("room_furniture")
         .select("id, item_id, x, y, placed, rotation")
         .eq("room_id", roomId)
         .eq("player_number", playerNumber)
         .order("created_at", { ascending: true });
-      console.log("[Store] initial furniture load", {
-        roomId,
-        playerNumber,
-        rows: data?.length ?? 0,
-        error,
-      });
       if (!cancelled) {
         setItems(
           ((data as FurnitureRow[]) ?? []).map((r) => ({
@@ -197,15 +184,12 @@ export default function Store({
         );
       }
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [roomId, playerNumber]);
 
   const placedItems = useMemo(() => items.filter((i) => i.placed), [items]);
   const storedItems = useMemo(() => items.filter((i) => !i.placed), [items]);
 
-  // ---- Furniture collision + free-spot helpers --------------------------
   const COLLISION_RADIUS = 14;
   const wouldOverlap = (x: number, y: number, ignoreId?: string): boolean =>
     placedItems.some((it) => {
@@ -223,12 +207,14 @@ export default function Store({
     return { x: px, y: py };
   };
 
-  // ---- Star / inventory bookkeeping -------------------------------------
-  const awardStarLocally = () => { /* Stars are earned elsewhere; here we only spend. */ };
-  void awardStarLocally;
+  const flashToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2200);
+  };
 
-  const buy = async (cat: CatalogItem) => {
-    console.log("[Store] buy clicked", { item: cat, wallet, roomId, playerNumber });
+  // ---- Furniture buy ---------------------------------------------------
+
+  const buyFurniture = async (cat: CatalogItem) => {
     if (wallet < cat.price) {
       setError(`Need ${cat.price} ⭐ — you have ${wallet}.`);
       setTimeout(() => setError(null), 2000);
@@ -237,20 +223,16 @@ export default function Store({
     const newStars = wallet - cat.price;
     setWallet(newStars);
     const tryInsert = async (full: boolean) =>
-      supabase
-        .from("room_furniture")
-        .insert(
-          full
-            ? { room_id: roomId, player_number: playerNumber, item_id: cat.id, x: 50, y: 50, placed: false, rotation: 0 }
-            : { room_id: roomId, player_number: playerNumber, item_id: cat.id, x: 50, y: 50 },
-        )
-        .select()
-        .single();
+      supabase.from("room_furniture").insert(
+        full
+          ? { room_id: roomId, player_number: playerNumber, item_id: cat.id, x: 50, y: 50, placed: false, rotation: 0 }
+          : { room_id: roomId, player_number: playerNumber, item_id: cat.id, x: 50, y: 50 },
+      ).select().single();
     let { data: created, error: insertErr } = await tryInsert(true);
     if (insertErr) {
-      const fallback = await tryInsert(false);
-      created = fallback.data;
-      insertErr = fallback.error;
+      const fb = await tryInsert(false);
+      created = fb.data;
+      insertErr = fb.error;
     }
     if (insertErr || !created) {
       setWallet(wallet);
@@ -260,12 +242,58 @@ export default function Store({
     }
     setItems((prev) => [...prev, { ...(created as FurnitureRow), placed: false, rotation: 0 }]);
     await supabase.from("game_rooms").update({ stars: newStars }).eq("id", roomId);
-    setBoughtToast(`Bought ${cat.name} — check 📦 Inventory!`);
     sfx.buy();
-    setTimeout(() => setBoughtToast(null), 2200);
+    flashToast(`✨ Bought ${cat.name} — find it in My Room → Inventory`);
   };
 
+  // ---- Fashion buy + equip --------------------------------------------
+
+  const buyFashion = async (itemId: string, kind: "hair" | "shirt" | "pants" | "hat") => {
+    const price = FASHION_PRICE[kind];
+    if (wallet < price) {
+      setError(`Need ${price} ⭐ — you have ${wallet}.`);
+      setTimeout(() => setError(null), 2000);
+      return;
+    }
+    if (ownedFashion.includes(itemId)) {
+      // Already owned — just equip via onPatch.
+      await equipFashion(itemId, kind);
+      return;
+    }
+    const newStars = wallet - price;
+    setWallet(newStars);
+    const nextOwned = [...ownedFashion, itemId];
+    const ownedCol = playerNumber === 1 ? "player1_owned_fashion" : "player2_owned_fashion";
+    onPatch({ [ownedCol]: nextOwned });
+    const { error: updErr } = await supabase
+      .from("game_rooms")
+      .update({ [ownedCol]: nextOwned, stars: newStars })
+      .eq("id", roomId);
+    if (updErr) {
+      setWallet(wallet);
+      setError(`Couldn't buy: ${updErr.message}`);
+      setTimeout(() => setError(null), 5000);
+      return;
+    }
+    sfx.buy();
+    await equipFashion(itemId, kind);
+    flashToast(`🎀 Unlocked ${itemId.replace(/_/g, " ")}!`);
+  };
+
+  const equipFashion = async (itemId: string, kind: "hair" | "shirt" | "pants" | "hat") => {
+    const idx = itemId === "hat_none" ? HAT_NONE : parseInt(itemId.split("_")[1] ?? "0", 10);
+    const col = playerNumber === 1 ? `player1_${kind}` : `player2_${kind}`;
+    onPatch({ [col]: idx });
+    await supabase.from("game_rooms").update({ [col]: idx }).eq("id", roomId);
+    sfx.click();
+  };
+
+  const isOwned = (id: string) => ownedFashion.includes(id);
+  const idFor = (kind: "hair" | "shirt" | "pants" | "hat", i: number) =>
+    kind === "hat" && i === HAT_NONE ? "hat_none" : `${kind}_${i}`;
+
   // ---- Placed item actions ---------------------------------------------
+
   const remove = async (id: string) => {
     setItems((prev) => prev.filter((i) => i.id !== id));
     setSelectedId((cur) => (cur === id ? null : cur));
@@ -276,7 +304,7 @@ export default function Store({
     setSelectedId((cur) => (cur === id ? null : cur));
     const { error } = await supabase.from("room_furniture").update({ placed: false }).eq("id", id);
     if (error) {
-      setError(`Couldn't store item: ${error.message}`);
+      setError(`Couldn't store: ${error.message}`);
       setTimeout(() => setError(null), 4000);
     }
   };
@@ -287,10 +315,7 @@ export default function Store({
       .from("room_furniture")
       .update({ placed: true, x, y })
       .eq("id", id);
-    if (error) {
-      await supabase.from("room_furniture").update({ x, y }).eq("id", id);
-    }
-    setTab("room");
+    if (error) await supabase.from("room_furniture").update({ x, y }).eq("id", id);
   };
   const rotate = async (id: string) => {
     const current = items.find((i) => i.id === id);
@@ -301,6 +326,7 @@ export default function Store({
   };
 
   // ---- Moving / dragging -----------------------------------------------
+
   useEffect(() => {
     if (!movingId) return;
     const container = containerRef.current;
@@ -359,123 +385,114 @@ export default function Store({
     el.addEventListener("pointerup", onUp);
   };
 
-  // ---- Fashion apply ----------------------------------------------------
-  const applyFashion = async () => {
-    const p = preview;
-    const patch: Record<string, unknown> = {};
-    const col = (field: string) =>
-      playerNumber === 1 ? `player1_${field}` : `player2_${field}`;
-    if (p.gender !== gender) patch[col("gender")] = p.gender;
-    if (p.hair !== hairIdx) patch[col("hair")] = p.hair;
-    if (p.shirt !== shirtIdx) patch[col("shirt")] = p.shirt;
-    if (p.pants !== pantsIdx) patch[col("pants")] = p.pants;
-    if (p.hat !== hatIdx) patch[col("hat")] = p.hat;
-    if (p.pet !== petId) patch[col("pet")] = p.pet;
-    if (Object.keys(patch).length === 0) return;
-    onPatch(patch);
-    await supabase.from("game_rooms").update(patch).eq("id", roomId);
-    sfx.click();
-  };
-
-  const resetFashionPreview = () =>
-    setPreview({ gender, hair: hairIdx, shirt: shirtIdx, pants: pantsIdx, hat: hatIdx, pet: petId });
-
-  // ---- Theme immediate-apply (no preview flow, just equip) --------------
   const setTheme = async (id: string) => {
     const field = playerNumber === 1 ? "player1_room" : "player2_room";
     onPatch({ [field]: id });
     await supabase.from("game_rooms").update({ [field]: id }).eq("id", roomId);
   };
+  const setPet = async (id: string) => {
+    const field = playerNumber === 1 ? "player1_pet" : "player2_pet";
+    onPatch({ [field]: id });
+    await supabase.from("game_rooms").update({ [field]: id }).eq("id", roomId);
+  };
 
-  // ---- Which tab shows the room preview on mobile ----------------------
-  // Mobile (< sm) only renders the big pixel room on the My Room tab.
   const showRoomCanvas = tab === "room";
   const showMannequin = tab === "fashion" || tab === "themes";
 
-  // ---- Render -----------------------------------------------------------
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-start sm:items-center justify-center p-2 sm:p-3 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-3"
       onClick={onClose}
     >
       <div
-        className="pixel-border bg-white/95 rounded-lg p-3 sm:p-4 w-full max-w-3xl my-2 sm:my-0 max-h-[95vh] overflow-y-auto"
+        className="pixel-border bg-white/95 rounded-lg p-3 sm:p-4 w-full max-w-3xl max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between mb-2">
-          <h2 className="text-sm font-bold" style={{ color: "var(--pink-dark)" }}>
-            🏪 Store
-          </h2>
+          <h2 className="text-sm font-bold" style={{ color: "var(--pink-dark)" }}>🏪 Store</h2>
           <div className="flex items-center gap-2 text-[10px] lg:text-xs">
             {process.env.NODE_ENV !== "production" && (
               <button onClick={() => setPickerOpen(true)} title="Sprite coords (dev)">🎯</button>
             )}
-            <span className="font-bold" style={{ color: "var(--pink-dark)" }}>
-              {wallet} ⭐
-            </span>
+            <span className="font-bold" style={{ color: "var(--pink-dark)" }}>{wallet} ⭐</span>
             <button onClick={onClose} className="opacity-60 hover:opacity-100">close</button>
           </div>
         </div>
 
-        {/* Feedback row */}
         {error && <p className="text-[9px] text-coral mb-2 text-center font-bold">{error}</p>}
-        {boughtToast && (
+        {toast && (
           <p className="text-[9px] text-pink-dark mb-2 text-center font-bold animate-[starsPop_0.55s_ease-out]">
-            {boughtToast}
+            {toast}
           </p>
         )}
 
-        {/* Top-level tab strip */}
-        <div className="grid grid-cols-5 gap-1 mb-3 text-[8px] sm:text-[9px] lg:text-[11px]">
+        {/* Tab bar — 2×2 grid on mobile, single row on desktop. No
+            horizontal scroll. Each pill has icon + label. */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mb-3 text-[9px] lg:text-[11px]">
           {[
-            { k: "furniture", label: "🪑 Furniture" },
-            { k: "fashion",   label: "👗 Fashion" },
-            { k: "room",      label: "🛏 My Room" },
-            { k: "inventory", label: "📦 Inventory" },
-            { k: "themes",    label: "🎨 Themes" },
-          ].map(({ k, label }) => (
+            { k: "furniture", icon: "🪑", label: "Furniture" },
+            { k: "fashion",   icon: "👗", label: "Fashion" },
+            { k: "room",      icon: "🛏", label: "My Room" },
+            { k: "themes",    icon: "🎨", label: "Themes" },
+          ].map(({ k, icon, label }) => (
             <button
               key={k}
               onClick={() => setTab(k as Tab)}
-              className={`pixel-border-sm rounded py-1.5 px-1 truncate ${
-                tab === k ? "bg-pink text-white" : "bg-cream"
+              className={`pixel-border-sm rounded py-2 px-1 flex items-center justify-center gap-1 ${
+                tab === k ? "bg-pink text-white" : "bg-cream hover:bg-pink-light/30"
               }`}
             >
-              {label}
+              <span>{icon}</span>
+              <span>{label}</span>
             </button>
           ))}
         </div>
 
-        {/* Main content row — tab content on the left, preview on the
-            right (desktop). On mobile the preview only renders on the
-            tabs where it's meaningful. */}
         <div className={`grid gap-3 ${showRoomCanvas || showMannequin ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : ""}`}>
           {/* Left column — tab content */}
           <div className="space-y-2">
             {tab === "furniture" && (
               <FurnitureTab
                 wallet={wallet}
-                storedItems={storedItems}
                 catCategory={catCategory}
                 onCategoryChange={setCatCategory}
-                onBuy={buy}
-                onPlaceFromCabinet={placeFromCabinet}
+                onBuy={buyFurniture}
+                storedCount={storedItems.length}
               />
             )}
 
             {tab === "fashion" && (
               <FashionTab
                 preview={preview}
-                onPreview={(patch) => setPreview((p) => ({ ...p, ...patch }))}
-                onApply={applyFashion}
-                onReset={resetFashionPreview}
-                hasPending={hasPendingFashion}
+                setPreview={setPreview}
+                ownedFashion={ownedFashion}
+                wallet={wallet}
+                currentGender={gender}
+                currentHair={hairIdx}
+                currentShirt={shirtIdx}
+                currentPants={pantsIdx}
+                currentHat={hatIdx}
+                isOwned={isOwned}
+                idFor={idFor}
+                onBuy={buyFashion}
+                onEquip={equipFashion}
+                onApplyGender={async (g) => {
+                  const col = playerNumber === 1 ? "player1_gender" : "player2_gender";
+                  onPatch({ [col]: g });
+                  await supabase.from("game_rooms").update({ [col]: g }).eq("id", roomId);
+                }}
+                hasPreview={hasFashionPreview}
+                onResetPreview={() =>
+                  setPreview({ gender, hair: hairIdx, shirt: shirtIdx, pants: pantsIdx, hat: hatIdx })
+                }
               />
             )}
 
             {tab === "room" && (
               <MyRoomTab
+                storedItems={storedItems}
+                onPlaceFromCabinet={placeFromCabinet}
                 hiddenDecor={hiddenDecor}
                 onToggleDecor={async (id) => {
                   const next = hiddenDecor.includes(id)
@@ -484,35 +501,22 @@ export default function Store({
                   const col = playerNumber === 1 ? "player1_hidden_decor" : "player2_hidden_decor";
                   onPatch({ [col]: next });
                   await supabase.from("game_rooms").update({ [col]: next }).eq("id", roomId);
-                  setPendingStarter(null);
                 }}
-                pendingStarter={pendingStarter}
-                onPendingStarterChange={setPendingStarter}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-                onMove={(id) => setTimeout(() => setMovingId(id), 0)}
-                onRotate={rotate}
-                onStow={stowAway}
-                onRemove={remove}
-                onStartDrag={startDrag}
-                placedItems={placedItems}
-                movingId={movingId}
-              />
-            )}
-
-            {tab === "inventory" && (
-              <InventoryTab
-                stored={storedItems}
-                onPlace={placeFromCabinet}
+                hasPlaced={placedItems.length > 0}
               />
             )}
 
             {tab === "themes" && (
-              <ThemesTab themeId={themeId} onSelect={setTheme} />
+              <ThemesTab
+                themeId={themeId}
+                petId={petId}
+                onSelectTheme={setTheme}
+                onSelectPet={setPet}
+              />
             )}
           </div>
 
-          {/* Right column — preview panel */}
+          {/* Right column — preview panel (room or mannequin) */}
           {(showRoomCanvas || showMannequin) && (
             <div className={`${showRoomCanvas ? "" : "hidden sm:block"} space-y-2`}>
               <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60">
@@ -520,16 +524,14 @@ export default function Store({
               </p>
               <div
                 ref={containerRef}
-                onPointerDown={(e) => {
-                  if (e.target === e.currentTarget) setSelectedId(null);
-                }}
+                onPointerDown={(e) => { if (e.target === e.currentTarget) setSelectedId(null); }}
                 className="relative w-full select-none"
                 style={{ touchAction: "none" }}
               >
                 <div className={tab === "room" ? "" : "pointer-events-none"}>
                   <PixelRoom
                     themeId={themeId}
-                    petId={tab === "fashion" ? preview.pet : petId}
+                    petId={petId}
                     gender={tab === "fashion" ? preview.gender : gender}
                     hairIdx={tab === "fashion" ? preview.hair : hairIdx}
                     shirtIdx={tab === "fashion" ? preview.shirt : shirtIdx}
@@ -540,9 +542,9 @@ export default function Store({
                     hideNameTag
                     heartScore={heartScore}
                     hiddenDecor={hiddenDecor}
+                    onStarterClick={tab === "room" ? (id) => setPendingStarter(id) : undefined}
                   />
                 </div>
-                {/* Placed furniture overlay, only on My Room tab */}
                 {showRoomCanvas && (
                   <>
                     {pendingStarter && (
@@ -560,15 +562,8 @@ export default function Store({
                               setPendingStarter(null);
                             }}
                             className="pixel-btn px-2 py-0.5 bg-coral text-white rounded"
-                          >
-                            👁 Hide
-                          </button>
-                          <button
-                            onClick={() => setPendingStarter(null)}
-                            className="pixel-btn px-2 py-0.5 bg-gray-200 rounded"
-                          >
-                            ✗
-                          </button>
+                          >👁 Hide</button>
+                          <button onClick={() => setPendingStarter(null)} className="pixel-btn px-2 py-0.5 bg-gray-200 rounded">✗</button>
                         </div>
                       </div>
                     )}
@@ -579,19 +574,10 @@ export default function Store({
                       return (
                         <div key={it.id}>
                           <div
-                            onPointerDown={(e) => {
-                              setSelectedId(it.id);
-                              startDrag(e, it.id);
-                            }}
+                            onPointerDown={(e) => { setSelectedId(it.id); startDrag(e, it.id); }}
                             onDoubleClick={() => remove(it.id)}
-                            className={`absolute cursor-grab active:cursor-grabbing ${
-                              isSelected ? "ring-2 ring-pink-dark rounded" : ""
-                            }`}
-                            style={{
-                              left: `${it.x}%`,
-                              top: `${it.y}%`,
-                              transform: `translate(-50%, -50%) rotate(${it.rotation}deg)`,
-                            }}
+                            className={`absolute cursor-grab active:cursor-grabbing ${isSelected ? "ring-2 ring-pink-dark rounded" : ""}`}
+                            style={{ left: `${it.x}%`, top: `${it.y}%`, transform: `translate(-50%, -50%) rotate(${it.rotation}deg)` }}
                             title={cat.name}
                           >
                             <FurnitureSprite itemId={it.item_id} size={48} />
@@ -599,11 +585,7 @@ export default function Store({
                           {isSelected && (
                             <div
                               className="absolute z-30 flex gap-1 pixel-border-sm bg-white/95 rounded px-1 py-1"
-                              style={{
-                                left: `${it.x}%`,
-                                top: `${it.y}%`,
-                                transform: "translate(-50%, calc(-100% - 28px))",
-                              }}
+                              style={{ left: `${it.x}%`, top: `${it.y}%`, transform: "translate(-50%, calc(-100% - 28px))" }}
                               onPointerDown={(e) => e.stopPropagation()}
                             >
                               <button onClick={(e) => { e.stopPropagation(); setTimeout(() => setMovingId(it.id), 0); }} className="px-1.5 py-0.5 hover:bg-pink-light/40 rounded" title="Move">✋</button>
@@ -624,6 +606,11 @@ export default function Store({
                   {movingId ? " · click to place" : ""}
                 </p>
               )}
+              {showMannequin && tab === "fashion" && hasFashionPreview && (
+                <p className="text-[8px] lg:text-[9px] text-center opacity-70">
+                  ✨ Previewing — like it? Buy it below to keep it.
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -635,67 +622,49 @@ export default function Store({
 }
 
 // =============================================================================
-// TAB COMPONENTS
+// Tab components
 // =============================================================================
 
 function FurnitureTab({
   wallet,
-  storedItems,
   catCategory,
   onCategoryChange,
   onBuy,
-  onPlaceFromCabinet,
+  storedCount,
 }: {
   wallet: number;
-  storedItems: FurnitureRow[];
   catCategory: "all" | CatalogItem["category"];
   onCategoryChange: (c: "all" | CatalogItem["category"]) => void;
   onBuy: (cat: CatalogItem) => void;
-  onPlaceFromCabinet: (id: string) => void;
+  storedCount: number;
 }) {
   const categories: { id: "all" | CatalogItem["category"]; label: string }[] = [
-    { id: "all",      label: "All"       },
-    { id: "living",   label: "Living"    },
-    { id: "bedroom",  label: "Bedroom"   },
-    { id: "lighting", label: "Lighting"  },
-    { id: "tech",     label: "Tech"      },
-    { id: "plants",   label: "Plants"    },
-    { id: "decor",    label: "Decor"     },
+    { id: "all", label: "All" },
+    { id: "living", label: "Living" },
+    { id: "bedroom", label: "Bedroom" },
+    { id: "lighting", label: "Lighting" },
+    { id: "tech", label: "Tech" },
+    { id: "plants", label: "Plants" },
+    { id: "decor", label: "Decor" },
   ];
   const visible = FURNITURE.filter(
     (f) => catCategory === "all" || f.category === catCategory,
   );
   return (
     <div className="space-y-2">
-      {/* Inventory quick-access strip — shows unplaced items right up top
-          so buyers can place without tab-hopping. */}
-      {storedItems.length > 0 && (
-        <div className="space-y-1">
-          <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60">
-            📦 Ready to place ({storedItems.length})
-          </p>
-          <div className="grid grid-cols-8 sm:grid-cols-10 gap-1 max-h-20 overflow-y-auto">
-            {storedItems.map((it) => (
-              <button
-                key={it.id}
-                onClick={() => onPlaceFromCabinet(it.id)}
-                className="pixel-border-sm rounded p-0.5 bg-cream hover:bg-pink-light/30 flex items-center justify-center aspect-square"
-                title={`Place ${FURNITURE_BY_ID.get(it.item_id)?.name ?? "item"}`}
-              >
-                <FurnitureSprite itemId={it.item_id} size={24} />
-              </button>
-            ))}
-          </div>
-        </div>
+      {storedCount > 0 && (
+        <p className="text-[8px] lg:text-[10px] opacity-70">
+          📦 {storedCount} owned item{storedCount === 1 ? "" : "s"} waiting in
+          <b> My Room → Inventory</b>.
+        </p>
       )}
-
-      {/* Sub-category strip */}
-      <div className="flex gap-1 overflow-x-auto pb-1 text-[8px] lg:text-[9px]">
+      {/* Category pills — wrap to two rows on small screens. */}
+      <div className="flex flex-wrap gap-1 text-[8px] lg:text-[9px]">
         {categories.map((c) => (
           <button
             key={c.id}
             onClick={() => onCategoryChange(c.id)}
-            className={`pixel-border-sm rounded px-2 py-1 shrink-0 ${
+            className={`pixel-border-sm rounded px-2 py-1 ${
               catCategory === c.id ? "bg-purple text-white" : "bg-cream"
             }`}
           >
@@ -703,8 +672,6 @@ function FurnitureTab({
           </button>
         ))}
       </div>
-
-      {/* Catalog grid */}
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 max-h-[55vh] overflow-y-auto pr-1">
         {visible.map((cat) => {
           const canAfford = wallet >= cat.price;
@@ -722,9 +689,7 @@ function FurnitureTab({
                 <FurnitureSprite itemId={cat.id} size={36} />
               </div>
               <div className="opacity-70 mt-0.5 truncate w-full text-center">{cat.name}</div>
-              <div className="font-bold" style={{ color: "var(--pink-dark)" }}>
-                {cat.price} ⭐
-              </div>
+              <div className="font-bold" style={{ color: "var(--pink-dark)" }}>{cat.price} ⭐</div>
             </button>
           );
         })}
@@ -735,127 +700,109 @@ function FurnitureTab({
 
 function FashionTab({
   preview,
-  onPreview,
-  onApply,
-  onReset,
-  hasPending,
+  setPreview,
+  ownedFashion,
+  wallet,
+  currentGender,
+  currentHair,
+  currentShirt,
+  currentPants,
+  currentHat,
+  isOwned,
+  idFor,
+  onBuy,
+  onEquip,
+  onApplyGender,
+  hasPreview,
+  onResetPreview,
 }: {
-  preview: { gender: "male" | "female"; hair: number; shirt: number; pants: number; hat: number; pet: string };
-  onPreview: (patch: Partial<{ gender: "male" | "female"; hair: number; shirt: number; pants: number; hat: number; pet: string }>) => void;
-  onApply: () => void;
-  onReset: () => void;
-  hasPending: boolean;
+  preview: { gender: "male" | "female"; hair: number; shirt: number; pants: number; hat: number };
+  setPreview: React.Dispatch<React.SetStateAction<{ gender: "male" | "female"; hair: number; shirt: number; pants: number; hat: number }>>;
+  ownedFashion: string[];
+  wallet: number;
+  currentGender: "male" | "female";
+  currentHair: number;
+  currentShirt: number;
+  currentPants: number;
+  currentHat: number;
+  isOwned: (id: string) => boolean;
+  idFor: (kind: "hair" | "shirt" | "pants" | "hat", i: number) => string;
+  onBuy: (itemId: string, kind: "hair" | "shirt" | "pants" | "hat") => void;
+  onEquip: (itemId: string, kind: "hair" | "shirt" | "pants" | "hat") => void;
+  onApplyGender: (g: "male" | "female") => void;
+  hasPreview: boolean;
+  onResetPreview: () => void;
 }) {
-  const [sub, setSub] = useState<"body" | "hair" | "shirt" | "pants" | "hat" | "pet">("hair");
-  const tiles = (
-    <>
-      {sub === "body" && (
-        <div className="grid grid-cols-2 gap-2">
-          {(["male", "female"] as const).map((g) => (
+  void ownedFashion;
+  const [sub, setSub] = useState<"hair" | "hat" | "shirt" | "pants" | "body">("hair");
+
+  const renderGrid = (kind: "hair" | "hat" | "shirt" | "pants", count: number, scale: number, cols: string) => (
+    <div className={`grid ${cols} gap-1 max-h-[50vh] overflow-y-auto`}>
+      {Array.from({ length: count }, (_, i) => {
+        const id = idFor(kind, i);
+        const owned = isOwned(id);
+        const equipped =
+          (kind === "hair" && currentHair === i) ||
+          (kind === "shirt" && currentShirt === i) ||
+          (kind === "pants" && currentPants === i) ||
+          (kind === "hat" && currentHat === i);
+        const previewed =
+          (kind === "hair" && preview.hair === i) ||
+          (kind === "shirt" && preview.shirt === i) ||
+          (kind === "pants" && preview.pants === i) ||
+          (kind === "hat" && preview.hat === i);
+        const price = FASHION_PRICE[kind];
+        return (
+          <div
+            key={i}
+            className={`relative pixel-border-sm rounded p-1 flex flex-col items-center bg-cream ${
+              previewed ? "ring-2 ring-pink-dark" : ""
+            }`}
+          >
+            {/* Preview zone — tap to preview */}
             <button
-              key={g}
-              onClick={() => onPreview({ gender: g })}
-              className={`pixel-border-sm rounded py-3 text-[9px] lg:text-[11px] ${
-                preview.gender === g ? "bg-pink text-white" : "bg-cream"
-              }`}
+              onClick={() => setPreview((p) => ({ ...p, [kind]: i }))}
+              className="relative w-full flex items-center justify-center"
+              title={owned ? (equipped ? "Equipped" : "Preview") : `Preview — ${price} ⭐ to unlock`}
             >
-              {g === "male" ? "Male" : "Female"}
+              {kind === "hair" && <HairTile hairIdx={i} scale={scale} />}
+              {kind === "shirt" && <ShirtTile shirtIdx={i} scale={scale} />}
+              {kind === "pants" && <PantsTile pantsIdx={i} gender={preview.gender} scale={scale} />}
+              {kind === "hat" && <HatTile hatIdx={i} scale={scale} />}
+              {!owned && (
+                <div className="absolute inset-0 bg-black/30 rounded flex items-center justify-center">
+                  <span className="text-[12px]">🔒</span>
+                </div>
+              )}
             </button>
-          ))}
-        </div>
-      )}
-      {sub === "hair" && (
-        <div className="grid grid-cols-6 sm:grid-cols-8 gap-1 max-h-[50vh] overflow-y-auto">
-          {Array.from({ length: HAIR_COUNT }, (_, i) => (
-            <button
-              key={i}
-              onClick={() => onPreview({ hair: i })}
-              className={`pixel-border-sm rounded aspect-square flex items-center justify-center p-0.5 ${
-                preview.hair === i ? "bg-pink-light/60 ring-2 ring-pink-dark" : "bg-cream"
-              }`}
-              title={`Hair ${i + 1}`}
-            >
-              <HairTile hairIdx={i} scale={2} />
-            </button>
-          ))}
-        </div>
-      )}
-      {sub === "shirt" && (
-        <div className="grid grid-cols-5 sm:grid-cols-7 gap-1 max-h-[50vh] overflow-y-auto">
-          {Array.from({ length: SHIRT_COUNT }, (_, i) => (
-            <button
-              key={i}
-              onClick={() => onPreview({ shirt: i })}
-              className={`pixel-border-sm rounded aspect-square flex items-center justify-center p-0.5 ${
-                preview.shirt === i ? "bg-pink-light/60 ring-2 ring-pink-dark" : "bg-cream"
-              }`}
-              title={`Shirt ${i + 1}`}
-            >
-              <ShirtTile shirtIdx={i} scale={4} />
-            </button>
-          ))}
-        </div>
-      )}
-      {sub === "pants" && (
-        <div className="grid grid-cols-6 sm:grid-cols-8 gap-1 max-h-[50vh] overflow-y-auto">
-          {Array.from({ length: PANTS_COUNT }, (_, i) => (
-            <button
-              key={i}
-              onClick={() => onPreview({ pants: i })}
-              className={`pixel-border-sm rounded aspect-square flex items-center justify-center p-0.5 ${
-                preview.pants === i ? "bg-pink-light/60 ring-2 ring-pink-dark" : "bg-cream"
-              }`}
-              title={`Pants ${i + 1}`}
-            >
-              <PantsTile pantsIdx={i} gender={preview.gender} scale={2} />
-            </button>
-          ))}
-        </div>
-      )}
-      {sub === "hat" && (
-        <>
-          <p className="text-[7px] lg:text-[9px] opacity-50">
-            Double-click to remove the hat.
-          </p>
-          <div className="grid grid-cols-6 sm:grid-cols-8 gap-1 max-h-[50vh] overflow-y-auto">
-            {Array.from({ length: HAT_COUNT }, (_, i) => (
+            {/* Action — Buy (locked) / Equip (owned) / Equipped (current) */}
+            {equipped ? (
+              <div className="text-[7px] opacity-60 mt-1">Equipped</div>
+            ) : owned ? (
               <button
-                key={i}
-                onClick={() => onPreview({ hat: i })}
-                onDoubleClick={() => onPreview({ hat: HAT_NONE })}
-                className={`pixel-border-sm rounded aspect-square flex items-center justify-center p-0.5 ${
-                  preview.hat === i ? "bg-pink-light/60 ring-2 ring-pink-dark" : "bg-cream"
-                }`}
-                title={`Hat ${i + 1}`}
+                onClick={() => onEquip(idFor(kind, i), kind)}
+                className="w-full mt-1 pixel-border-sm rounded text-[7px] bg-white hover:bg-pink-light/30 py-0.5"
               >
-                <HatTile hatIdx={i} scale={2} />
+                Equip
               </button>
-            ))}
+            ) : (
+              <button
+                onClick={() => onBuy(idFor(kind, i), kind)}
+                disabled={wallet < price}
+                className="w-full mt-1 pixel-border-sm rounded text-[7px] bg-pink text-white py-0.5 disabled:opacity-50"
+              >
+                Buy {price}⭐
+              </button>
+            )}
           </div>
-        </>
-      )}
-      {sub === "pet" && (
-        <div className="grid grid-cols-4 gap-2 max-h-[50vh] overflow-y-auto">
-          {PETS.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => onPreview({ pet: p.id })}
-              className={`pixel-border-sm rounded aspect-square flex items-center justify-center bg-cream ${
-                preview.pet === p.id ? "ring-2 ring-pink-dark" : ""
-              }`}
-              title={p.label}
-            >
-              <PetSprite petId={p.id} />
-            </button>
-          ))}
-        </div>
-      )}
-    </>
+        );
+      })}
+    </div>
   );
 
   return (
     <div className="space-y-2">
-      {/* Mobile-only inline mannequin preview (since the right pane is hidden on mobile). */}
+      {/* Mobile inline mannequin */}
       <div className="sm:hidden pixel-border-sm rounded bg-cream p-2 flex items-center gap-3">
         <SpriteAvatar
           gender={preview.gender}
@@ -866,24 +813,23 @@ function FashionTab({
           scale={2}
         />
         <p className="text-[8px] opacity-70">
-          Tap any item below to preview it on your character.
+          Tap any item to preview. Buy to unlock & equip it.
         </p>
       </div>
 
-      {/* Sub-tabs */}
-      <div className="flex gap-1 overflow-x-auto pb-1 text-[8px] lg:text-[9px]">
+      {/* Sub-tabs wrap instead of scrolling horizontally */}
+      <div className="flex flex-wrap gap-1 text-[8px] lg:text-[9px]">
         {[
           ["hair", "Hair"],
           ["hat", "Hats"],
           ["shirt", "Tops"],
           ["pants", "Bottoms"],
           ["body", "Body"],
-          ["pet", "Pets"],
         ].map(([k, label]) => (
           <button
             key={k}
             onClick={() => setSub(k as typeof sub)}
-            className={`pixel-border-sm rounded px-2 py-1 shrink-0 ${
+            className={`pixel-border-sm rounded px-2 py-1 ${
               sub === k ? "bg-purple text-white" : "bg-cream"
             }`}
           >
@@ -892,150 +838,145 @@ function FashionTab({
         ))}
       </div>
 
-      {tiles}
+      {sub === "body" && (
+        <div className="space-y-2">
+          <p className="text-[8px] opacity-70">
+            Body type is free — tap to preview, then Apply to commit.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {(["male", "female"] as const).map((g) => (
+              <button
+                key={g}
+                onClick={() => setPreview((p) => ({ ...p, gender: g }))}
+                className={`pixel-border-sm rounded py-3 text-[9px] ${
+                  preview.gender === g ? "bg-pink text-white" : "bg-cream"
+                }`}
+              >
+                {g === "male" ? "Male" : "Female"}
+              </button>
+            ))}
+          </div>
+          {preview.gender !== currentGender && (
+            <button
+              onClick={() => onApplyGender(preview.gender)}
+              className="w-full pixel-btn py-2 text-[9px] bg-pink text-white rounded"
+            >
+              ✓ Apply body ({preview.gender})
+            </button>
+          )}
+        </div>
+      )}
+      {sub === "hair" && renderGrid("hair", HAIR_COUNT, 2, "grid-cols-5 sm:grid-cols-6")}
+      {sub === "shirt" && renderGrid("shirt", SHIRT_COUNT, 4, "grid-cols-4 sm:grid-cols-5")}
+      {sub === "pants" && renderGrid("pants", PANTS_COUNT, 2, "grid-cols-5 sm:grid-cols-6")}
+      {sub === "hat" && (
+        <>
+          <p className="text-[7px] opacity-50">Double-click a hat to clear it on preview.</p>
+          {renderGrid("hat", HAT_COUNT, 2, "grid-cols-5 sm:grid-cols-6")}
+        </>
+      )}
 
-      {/* Apply / reset bar — sticky at the bottom of the panel */}
-      <div className="flex gap-2 pt-2">
-        <button
-          onClick={onReset}
-          disabled={!hasPending}
-          className="pixel-btn flex-1 py-2 text-[9px] lg:text-[10px] bg-gray-200 rounded disabled:opacity-50"
-        >
-          Reset
-        </button>
-        <button
-          onClick={onApply}
-          disabled={!hasPending}
-          className="pixel-btn flex-[2] py-2 text-[9px] lg:text-[10px] bg-pink text-white rounded disabled:opacity-50"
-        >
-          {hasPending ? "✓ Apply changes" : "Nothing to apply"}
-        </button>
-      </div>
+      {hasPreview && (
+        <div className="pixel-border-sm rounded bg-pink-light/40 p-2 flex items-center justify-between gap-2">
+          <p className="text-[8px] lg:text-[9px] opacity-80 flex-1">
+            Like it? Unlock an item via Buy to keep it permanently.
+          </p>
+          <button
+            onClick={onResetPreview}
+            className="pixel-btn px-2 py-1 text-[8px] lg:text-[9px] bg-gray-200 rounded"
+          >
+            Reset
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
 function MyRoomTab({
+  storedItems,
+  onPlaceFromCabinet,
   hiddenDecor,
   onToggleDecor,
-  pendingStarter,
-  onPendingStarterChange,
-  placedItems,
-  selectedId,
-  onSelect,
-  onMove,
-  onRotate,
-  onStow,
-  onRemove,
-  onStartDrag,
-  movingId,
+  hasPlaced,
 }: {
+  storedItems: FurnitureRow[];
+  onPlaceFromCabinet: (id: string) => void;
   hiddenDecor: string[];
   onToggleDecor: (id: string) => void;
-  pendingStarter: string | null;
-  onPendingStarterChange: (id: string | null) => void;
-  placedItems: FurnitureRow[];
-  selectedId: string | null;
-  onSelect: (id: string | null) => void;
-  onMove: (id: string) => void;
-  onRotate: (id: string) => void;
-  onStow: (id: string) => void;
-  onRemove: (id: string) => void;
-  onStartDrag: (e: React.PointerEvent<HTMLDivElement>, id: string) => void;
-  movingId: string | null;
+  hasPlaced: boolean;
 }) {
-  void pendingStarter;
-  void onPendingStarterChange;
-  void placedItems;
-  void selectedId;
-  void onSelect;
-  void onMove;
-  void onRotate;
-  void onStow;
-  void onRemove;
-  void onStartDrag;
-  void movingId;
   return (
-    <div className="space-y-2">
-      <p className="text-[8px] lg:text-[10px] opacity-70">
-        Your room preview is on the right (or above on mobile). Drag items
-        to move, tap to select, or use the starter decor toggles below.
+    <div className="space-y-3">
+      {/* Helper note */}
+      <p className="text-[8px] lg:text-[10px] opacity-70 pixel-border-sm rounded bg-cream p-2">
+        💡 Purchased furniture appears here — tap an inventory item below
+        to drop it into your room, then drag it around the room preview.
       </p>
-      <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">
-        STARTER DECOR (tap to toggle)
-      </p>
-      <div className="grid grid-cols-3 gap-1.5">
-        {[
-          { id: "window",     label: "Window"   },
-          { id: "painting",   label: "Painting" },
-          { id: "bookshelf",  label: "Bookshelf"},
-          { id: "bed",        label: "Bed"      },
-          { id: "desk",       label: "Desk / TV"},
-          { id: "rug",        label: "Rug"      },
-        ].map((d) => {
-          const isHidden = hiddenDecor.includes(d.id);
-          return (
-            <button
-              key={d.id}
-              onClick={() => onToggleDecor(d.id)}
-              className={`pixel-border-sm rounded py-2 text-[8px] lg:text-[9px] ${
-                isHidden ? "bg-gray-200 opacity-60 line-through" : "bg-cream"
-              }`}
-            >
-              {isHidden ? `+ ${d.label}` : `– ${d.label}`}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
-function InventoryTab({
-  stored,
-  onPlace,
-}: {
-  stored: FurnitureRow[];
-  onPlace: (id: string) => void;
-}) {
-  if (stored.length === 0) {
-    return (
-      <div className="py-6 text-center space-y-2">
-        <div className="text-3xl">📦</div>
-        <p className="text-[10px] font-bold" style={{ color: "var(--pink-dark)" }}>
-          Your inventory is empty
+      {/* Inventory panel */}
+      <div>
+        <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">
+          📦 INVENTORY ({storedItems.length})
         </p>
-        <p className="text-[8px] lg:text-[9px] opacity-60">
-          Buy furniture from the 🪑 Furniture tab and it'll appear here
-          before you place it in your room.
-        </p>
+        {storedItems.length === 0 ? (
+          <p className="text-[8px] lg:text-[9px] opacity-60 py-2 text-center">
+            {hasPlaced
+              ? "Nothing waiting — you've placed everything you own."
+              : "Nothing here yet — visit the 🪑 Furniture tab to start decorating!"}
+          </p>
+        ) : (
+          <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5 max-h-40 overflow-y-auto pr-1">
+            {storedItems.map((it) => {
+              const cat = FURNITURE_BY_ID.get(it.item_id);
+              return (
+                <button
+                  key={it.id}
+                  onClick={() => onPlaceFromCabinet(it.id)}
+                  className="pixel-border-sm rounded p-1 bg-cream hover:bg-pink-light/30 flex flex-col items-center gap-0.5"
+                  title={`Place ${cat?.name ?? "item"} in your room`}
+                >
+                  <div className="h-10 flex items-center justify-center">
+                    <FurnitureSprite itemId={it.item_id} size={32} />
+                  </div>
+                  <div className="text-[7px] opacity-70 truncate w-full text-center">
+                    {cat?.name ?? it.item_id}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
-    );
-  }
-  return (
-    <div>
-      <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-2">
-        Owned & unplaced ({stored.length}) — tap to drop into your room
-      </p>
-      <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-[60vh] overflow-y-auto pr-1">
-        {stored.map((it) => {
-          const cat = FURNITURE_BY_ID.get(it.item_id);
-          return (
-            <button
-              key={it.id}
-              onClick={() => onPlace(it.id)}
-              className="pixel-border-sm rounded p-2 bg-cream hover:bg-pink-light/30 flex flex-col items-center gap-1"
-              title={`Place ${cat?.name ?? "item"} in your room`}
-            >
-              <div className="h-10 flex items-center justify-center">
-                <FurnitureSprite itemId={it.item_id} size={36} />
-              </div>
-              <div className="text-[7px] lg:text-[9px] opacity-70 truncate w-full text-center">
-                {cat?.name ?? it.item_id}
-              </div>
-            </button>
-          );
-        })}
+
+      {/* Starter decor toggles */}
+      <div>
+        <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">
+          STARTER DECOR (tap to hide / show)
+        </p>
+        <div className="grid grid-cols-3 gap-1.5">
+          {[
+            { id: "window", label: "Window" },
+            { id: "painting", label: "Painting" },
+            { id: "bookshelf", label: "Bookshelf" },
+            { id: "bed", label: "Bed" },
+            { id: "desk", label: "Desk / TV" },
+            { id: "rug", label: "Rug" },
+          ].map((d) => {
+            const isHidden = hiddenDecor.includes(d.id);
+            return (
+              <button
+                key={d.id}
+                onClick={() => onToggleDecor(d.id)}
+                className={`pixel-border-sm rounded py-2 text-[8px] lg:text-[9px] ${
+                  isHidden ? "bg-gray-200 opacity-60 line-through" : "bg-cream"
+                }`}
+              >
+                {isHidden ? `+ ${d.label}` : `– ${d.label}`}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -1043,32 +984,55 @@ function InventoryTab({
 
 function ThemesTab({
   themeId,
-  onSelect,
+  petId,
+  onSelectTheme,
+  onSelectPet,
 }: {
   themeId: string;
-  onSelect: (id: string) => void;
+  petId: string;
+  onSelectTheme: (id: string) => void;
+  onSelectPet: (id: string) => void;
 }) {
   return (
-    <div className="space-y-2">
-      <p className="text-[8px] lg:text-[10px] opacity-70">
-        Pick your bedroom's wall + floor palette. Updates instantly and
-        syncs with your partner.
-      </p>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {ROOM_THEMES.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => onSelect(t.id)}
-            className={`pixel-border-sm rounded h-16 flex flex-col items-center justify-center text-[9px] ${
-              themeId === t.id ? "ring-2 ring-pink-dark scale-105" : ""
-            } hover:brightness-110`}
-            style={{ backgroundColor: t.swatch, color: "#fff", textShadow: "1px 1px 0 rgba(0,0,0,0.5)" }}
-            title={t.name}
-          >
-            {t.name}
-          </button>
-        ))}
+    <div className="space-y-3">
+      <div>
+        <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">BEDROOM THEME</p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {ROOM_THEMES.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => onSelectTheme(t.id)}
+              className={`pixel-border-sm rounded h-16 flex flex-col items-center justify-center text-[9px] ${
+                themeId === t.id ? "ring-2 ring-pink-dark scale-105" : ""
+              } hover:brightness-110`}
+              style={{ backgroundColor: t.swatch, color: "#fff", textShadow: "1px 1px 0 rgba(0,0,0,0.5)" }}
+              title={t.name}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
       </div>
+      <div>
+        <p className="text-[8px] lg:text-[10px] tracking-wide opacity-60 mb-1.5">PET</p>
+        <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+          {PETS.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => onSelectPet(p.id)}
+              className={`pixel-border-sm rounded aspect-square flex items-center justify-center bg-cream ${
+                petId === p.id ? "ring-2 ring-pink-dark scale-105" : ""
+              }`}
+              title={p.label}
+            >
+              <PetSprite petId={p.id} />
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="text-[7px] lg:text-[9px] opacity-60">
+        Theme &amp; pet sync to both players in real time.
+      </p>
     </div>
   );
 }

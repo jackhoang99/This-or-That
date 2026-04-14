@@ -476,49 +476,48 @@ const SHEET_TILES: Record<string, SheetTile> = {
   // row 3, U-shaped pet bed row 4. The bottom of the sheet (rows 12+)
   // holds standalone TVs, plants, lamps, and decorative icons. Tweak
   // these numbers as you inspect the actual pixels.
-  // Estimated from the GamerPixelPack 320×368 sheet. The top half is
-  // four colored quadrants (RED top-left, BROWN top-right, GREEN
-  // middle-left, BLUE middle-right), each ~5 rows tall × 10 cols wide.
-  // The bottom rows hold standalone TVs, plants, lamps, and small
-  // decorative icons.
-  // RED quadrant (rows 0-5, cols 0-9)
-  sheet_tv_red:       { col: 3, row: 0, cols: 3, rows: 1 },
-  sheet_sofa_red:     { col: 0, row: 1, cols: 3, rows: 2 },
-  sheet_couch_red:    { col: 3, row: 1, cols: 3, rows: 2 },
-  sheet_ottoman_red:  { col: 6, row: 2, cols: 1, rows: 1 },
-  sheet_petbed_red:   { col: 1, row: 4, cols: 2, rows: 1 },
+  // GamerPixelPack 320×368 — 20 cols × 23 rows of 16-px tiles. Best-
+  // guess coords; use the in-app 🎯 picker (dev only, Store header)
+  // to refine if any sprite is showing the wrong piece.
+  //
+  // RED quadrant (rows 0-5, cols 0-9) — TV + two sofas + bench +
+  // pet bed:
+  sheet_tv_red:       { col: 4, row: 0, cols: 3, rows: 1 },
+  sheet_sofa_red:     { col: 1, row: 1, cols: 4, rows: 2 },
+  sheet_couch_red:    { col: 5, row: 1, cols: 4, rows: 2 },
+  sheet_bench_red:    { col: 1, row: 3, cols: 2, rows: 1 },
+  sheet_petbed_red:   { col: 1, row: 4, cols: 3, rows: 1 },
   // BROWN quadrant (rows 0-5, cols 10-19)
-  sheet_tv_brown:     { col: 13, row: 0, cols: 3, rows: 1 },
-  sheet_sofa_brown:   { col: 10, row: 1, cols: 3, rows: 2 },
-  sheet_couch_brown:  { col: 13, row: 1, cols: 3, rows: 2 },
-  sheet_ottoman_brown:{ col: 16, row: 2, cols: 1, rows: 1 },
-  sheet_petbed_brown: { col: 11, row: 4, cols: 2, rows: 1 },
+  sheet_tv_brown:     { col: 14, row: 0, cols: 3, rows: 1 },
+  sheet_sofa_brown:   { col: 11, row: 1, cols: 4, rows: 2 },
+  sheet_couch_brown:  { col: 15, row: 1, cols: 4, rows: 2 },
+  sheet_petbed_brown: { col: 11, row: 4, cols: 3, rows: 1 },
   // GREEN quadrant (rows 6-11, cols 0-9)
-  sheet_tv_green:     { col: 3, row: 6, cols: 3, rows: 1 },
-  sheet_sofa_green:   { col: 0, row: 7, cols: 3, rows: 2 },
-  sheet_couch_green:  { col: 3, row: 7, cols: 3, rows: 2 },
-  sheet_petbed_green: { col: 1, row: 10, cols: 2, rows: 1 },
+  sheet_tv_green:     { col: 4, row: 6, cols: 3, rows: 1 },
+  sheet_sofa_green:   { col: 1, row: 7, cols: 4, rows: 2 },
+  sheet_couch_green:  { col: 5, row: 7, cols: 4, rows: 2 },
+  sheet_petbed_green: { col: 1, row: 10, cols: 3, rows: 1 },
   // BLUE quadrant (rows 6-11, cols 10-19)
-  sheet_tv_blue:      { col: 13, row: 6, cols: 3, rows: 1 },
-  sheet_sofa_blue:    { col: 10, row: 7, cols: 3, rows: 2 },
-  sheet_couch_blue:   { col: 13, row: 7, cols: 3, rows: 2 },
-  sheet_petbed_blue:  { col: 11, row: 10, cols: 2, rows: 1 },
-  // BOTTOM section (rows 12-22)
-  sheet_tv_small:     { col: 0, row: 13, cols: 2, rows: 1 },
-  sheet_tv_stand:     { col: 2, row: 13, cols: 3, rows: 2 },
-  sheet_console:      { col: 5, row: 13, cols: 2, rows: 1 },
-  sheet_floor_lamp:   { col: 0, row: 16, cols: 1, rows: 2 },
-  sheet_lamp_short:   { col: 1, row: 16, cols: 1, rows: 2 },
-  sheet_lamp_curve:   { col: 2, row: 16, cols: 1, rows: 2 },
-  sheet_cactus:       { col: 7, row: 14, cols: 1, rows: 1 },
-  sheet_plant_potted: { col: 6, row: 16, cols: 1, rows: 2 },
-  sheet_plant_tall:   { col: 7, row: 16, cols: 1, rows: 2 },
-  // Decorative icons (right side, rows 12-22)
-  sheet_heart:        { col: 9, row: 19, cols: 1, rows: 1 },
-  sheet_diamond:      { col: 10, row: 19, cols: 1, rows: 1 },
+  sheet_tv_blue:      { col: 14, row: 6, cols: 3, rows: 1 },
+  sheet_sofa_blue:    { col: 11, row: 7, cols: 4, rows: 2 },
+  sheet_couch_blue:   { col: 15, row: 7, cols: 4, rows: 2 },
+  sheet_petbed_blue:  { col: 11, row: 10, cols: 3, rows: 1 },
+  // BOTTOM section — standalone TVs, console, plants, lamps (rows 12+)
+  sheet_tv_small:     { col: 1, row: 12, cols: 2, rows: 1 },
+  sheet_tv_stand:     { col: 3, row: 13, cols: 4, rows: 3 },
+  sheet_console:      { col: 4, row: 12, cols: 2, rows: 1 },
+  sheet_floor_lamp:   { col: 0, row: 15, cols: 1, rows: 2 },
+  sheet_lamp_short:   { col: 1, row: 15, cols: 1, rows: 2 },
+  sheet_lamp_curve:   { col: 2, row: 15, cols: 1, rows: 2 },
+  sheet_cactus:       { col: 7, row: 13, cols: 1, rows: 2 },
+  sheet_plant_potted: { col: 7, row: 12, cols: 1, rows: 1 },
+  sheet_plant_tall:   { col: 8, row: 12, cols: 1, rows: 3 },
+  // Decorative icons (right side, rows 18-22)
+  sheet_heart:        { col: 9, row: 20, cols: 1, rows: 1 },
+  sheet_diamond:      { col: 10, row: 20, cols: 1, rows: 1 },
   sheet_icecream:     { col: 11, row: 19, cols: 1, rows: 1 },
   sheet_boat:         { col: 9, row: 22, cols: 2, rows: 1 },
-  sheet_chest:        { col: 12, row: 17, cols: 1, rows: 1 },
+  sheet_chest:        { col: 12, row: 16, cols: 1, rows: 1 },
 };
 
 interface Props {

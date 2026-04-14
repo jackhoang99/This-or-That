@@ -67,6 +67,8 @@ interface GameRoom {
   player2_ready?: boolean;
   player1_hidden_decor?: string[];
   player2_hidden_decor?: string[];
+  player1_owned_fashion?: string[];
+  player2_owned_fashion?: string[];
   host_user_id?: string | null;
 }
 
@@ -1301,30 +1303,29 @@ export default function Game() {
           are earned or spent. */}
       {room && (roomCode || room.room_code) &&
         !["home", "creating", "joining", "waiting", "pick_player"].includes(status) && (
-        <div className="absolute top-3 left-4 z-30 flex items-center gap-1.5">
+        <div className="absolute top-3 left-3 z-30 flex items-center gap-1">
           <button
             onClick={() => setStoreOpen(true)}
-            className="pixel-border-sm bg-white/95 rounded w-9 h-7 flex items-center justify-center text-base hover:bg-pink-light/30 transition"
+            className="pixel-border-sm bg-white/95 rounded w-7 h-7 flex items-center justify-center text-[14px] hover:bg-pink-light/30 transition"
             title="Store"
           >
             🏪
           </button>
           <StarsPill count={room?.stars ?? 0} />
+          {/* Guest chip — on mobile just an icon to save space; the full
+              label + sign-in only shows on md+ screens. */}
           {!authUser && !guestChipDismissed && (
             <button
               onClick={() => setStatus("auth")}
               onContextMenu={(e) => { e.preventDefault(); setGuestChipDismissed(true); }}
-              className="pixel-border-sm bg-white/95 rounded h-7 px-2 flex items-center text-[8px] lg:text-[10px] gap-1"
+              className="pixel-border-sm bg-white/95 rounded h-7 flex items-center text-[10px] lg:text-[11px] gap-1 px-1.5 lg:px-2"
               title="Sign in to save your hearts, stars & room (right-click to dismiss)"
             >
-              👤 Guest
-              <span className="opacity-60 underline">sign in</span>
+              <span>👤</span>
+              <span className="hidden md:inline">Guest · <u>sign in</u></span>
               <span
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setGuestChipDismissed(true);
-                }}
-                className="opacity-40 hover:opacity-100 ml-1"
+                onClick={(e) => { e.stopPropagation(); setGuestChipDismissed(true); }}
+                className="opacity-40 hover:opacity-100 ml-0.5"
               >
                 ×
               </span>
@@ -1338,7 +1339,7 @@ export default function Game() {
           so it scrolls away as the user scrolls down and returns when
           they scroll back up. */}
       {room && (roomCode || room.room_code) && (
-        <div className="absolute top-3 right-4 z-30 flex items-center gap-1.5">
+        <div className="absolute top-3 right-3 z-30 flex items-center gap-1">
           <button
             onClick={async () => {
               const code = roomCode || room.room_code;
@@ -1355,33 +1356,31 @@ export default function Game() {
                 setTimeout(() => setAchievementToast(null), 1500);
               } catch {}
             }}
-            className="pixel-border-sm bg-white/90 rounded px-3 py-1.5 lg:px-4 lg:py-2 text-center hover:bg-pink-light/30 transition"
+            className="pixel-border-sm bg-white/90 rounded h-7 px-2 flex flex-col items-center justify-center hover:bg-pink-light/30 transition leading-none"
             title="Tap to share the link"
           >
-            <p className="text-[7px] lg:text-[9px] opacity-50">ROOM</p>
-            <p className="text-[10px] lg:text-xs font-bold tracking-[0.2em]" style={{ color: "var(--pink-dark)" }}>
+            <p className="text-[6px] lg:text-[8px] opacity-50 leading-none">ROOM</p>
+            <p className="text-[9px] lg:text-[10px] font-bold tracking-[0.15em] leading-none mt-0.5" style={{ color: "var(--pink-dark)" }}>
               {roomCode || room.room_code}
             </p>
           </button>
           <button
             onClick={() => setSettingsOpen(true)}
-            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 transition-opacity"
+            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[11px] opacity-70 hover:opacity-100 transition-opacity"
             title="Settings"
           >
             ⚙
           </button>
           <button
             onClick={() => {
-              // Games in progress deserve a confirm — an accidental tap
-              // shouldn't kill 10+ minutes of play.
               const inGame = ["playing", "revealing", "customizing", "selecting_topics"].includes(status);
               if (inGame && !window.confirm("Leave this room? Your current progress in this game will pause.")) return;
               resetGame();
             }}
-            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[10px] opacity-60 hover:opacity-100 hover:bg-red-50 transition-opacity"
+            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-[11px] opacity-70 hover:opacity-100 hover:bg-red-50 transition-opacity"
             title="Leave room"
           >
-            x
+            ×
           </button>
         </div>
       )}
@@ -1435,6 +1434,7 @@ export default function Game() {
             playerName={isP1 ? room.player1_name : (room.player2_name || "")}
             heartScore={room.heart_score ?? 10}
             hiddenDecor={isP1 ? (room.player1_hidden_decor ?? []) : (room.player2_hidden_decor ?? [])}
+            ownedFashion={isP1 ? (room.player1_owned_fashion ?? []) : (room.player2_owned_fashion ?? [])}
             onPatch={(patch) => setRoom((prev) => (prev ? { ...prev, ...patch } as GameRoom : prev))}
           />
         );
