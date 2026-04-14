@@ -6,6 +6,7 @@ import { Question } from "@/lib/questions";
 import { StoredChallenge } from "@/lib/challenges";
 import GameAnswersModal from "./GameAnswersModal";
 import sfx from "@/lib/sfx";
+import { useLocale, type Locale } from "@/lib/i18n";
 
 interface HistoryRow {
   id: string;
@@ -90,6 +91,7 @@ export default function SettingsMenu({
     if (typeof window === "undefined") return true;
     return localStorage.getItem(SFX_KEY) !== "0";
   });
+  const { locale, setLocale, t } = useLocale();
 
   useEffect(() => {
     if (tab !== "history") return;
@@ -200,7 +202,7 @@ export default function SettingsMenu({
         {tab === "sound" && (
           <div className="space-y-3 text-[9px] lg:text-[10px]">
             <div className="pixel-border-sm rounded bg-cream p-2 flex items-center justify-between">
-              <span>🔊 Game sound effects</span>
+              <span>{t("settings.sfxToggle")}</span>
               <button
                 onClick={() => {
                   const next = !sfxOn;
@@ -211,8 +213,35 @@ export default function SettingsMenu({
                 }}
                 className={`pixel-btn px-2 py-1 rounded ${sfxOn ? "bg-pink text-white" : "bg-gray-200"}`}
               >
-                {sfxOn ? "On" : "Off"}
+                {sfxOn ? t("settings.on") : t("settings.off")}
               </button>
+            </div>
+
+            {/* Language picker — UI strings only for now; question pool
+                stays English. */}
+            <div className="pixel-border-sm rounded bg-cream p-2 space-y-1">
+              <div className="flex items-center justify-between">
+                <span>🌐 {t("settings.language")}</span>
+                <div className="flex gap-1">
+                  {([
+                    { id: "en", label: t("lang.en") },
+                    { id: "vi", label: t("lang.vi") },
+                  ] as { id: Locale; label: string }[]).map((l) => (
+                    <button
+                      key={l.id}
+                      onClick={() => setLocale(l.id)}
+                      className={`pixel-btn px-2 py-1 rounded text-[9px] ${
+                        locale === l.id ? "bg-pink text-white" : "bg-white"
+                      }`}
+                    >
+                      {l.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-[7px] lg:text-[9px] opacity-60">
+                {t("lang.note")}
+              </p>
             </div>
             <p className="opacity-70">
               Paste a Spotify playlist, album, or track link to play music while you play.

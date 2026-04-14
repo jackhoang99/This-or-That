@@ -27,6 +27,7 @@ import OnboardingScreen from "./OnboardingScreen";
 import LobbyScreen from "./LobbyScreen";
 import type { User } from "@supabase/supabase-js";
 import sfx from "@/lib/sfx";
+import { useLocale } from "@/lib/i18n";
 import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
 import SpriteAvatar, { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
 
@@ -122,6 +123,7 @@ function tileBtnClass(selected: boolean, disabled: boolean): string {
 }
 
 export default function Game() {
+  const { t } = useLocale();
   const [status, setStatus] = useState<GameStatus>("home");
   const [playerName, setPlayerName] = useState("");
   const [roomCode, setRoomCode] = useState("");
@@ -153,6 +155,22 @@ export default function Game() {
   const [mode, setMode] = useState<"couple" | "friends">("couple");
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  interface UserProfile {
+    user_id: string;
+    stars: number;
+    room_theme: string;
+    pet: string;
+    gender: "male" | "female";
+    hair: number;
+    shirt: number;
+    pants: number;
+    hat: number;
+    hidden_decor: string[];
+    owned_fashion: string[];
+  }
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [personalRoom, setPersonalRoom] = useState<GameRoom | null>(null);
+  const [storeOpenLobby, setStoreOpenLobby] = useState(false);
 
   const [customizeTab, setCustomizeTab] = useState<
     "body" | "hair" | "shirt" | "pants" | "hat" | "room" | "pet"
@@ -236,6 +254,76 @@ export default function Game() {
       sub.subscription.unsubscribe();
     };
   }, []);
+
+  // Load (or seed) the user_profile whenever auth state changes, so
+  // the lobby can show persistent stars + customization.
+  useEffect(() => {
+    if (!authUser) {
+      setProfile(null);
+      setPersonalRoom(null);
+      return;
+    }
+    (async () => {
+      const { data } = await supabase
+        .from("user_profiles")
+        .select("user_id, stars, room_theme, pet, gender, hair, shirt, pants, hat, hidden_decor, owned_fashion")
+        .eq("user_id", authUser.id)
+        .maybeSingle();
+      if (data) {
+        setProfile(data as UserProfile);
+        return;
+      }
+      // First login — create a row with defaults.
+      const defaults: UserProfile = {
+        user_id: authUser.id,
+        stars: 10,
+        room_theme: "pink_cozy",
+        pet: "cat",
+        gender: "male",
+        hair: 0,
+        shirt: 1,
+        pants: 0,
+        hat: -1,
+        hidden_decor: [],
+        owned_fashion: ["hair_0","hair_1","hair_2","shirt_0","shirt_1","shirt_2","pants_0","pants_1","hat_none"],
+      };
+      await supabase.from("user_profiles").upsert(defaults, { onConflict: "user_id" });
+      setProfile(defaults);
+    })();
+
+    // Find or create the user's hidden "personal room" — a game_rooms
+    // row with status = "personal" used as the storage backend for the
+    // Store on the lobby. One per user.
+    (async () => {
+      const { data: existing } = await supabase
+        .from("game_rooms")
+        .select("*")
+        .eq("host_user_id", authUser.id)
+        .eq("status", "personal")
+        .maybeSingle();
+      if (existing) {
+        setPersonalRoom(existing as GameRoom);
+        return;
+      }
+      const { data: created } = await supabase
+        .from("game_rooms")
+        .insert({
+          room_code: `ME-${authUser.id.slice(0, 6).toUpperCase()}`,
+          player1_name: (authUser.user_metadata as { display_name?: string } | undefined)?.display_name
+            || authUser.email?.split("@")[0] || "You",
+          status: "personal",
+          heart_score: 10,
+          room_tier: 1,
+          stars: 10,
+          mode: "couple",
+          host_user_id: authUser.id,
+        })
+        .select()
+        .single();
+      if (created) setPersonalRoom(created as GameRoom);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authUser]);
 
   // Auto-fill player name from the signed-in user's metadata / email
   // the first time auth state lands. Respects any name the user typed.
@@ -578,6 +666,41 @@ export default function Game() {
     })();
   }, [status, playerNumber, room]);
 
+  // Each signed-in player appends this game's question / challenge ids
+  // to their own user_profile so they never see them again in any
+  // future room (and their partner, if also signed in, skips them too).
+  // Runs for both players independently; each only writes their own row
+  // thanks to the "update own" RLS policy.
+  const profileInsertedRef = useRef(false);
+  useEffect(() => {
+    if (status !== "finished") {
+      profileInsertedRef.current = false;
+      return;
+    }
+    if (!authUser || !room || profileInsertedRef.current) return;
+    profileInsertedRef.current = true;
+    (async () => {
+      const qIds = (room.questions ?? []).map((q) => q.id);
+      const cIds = (room.challenges ?? []).map((c) => c.id);
+      const { data: existing } = await supabase
+        .from("user_profiles")
+        .select("played_question_ids, played_challenge_ids")
+        .eq("user_id", authUser.id)
+        .maybeSingle();
+      const mergedQ = Array.from(new Set([...(existing?.played_question_ids ?? []), ...qIds]));
+      const mergedC = Array.from(new Set([...(existing?.played_challenge_ids ?? []), ...cIds]));
+      await supabase.from("user_profiles").upsert(
+        {
+          user_id: authUser.id,
+          played_question_ids: mergedQ,
+          played_challenge_ids: mergedC,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" },
+      );
+    })();
+  }, [status, authUser, room]);
+
   // Persist a row in game_history when the game ends. Only player1 inserts
   // (avoids duplicates) and we guard with a ref so the insert fires once
   // per finish even if the effect re-runs.
@@ -689,6 +812,13 @@ export default function Game() {
     setRoom((prev) => (prev ? { ...prev, stars: newStars } : prev));
     await supabase.from("game_rooms").update({ stars: newStars }).eq("id", room.id);
     sfx.star();
+    // Mirror to the player's profile so the Lobby's persistent ⭐ wallet
+    // grows alongside the room's per-game wallet.
+    if (authUser && profile) {
+      const next = profile.stars + 1;
+      setProfile({ ...profile, stars: next });
+      supabase.from("user_profiles").update({ stars: next }).eq("user_id", authUser.id).then();
+    }
   };
 
   // Tiered gift pools — each tier unlocks a fancier set of presents.
@@ -874,6 +1004,9 @@ export default function Game() {
         status: "customizing",
         player1_ready: false,
         player2_ready: false,
+        // Stash the joiner's auth id so we can look up their played
+        // question/challenge history when the couple starts a game.
+        joiner_user_id: authUser?.id ?? null,
       })
       .eq("id", existingRoom.id)
       .is("player2_name", null)
@@ -1027,14 +1160,34 @@ export default function Game() {
 
     const playedQ = room!.played_question_ids ?? [];
     const playedC = room!.played_challenge_ids ?? [];
-    const gameQuestions = getRandomQuestions(selectedTopics, 10, playedQ);
+    // For logged-in users we additionally exclude every question either
+    // player has seen in any of their previous rooms — so partners
+    // never get a repeat. Per-room history still applies as a fallback
+    // for guest players.
+    let partnerPlayedQ: number[] = [];
+    let partnerPlayedC: number[] = [];
+    const r = room as GameRoom & { joiner_user_id?: string | null };
+    const otherIds = [r.host_user_id, r.joiner_user_id].filter(Boolean) as string[];
+    if (otherIds.length > 0) {
+      const { data: profiles } = await supabase
+        .from("user_profiles")
+        .select("played_question_ids, played_challenge_ids")
+        .in("user_id", otherIds);
+      for (const p of (profiles ?? []) as { played_question_ids: number[]; played_challenge_ids: number[] }[]) {
+        partnerPlayedQ = [...partnerPlayedQ, ...(p.played_question_ids ?? [])];
+        partnerPlayedC = [...partnerPlayedC, ...(p.played_challenge_ids ?? [])];
+      }
+    }
+    const allExcludeQ = Array.from(new Set([...playedQ, ...partnerPlayedQ]));
+    const allExcludeC = Array.from(new Set([...playedC, ...partnerPlayedC]));
+    const gameQuestions = getRandomQuestions(selectedTopics, 10, allExcludeQ);
     // 3 personal + 2 drawing challenges, filtered to the chosen topics and
     // interleaved between the regular questions.
     const gameChallenges = getRandomChallenges(
       gameQuestions.length,
       3,
       2,
-      playedC,
+      allExcludeC,
       selectedTopics,
     );
 
@@ -1421,6 +1574,29 @@ export default function Game() {
         />
       )}
 
+      {/* Lobby Store — opens against the user's hidden personal_room so
+          purchases + customization persist for them across game sessions. */}
+      {storeOpenLobby && personalRoom && (
+        <Store
+          roomId={personalRoom.id}
+          playerNumber={1}
+          stars={personalRoom.stars ?? 0}
+          onClose={() => setStoreOpenLobby(false)}
+          themeId={personalRoom.player1_room || "pink_cozy"}
+          petId={personalRoom.player1_pet || "cat"}
+          gender={(personalRoom.player1_gender ?? "male") as "male" | "female"}
+          hairIdx={personalRoom.player1_hair ?? 0}
+          shirtIdx={personalRoom.player1_shirt ?? 1}
+          pantsIdx={personalRoom.player1_pants ?? 0}
+          hatIdx={personalRoom.player1_hat ?? -1}
+          playerName={personalRoom.player1_name}
+          heartScore={personalRoom.heart_score ?? 10}
+          hiddenDecor={personalRoom.player1_hidden_decor ?? []}
+          ownedFashion={personalRoom.player1_owned_fashion ?? []}
+          onPatch={(patch) => setPersonalRoom((prev) => (prev ? { ...prev, ...patch } as GameRoom : prev))}
+        />
+      )}
+
       {storeOpen && room && (() => {
         const isP1 = playerNumber === 1;
         return (
@@ -1470,7 +1646,7 @@ export default function Game() {
             <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
           </h1>
           <p className="text-[8px] sm:text-[10px] lg:text-sm mt-2 opacity-70">
-            How well do you know each other?
+            {t("brand.subtitle")}
           </p>
         </header>
       )}
@@ -1509,6 +1685,8 @@ export default function Game() {
       {status === "lobby" && authUser && (
         <LobbyScreen
           user={authUser}
+          profile={profile}
+          onOpenStore={() => setStoreOpenLobby(true)}
           playerName={playerName}
           onPlayerNameChange={setPlayerName}
           mode={mode}
@@ -1580,13 +1758,13 @@ export default function Game() {
                   onClick={() => setAuthModalOpen(true)}
                   className="pixel-border-sm bg-white/80 rounded px-3 py-1"
                 >
-                  Sign in to save your account
+                  {t("home.signInCta")}
                 </button>
                 <button
                   onClick={() => setStatus("onboarding")}
                   className="opacity-60 hover:opacity-100 underline"
                 >
-                  how to play
+                  {t("home.howToPlay")}
                 </button>
               </div>
             )}
@@ -1595,7 +1773,7 @@ export default function Game() {
           <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
             <input
               type="text"
-              placeholder="Your name..."
+              placeholder={t("home.yourName")}
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               maxLength={15}
@@ -1609,12 +1787,12 @@ export default function Game() {
               onClick={() => { setError(""); setStatus("joining"); }}
               className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
             >
-              Join Room
+              {t("home.joinRoom")}
             </button>
 
             <div className="flex items-center gap-2 text-[8px] lg:text-[10px] opacity-50">
               <div className="flex-1 h-px bg-pink-dark/30" />
-              <span>or start a new room</span>
+              <span>{t("home.orStartNew")}</span>
               <div className="flex-1 h-px bg-pink-dark/30" />
             </div>
 
@@ -1627,7 +1805,7 @@ export default function Game() {
                   mode === "couple" ? "bg-pink text-white" : "bg-cream"
                 }`}
               >
-                💕 Couple
+                {t("home.couple")}
               </button>
               <button
                 onClick={() => setMode("friends")}
@@ -1635,7 +1813,7 @@ export default function Game() {
                   mode === "friends" ? "bg-purple text-white" : "bg-cream"
                 }`}
               >
-                🤝 Friends
+                {t("home.friends")}
               </button>
             </div>
 
@@ -1643,7 +1821,7 @@ export default function Game() {
               onClick={createRoom}
               className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-pink text-white rounded"
             >
-              Create Room
+              {t("home.createRoom")}
             </button>
           </div>
 
@@ -1660,7 +1838,7 @@ export default function Game() {
             <p className="text-[10px] lg:text-sm text-center">Enter your name to create a game room!</p>
             <input
               type="text"
-              placeholder="Your name..."
+              placeholder={t("home.yourName")}
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               maxLength={15}
@@ -1690,7 +1868,7 @@ export default function Game() {
             <p className="text-[10px] lg:text-sm text-center">Enter the room code from your partner!</p>
             <input
               type="text"
-              placeholder="Your name..."
+              placeholder={t("home.yourName")}
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               maxLength={15}
@@ -1761,8 +1939,8 @@ export default function Game() {
             <div className="text-3xl heartbeat">💌</div>
             <p className="text-[10px]">
               {(room?.mode ?? mode) === "friends"
-                ? "Send this code to your friend!"
-                : "Share this code with your partner!"}
+                ? t("waiting.shareFriend")
+                : t("waiting.shareCouple")}
             </p>
             <button
               onClick={async () => {
@@ -1794,7 +1972,7 @@ export default function Game() {
             >
               {roomCode}
             </button>
-            <p className="text-[8px] opacity-60">Tap the code to share · Waiting for them to join...</p>
+            <p className="text-[8px] opacity-60">{t("waiting.tapShare")}</p>
             <div className="flex justify-center gap-1">
               <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
               <span className="w-2 h-2 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
@@ -1837,10 +2015,10 @@ export default function Game() {
           <div className="w-full max-w-md lg:max-w-3xl space-y-3 z-10">
             <div className="text-center">
               <p className="text-[9px] lg:text-xs" style={{ color: "var(--pink-dark)" }}>
-                {(room?.mode ?? mode) === "friends" ? "Squad Up..." : "Connecting Love..."}
+                {(room?.mode ?? mode) === "friends" ? t("custom.squadUp") : t("custom.connecting")}
               </p>
               <p className="text-[7px] lg:text-[10px] opacity-60 mt-0.5">
-                Mix &amp; match — character, hair, shirt, pants, hat!
+                {t("custom.mixMatch")}
               </p>
             </div>
 
@@ -1854,9 +2032,9 @@ export default function Game() {
             >
               {meReady
                 ? partnerReady
-                  ? "Starting..."
-                  : `Waiting for ${playerNumber === 1 ? room.player2_name : room.player1_name}...`
-                : "I'm Ready! ♥"}
+                  ? t("custom.starting")
+                  : `${t("custom.waitingFor")} ${playerNumber === 1 ? room.player2_name : room.player1_name}...`
+                : t("custom.ready")}
             </button>
 
             {/* Side-by-side rooms */}
@@ -2077,9 +2255,9 @@ export default function Game() {
               <p className="text-xs" style={{ color: "var(--pink-dark)" }}>
                 {room?.player1_name} & {room?.player2_name}
               </p>
-              <p className="text-[9px] mt-2 opacity-70">Pick your topics!</p>
+              <p className="text-[9px] mt-2 opacity-70">{t("topics.pickTopics")}</p>
               <p className="text-[7px] lg:text-[9px] mt-1 opacity-50">
-                Each topic has 100+ questions · you&apos;ll get 10 Qs + 5 surprise challenges
+                {t("topics.hint")}
               </p>
             </div>
 
@@ -2761,18 +2939,16 @@ export default function Game() {
             {!authUser && (
               <div className="pixel-border-sm bg-pink-light/40 rounded p-3 space-y-2 text-left">
                 <p className="text-[10px] font-bold" style={{ color: "var(--pink-dark)" }}>
-                  💾 Save this moment!
+                  {t("finish.saveTitle")}
                 </p>
                 <p className="text-[8px] lg:text-[9px] opacity-75 leading-relaxed">
-                  Sign up to keep your hearts, stars, achievements, and the
-                  room you decorated. Your game history stays with your
-                  account across every device.
+                  {t("finish.saveBody")}
                 </p>
                 <button
                   onClick={() => setAuthModalOpen(true)}
                   className="pixel-btn w-full py-2 text-[9px] lg:text-[10px] bg-pink text-white rounded"
                 >
-                  Create a free account
+                  {t("finish.createFree")}
                 </button>
               </div>
             )}
@@ -2781,13 +2957,13 @@ export default function Game() {
               onClick={() => setAnswersOpen(true)}
               className="pixel-btn w-full py-2 text-[10px] bg-purple text-white rounded"
             >
-              📜 See answers
+              {t("finish.seeAnswers")}
             </button>
             <button
               onClick={playAgain}
               className="pixel-btn w-full py-3 text-[10px] bg-pink text-white rounded"
             >
-              Play Again!
+              {t("finish.playAgain")}
             </button>
             <button
               onClick={resetGame}

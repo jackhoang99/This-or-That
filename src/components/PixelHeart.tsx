@@ -124,9 +124,17 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
   }, [clamped]);
 
   const shown = displayed;
+  // Cumulative display: prior tiers contribute their full 1000 points
+  // so the bar / label keep climbing instead of resetting to 0 when a
+  // tier completes. Tier 1 goes 0→1000; tier 2 continues 1000→2000; etc.
   const tierMax = Math.max(1, tier) * 1000;
-  const points = Math.round((shown / 100) * tierMax);
-  const fillRows = Math.round((shown / 100) * FILL_ROWS);
+  const prevTiersPoints = Math.max(0, (tier - 1)) * 1000;
+  const points = Math.round(prevTiersPoints + (shown / 100) * 1000);
+  // Fill% drives both the rainbow bar width and the heart water line.
+  // We use the cumulative fill so stars + heart level match the label.
+  const cumulativePct = (points / tierMax) * 100;
+  const fillPct = Math.max(0, Math.min(100, cumulativePct));
+  const fillRows = Math.round((fillPct / 100) * FILL_ROWS);
   const fillThresholdY = FILL_ROWS + 1 - fillRows;
   const large = size === "large";
   const titleCls = large
@@ -181,7 +189,7 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
           ends; the two inner stars float above the track, pushed off-
           center so the heart (at 50%) doesn't occlude them. */}
       <div className="flex items-center gap-1 sm:gap-2">
-        <Star active={shown >= MILESTONES[0]} big={large} />
+        <Star active={fillPct >= MILESTONES[0]} big={large} />
 
         <div className={barWrapCls}>
           {/* Inner milestone markers — positioned above the bar (not on
@@ -195,7 +203,7 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
               className="absolute z-20 pointer-events-none"
               style={{ left: `${pct}%`, bottom: "100%", transform: "translate(-50%, 85%)" }}
             >
-              <Star active={shown >= milestone} big={large} />
+              <Star active={fillPct >= milestone} big={large} />
             </div>
           ))}
           {/* Horizontal rainbow progress bar (track + fill) */}
@@ -203,7 +211,7 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
             <div
               className="h-full"
               style={{
-                width: `${shown}%`,
+                width: `${fillPct}%`,
                 background:
                   "linear-gradient(90deg, #ef4444 0%, #f97316 20%, #facc15 40%, #22c55e 60%, #3b82f6 80%, #a855f7 100%)",
               }}
@@ -221,7 +229,7 @@ export default function PixelHeart({ percentage, animClass = "", size = "default
           </svg>
         </div>
 
-        <Star active={shown >= MILESTONES[3]} big={large} />
+        <Star active={fillPct >= MILESTONES[3]} big={large} />
       </div>
 
       <div className="mt-0.5 text-center">
