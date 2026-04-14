@@ -1367,10 +1367,11 @@ export default function Game() {
           </button>
           <button
             onClick={() => setSettingsOpen(true)}
-            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-base lg:text-lg opacity-80 hover:opacity-100 transition-opacity"
+            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center leading-none text-[18px] opacity-80 hover:opacity-100 transition-opacity"
             title="Settings"
+            style={{ lineHeight: "1" }}
           >
-            ⚙
+            ⚙️
           </button>
           <button
             onClick={() => {
@@ -1378,8 +1379,9 @@ export default function Game() {
               if (inGame && !window.confirm("Leave this room? Your current progress in this game will pause.")) return;
               resetGame();
             }}
-            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center text-base lg:text-lg opacity-80 hover:opacity-100 hover:bg-red-50 transition-opacity"
+            className="pixel-border-sm bg-white/90 rounded w-7 h-7 flex items-center justify-center leading-none text-[18px] opacity-80 hover:opacity-100 hover:bg-red-50 transition-opacity"
             title="Leave room"
+            style={{ lineHeight: "1" }}
           >
             ×
           </button>
