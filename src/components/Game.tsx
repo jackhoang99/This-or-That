@@ -2310,6 +2310,14 @@ export default function Game() {
                 Waiting for {room?.player1_name} to start the game...
               </p>
             )}
+            <button
+              onClick={() => {
+                if (window.confirm("Leave this room? Your topic selections will be lost.")) resetGame();
+              }}
+              className="pixel-btn w-full py-2 mt-2 text-[8px] lg:text-[10px] bg-gray-200 rounded"
+            >
+              Leave room
+            </button>
           </div>
           {error && <p className="text-[9px] text-center text-coral">{error}</p>}
         </div>

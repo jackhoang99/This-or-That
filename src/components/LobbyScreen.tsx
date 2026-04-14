@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import type { User } from "@supabase/supabase-js";
 import { useLocale } from "@/lib/i18n";
-import PixelRoom, { ROOM_THEMES, PETS, PetSprite } from "./PixelRoom";
+import PixelRoom from "./PixelRoom";
 import StarsPill from "./StarsPill";
 
 interface UserProfile {
@@ -68,7 +68,6 @@ export default function LobbyScreen({
 }: Props) {
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [customizeOpen, setCustomizeOpen] = useState(false);
   const { t } = useLocale();
 
   useEffect(() => {
@@ -97,8 +96,11 @@ export default function LobbyScreen({
     || "";
 
   return (
-    <div className="w-full max-w-sm lg:max-w-md space-y-3 z-10 my-auto">
-      {/* Profile strip */}
+    // Mobile: stacked, anchored at top. Desktop: vertically centered
+    // with a 2-column inner grid so the lobby sits in the middle of
+    // the viewport instead of hugging the top edge.
+    <div className="w-full max-w-sm lg:max-w-4xl mx-auto space-y-3 z-10 mb-auto -mt-14 lg:my-auto lg:mt-auto">
+      {/* Profile strip — always full-width across the top. */}
       <div className="pixel-border-sm bg-white/90 rounded px-3 py-2 flex items-center justify-between text-[9px] lg:text-[10px]">
         <span>
           {t("lobby.hi")} <b style={{ color: "var(--pink-dark)" }}>{displayName}</b>
@@ -113,14 +115,17 @@ export default function LobbyScreen({
         </div>
       </div>
 
-      {/* Personal room — pixel preview + stars wallet + customize CTA.
-          Persistent across rooms, lives on user_profiles. */}
+      {/* Mobile: stacked. Desktop: 2-col — pixel room preview takes a
+          bit more horizontal width than the right side so the room
+          card visually balances the stacked rooms-list + create card
+          on the right. lg:items-stretch keeps both columns equal in
+          height for a symmetric layout. */}
+      <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-4 lg:items-stretch">
+      {/* YOUR ROOM card (full PixelRoom preview) */}
       {profile && (
         <div className="pixel-border bg-white/90 rounded-lg p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">
-              YOUR ROOM
-            </p>
+            <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">YOUR ROOM</p>
             <div className="flex items-center gap-2">
               <StarsPill count={profile.stars} />
               <button
@@ -151,28 +156,21 @@ export default function LobbyScreen({
         </div>
       )}
 
-      {customizeOpen && profile && (
-        <ProfileCustomizeModal
-          profile={profile}
-          onClose={() => setCustomizeOpen(false)}
-        />
-      )}
+      {/* Right column on desktop — rooms + create/join. Uses flex so
+          the create card stretches to fill any leftover vertical space
+          and matches the YOUR ROOM card's height on the left. */}
+      <div className="flex flex-col gap-3 lg:h-full">
 
-      {/* Past rooms */}
-      <div className="pixel-border bg-white/90 rounded-lg p-4 space-y-2">
+      {/* Past rooms — compact card. Empty state shrunk to a one-liner
+          so it doesn't dominate the lobby. */}
+      <div className="pixel-border bg-white/90 rounded-lg p-2.5 space-y-1.5">
         <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">{t("lobby.yourRooms")}</p>
         {loading ? (
           <p className="text-[9px] opacity-60">{t("lobby.loading")}</p>
         ) : rooms.length === 0 ? (
-          <div className="py-4 text-center space-y-1">
-            <div className="text-2xl lg:text-3xl">🌱</div>
-            <p className="text-[9px] lg:text-[10px] opacity-70 font-bold">
-              {t("lobby.noRoomsTitle")}
-            </p>
-            <p className="text-[8px] lg:text-[9px] opacity-50">
-              {t("lobby.noRoomsBody")}
-            </p>
-          </div>
+          <p className="text-[8px] lg:text-[9px] opacity-60 py-1">
+            🌱 {t("lobby.noRoomsTitle")} — {t("lobby.noRoomsBody")}
+          </p>
         ) : (
           <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
             {rooms.map((r) => {
@@ -220,7 +218,7 @@ export default function LobbyScreen({
       {/* Create / join card — mirrors the guest home layout. Signed-in
           users skip the name field (their display_name is used) but
           can still rename mid-flow via a small "edit" toggle. */}
-      <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4">
+      <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4 lg:flex-1 lg:flex lg:flex-col lg:justify-center">
         <NameField
           value={playerName}
           onChange={onPlayerNameChange}
@@ -266,6 +264,8 @@ export default function LobbyScreen({
         >
           {t("home.createRoom")}
         </button>
+      </div>
+      </div>
       </div>
     </div>
   );
@@ -316,79 +316,3 @@ function NameField({
   );
 }
 
-// Lightweight profile customizer — theme + pet picker for the lobby's
-// persistent room. Avatar customization (hair/shirt/etc.) lives in the
-// in-room Store; this is the minimum needed to make the lobby preview
-// feel personal.
-function ProfileCustomizeModal({
-  profile,
-  onClose,
-}: {
-  profile: UserProfile;
-  onClose: () => void;
-}) {
-  const updateField = async (field: keyof UserProfile, value: unknown) => {
-    await supabase
-      .from("user_profiles")
-      .update({ [field]: value })
-      .eq("user_id", profile.user_id);
-    // Optimistic local update — parent will re-fetch on next mount, but
-    // immediate state propagation isn't critical for these previews.
-    Object.assign(profile, { [field]: value });
-  };
-  return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3" onClick={onClose}>
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="pixel-border bg-white/95 rounded-lg p-4 w-full max-w-sm max-h-[85vh] overflow-y-auto space-y-3"
-      >
-        <div className="flex items-center justify-between mb-1">
-          <h2 className="text-sm font-bold" style={{ color: "var(--pink-dark)" }}>
-            🏪 Customize your room
-          </h2>
-          <button onClick={onClose} className="text-xs opacity-60 hover:opacity-100">close</button>
-        </div>
-        <p className="text-[8px] opacity-60">
-          Avatar + furniture are edited inside a game room. This panel sets
-          the room theme and pet shown on your lobby card.
-        </p>
-
-        <div>
-          <p className="text-[8px] tracking-wide opacity-60 mb-1.5">BEDROOM THEME</p>
-          <div className="grid grid-cols-3 gap-2">
-            {ROOM_THEMES.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => updateField("room_theme", t.id)}
-                className={`pixel-border-sm rounded h-12 text-[8px] flex items-center justify-center ${
-                  profile.room_theme === t.id ? "ring-2 ring-pink-dark" : ""
-                }`}
-                style={{ backgroundColor: t.swatch, color: "#fff", textShadow: "1px 1px 0 rgba(0,0,0,0.5)" }}
-              >
-                {t.name}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <p className="text-[8px] tracking-wide opacity-60 mb-1.5">PET</p>
-          <div className="grid grid-cols-6 gap-2">
-            {PETS.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => updateField("pet", p.id)}
-                className={`pixel-border-sm rounded aspect-square flex items-center justify-center bg-cream ${
-                  profile.pet === p.id ? "ring-2 ring-pink-dark" : ""
-                }`}
-                title={p.label}
-              >
-                <PetSprite petId={p.id} />
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
