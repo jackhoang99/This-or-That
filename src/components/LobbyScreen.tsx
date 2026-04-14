@@ -146,23 +146,21 @@ export default function LobbyScreen({
               </button>
             </div>
           </div>
-          <div className="pointer-events-none flex justify-center">
-            <div className="w-full max-w-xs">
-              <PixelRoom
-                themeId={profile.room_theme}
-                petId={profile.pet}
-                gender={profile.gender}
-                hairIdx={profile.hair}
-                shirtIdx={profile.shirt}
-                pantsIdx={profile.pants}
-                hatIdx={profile.hat}
-                playerName={displayName || "You"}
-                hideNameTag
-                isMe
-                heartScore={50}
-                hiddenDecor={profile.hidden_decor ?? []}
-              />
-            </div>
+          <div className="pointer-events-none">
+            <PixelRoom
+              themeId={profile.room_theme}
+              petId={profile.pet}
+              gender={profile.gender}
+              hairIdx={profile.hair}
+              shirtIdx={profile.shirt}
+              pantsIdx={profile.pants}
+              hatIdx={profile.hat}
+              playerName={displayName || "You"}
+              hideNameTag
+              isMe
+              heartScore={50}
+              hiddenDecor={profile.hidden_decor ?? []}
+            />
           </div>
         </div>
       )}

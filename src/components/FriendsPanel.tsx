@@ -217,23 +217,27 @@ export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, on
 
   return (
     <div className="pixel-border bg-white/90 rounded-lg p-3 space-y-2.5">
+      {/* Header — label left, gifts right, nothing else. */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">FRIENDS</p>
-          {giftsSlot}
-        </div>
-        <div className="flex items-center gap-1.5 text-[9px]">
-          <span className="opacity-60">Your code:</span>
-          <button
-            onClick={copyCode}
-            className="pixel-border-sm bg-yellow/30 rounded px-2 py-0.5 font-bold tracking-[0.2em] hover:bg-yellow/50"
-            style={{ color: "var(--pink-dark)" }}
-            title="Tap to copy"
-          >
-            {myFriendCode}
-          </button>
-          {copied && <span className="text-[8px] opacity-60">copied!</span>}
-        </div>
+        <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">FRIENDS</p>
+        {giftsSlot}
+      </div>
+
+      {/* Friend code — dedicated pill row with label · value · copy. */}
+      <div className="pixel-border-sm bg-cream/70 rounded flex items-center gap-2 px-2.5 py-1.5 text-[9px] lg:text-[10px]">
+        <span className="opacity-60">Your friend code</span>
+        <span
+          className="flex-1 text-center font-bold tracking-[0.25em]"
+          style={{ color: "var(--pink-dark)" }}
+        >
+          {myFriendCode}
+        </span>
+        <button
+          onClick={copyCode}
+          className="pixel-border-sm bg-white rounded px-2 py-0.5 text-[9px] hover:bg-pink-light/40"
+        >
+          {copied ? "Copied!" : "Copy"}
+        </button>
       </div>
 
       {/* Pending incoming requests */}
@@ -242,9 +246,9 @@ export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, on
           <p className="text-[8px] opacity-60">INCOMING</p>
           {pending.map((p) => (
             <div key={p.id} className="pixel-border-sm rounded px-2 py-1.5 flex items-center gap-1.5 bg-pink-light/30 text-[9px] lg:text-[10px]">
+              <FriendAvatar name={p.display_name} seed={p.requester_id} />
               <span className="flex-1 truncate">
                 <b style={{ color: "var(--pink-dark)" }}>{p.display_name}</b>
-                <span className="opacity-60"> · {p.friend_code}</span>
               </span>
               <button
                 onClick={() => accept(p.id)}
@@ -273,29 +277,30 @@ export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, on
       ) : (
         <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
           {friends.map((f) => (
-            <div key={f.user_id} className="pixel-border-sm bg-cream rounded px-2 py-1.5 flex items-center gap-1.5 text-[9px] lg:text-[10px]">
-              <button
-                onClick={() => onVisit(f.user_id, f.display_name)}
-                className="flex-1 flex items-center gap-2 text-left hover:opacity-80 min-w-0"
-                title="Visit room"
-              >
-                <span className="font-bold truncate" style={{ color: "var(--pink-dark)" }}>
-                  {f.display_name}
-                </span>
-                <span className="ml-auto opacity-70 text-[11px]" title="Visit room">👁</span>
-              </button>
+            <div key={f.user_id} className="pixel-border-sm bg-cream rounded px-2 py-1.5 flex items-center gap-2 text-[9px] lg:text-[10px]">
+              <FriendAvatar name={f.display_name} seed={f.user_id} />
+              <span className="flex-1 font-bold truncate" style={{ color: "var(--pink-dark)" }}>
+                {f.display_name}
+              </span>
               <button
                 onClick={() => inviteToGame(f.user_id, f.display_name)}
                 disabled={inviting === f.user_id}
                 title="Invite to a game"
-                className="pixel-border-sm bg-purple text-white rounded px-1.5 py-0.5 text-[9px] disabled:opacity-50"
+                className="pixel-border-sm bg-white rounded w-6 h-6 flex items-center justify-center hover:bg-pink-light/40 disabled:opacity-50"
               >
                 🎮
               </button>
               <button
+                onClick={() => onVisit(f.user_id, f.display_name)}
+                title="Visit room"
+                className="pixel-border-sm bg-white rounded w-6 h-6 flex items-center justify-center hover:bg-pink-light/40"
+              >
+                👁
+              </button>
+              <button
                 onClick={() => remove(f.user_id)}
                 title="Remove friend"
-                className="opacity-40 hover:opacity-100 px-1"
+                className="pixel-border-sm bg-white rounded w-6 h-6 flex items-center justify-center opacity-50 hover:opacity-100 hover:text-coral"
               >
                 ✕
               </button>
@@ -304,12 +309,15 @@ export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, on
         </div>
       )}
 
+      {/* Divider between browsing and adding. */}
+      <hr className="border-0 border-t border-pink-light/50" />
+
       {/* Add by code */}
-      <div className="pt-1 space-y-1.5">
+      <div className="space-y-1.5">
         <div className="flex items-center gap-1.5">
           <input
             type="text"
-            placeholder="Add friend by code"
+            placeholder="Enter friend code…"
             value={codeInput}
             onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
             maxLength={6}
@@ -326,8 +334,32 @@ export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, on
         </div>
         {error && <p className="text-[8px] text-coral">{error}</p>}
         {notice && <p className="text-[8px] text-pink-dark">{notice}</p>}
-        <p className="text-[7px] opacity-40">Your name on other players&apos; lobbies: <b>{myDisplayName}</b></p>
+        <p className="text-[8px] opacity-50">
+          You appear as <b>{myDisplayName}</b> in other lobbies
+        </p>
       </div>
+    </div>
+  );
+}
+
+// Deterministic-color initials avatar so every friend has the same hue
+// between sessions. Two-char initials derived from the first two
+// word-starts of the display name (e.g. "Jack Hoang" → "JH").
+function FriendAvatar({ name, seed }: { name: string; seed: string }) {
+  const initials = (name || "?")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("") || "?";
+  const hue = Array.from(seed).reduce((a, c) => (a + c.charCodeAt(0)) % 360, 0);
+  return (
+    <div
+      className="w-7 h-7 rounded-full flex items-center justify-center text-[9px] font-bold text-white shrink-0"
+      style={{ background: `hsl(${hue}, 55%, 55%)` }}
+      aria-hidden
+    >
+      {initials}
     </div>
   );
 }
