@@ -30,7 +30,7 @@ import sfx from "@/lib/sfx";
 import { HAIR_COUNT, SHIRT_COUNT, PANTS_COUNT, HAT_COUNT, HAT_NONE } from "./SpriteData";
 import SpriteAvatar, { HairTile, ShirtTile, PantsTile, HatTile } from "./SpriteAvatar";
 
-type GameStatus = "auth" | "onboarding" | "lobby" | "home" | "creating" | "joining" | "waiting" | "customizing" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
+type GameStatus = "onboarding" | "lobby" | "home" | "creating" | "joining" | "waiting" | "customizing" | "selecting_topics" | "playing" | "revealing" | "finished" | "pick_player";
 
 interface GameRoom {
   id: string;
@@ -152,6 +152,7 @@ export default function Game() {
   const [guestChipDismissed, setGuestChipDismissed] = useState(false);
   const [mode, setMode] = useState<"couple" | "friends">("couple");
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const [customizeTab, setCustomizeTab] = useState<
     "body" | "hair" | "shirt" | "pants" | "hat" | "room" | "pet"
@@ -1316,7 +1317,7 @@ export default function Game() {
               label + sign-in only shows on md+ screens. */}
           {!authUser && !guestChipDismissed && (
             <button
-              onClick={() => setStatus("auth")}
+              onClick={() => setAuthModalOpen(true)}
               onContextMenu={(e) => { e.preventDefault(); setGuestChipDismissed(true); }}
               className="pixel-border-sm bg-white/95 rounded h-7 flex items-center text-[10px] lg:text-[11px] gap-1 px-1.5 lg:px-2"
               title="Sign in to save your hearts, stars & room (right-click to dismiss)"
@@ -1470,17 +1471,26 @@ export default function Game() {
         </header>
       )}
 
-      {/* AUTH — sign in / sign up. Opt-in: only shown when the user
-          explicitly taps the sign-in button, so existing guest flow
-          stays untouched. */}
-      {status === "auth" && (
+      {/* AUTH — renders as a MODAL so players mid-game can sign in
+          without losing their room / session. Opens when the user taps
+          any "Sign in" affordance (lobby, guest chip, finish CTA). */}
+      {authModalOpen && (
         <AuthScreen
-          onAuthed={async () => {
-            const { data: { user } } = await supabase.auth.getUser();
-            const meta = user?.user_metadata as { seen_onboarding?: boolean } | undefined;
-            setStatus(meta?.seen_onboarding ? "lobby" : "onboarding");
+          modal
+          onClose={() => setAuthModalOpen(false)}
+          onAuthed={() => {
+            setAuthModalOpen(false);
+            // Seamless: stay exactly where they were. If they were on
+            // the home screen, route them to the lobby/onboarding as
+            // normal; otherwise don't touch the status.
+            if (status === "home") {
+              supabase.auth.getUser().then(({ data: { user } }) => {
+                const meta = user?.user_metadata as { seen_onboarding?: boolean } | undefined;
+                setStatus(meta?.seen_onboarding ? "lobby" : "onboarding");
+              });
+            }
           }}
-          onGuest={() => setStatus("home")}
+          onGuest={() => setAuthModalOpen(false)}
         />
       )}
 
@@ -1563,7 +1573,7 @@ export default function Game() {
             ) : (
               <div className="flex items-center justify-center gap-3">
                 <button
-                  onClick={() => setStatus("auth")}
+                  onClick={() => setAuthModalOpen(true)}
                   className="pixel-border-sm bg-white/80 rounded px-3 py-1"
                 >
                   Sign in to save your account
@@ -2755,7 +2765,7 @@ export default function Game() {
                   account across every device.
                 </p>
                 <button
-                  onClick={() => setStatus("auth")}
+                  onClick={() => setAuthModalOpen(true)}
                   className="pixel-btn w-full py-2 text-[9px] lg:text-[10px] bg-pink text-white rounded"
                 >
                   Create a free account

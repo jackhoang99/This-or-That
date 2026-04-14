@@ -6,12 +6,17 @@ import { supabase } from "@/lib/supabase";
 interface Props {
   onAuthed: () => void;
   onGuest: () => void;
+  // When true, render as a centered modal overlay that preserves the
+  // underlying screen — perfect for letting a mid-game user sign up
+  // without leaving their room.
+  modal?: boolean;
+  onClose?: () => void;
 }
 
 // Pixel-art styled sign-in / sign-up screen. Uses Supabase Auth with
 // email + password. Display name is saved to user.user_metadata so it
 // auto-prefills the player-name field on the lobby screen.
-export default function AuthScreen({ onAuthed, onGuest }: Props) {
+export default function AuthScreen({ onAuthed, onGuest, modal = false, onClose }: Props) {
   const [tab, setTab] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -86,7 +91,7 @@ export default function AuthScreen({ onAuthed, onGuest }: Props) {
     }
   };
 
-  return (
+  const body = (
     <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 my-auto">
       {/* Header — mirrors the home-screen style. */}
       <header className="text-center">
@@ -195,9 +200,33 @@ export default function AuthScreen({ onAuthed, onGuest }: Props) {
             onClick={onGuest}
             className="text-[9px] lg:text-[10px] opacity-60 hover:opacity-100 underline"
           >
-            Continue as guest
+            {modal ? "Keep playing as guest" : "Continue as guest"}
           </button>
         </div>
+      </div>
+    </div>
+  );
+
+  if (!modal) return body;
+
+  // Modal variant — renders over the current screen with a dimmed
+  // backdrop so a mid-game user can sign in without losing their room.
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 overflow-y-auto"
+      onClick={onClose}
+    >
+      <div onClick={(e) => e.stopPropagation()} className="relative max-h-[92vh] overflow-y-auto w-full max-w-sm lg:max-w-md">
+        {onClose && (
+          <button
+            onClick={onClose}
+            className="absolute top-1 right-1 z-10 pixel-border-sm bg-white/95 rounded w-7 h-7 flex items-center justify-center text-xs opacity-70 hover:opacity-100"
+            title="Close"
+          >
+            ×
+          </button>
+        )}
+        {body}
       </div>
     </div>
   );
