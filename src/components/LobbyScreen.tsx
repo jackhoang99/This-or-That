@@ -115,7 +115,6 @@ export default function LobbyScreen({
           {t("lobby.hi")} <b style={{ color: "var(--pink-dark)" }}>{displayName}</b>
         </span>
         <div className="flex items-center gap-2">
-          <GiftsInbox myUserId={user.id} refreshTick={socialTick} />
           <button onClick={onSeeOnboarding} className="opacity-60 hover:opacity-100 underline">
             {t("home.howToPlay")}
           </button>
@@ -147,21 +146,23 @@ export default function LobbyScreen({
               </button>
             </div>
           </div>
-          <div className="pointer-events-none">
-            <PixelRoom
-              themeId={profile.room_theme}
-              petId={profile.pet}
-              gender={profile.gender}
-              hairIdx={profile.hair}
-              shirtIdx={profile.shirt}
-              pantsIdx={profile.pants}
-              hatIdx={profile.hat}
-              playerName={displayName || "You"}
-              hideNameTag
-              isMe
-              heartScore={50}
-              hiddenDecor={profile.hidden_decor ?? []}
-            />
+          <div className="pointer-events-none flex justify-center">
+            <div className="w-full max-w-xs">
+              <PixelRoom
+                themeId={profile.room_theme}
+                petId={profile.pet}
+                gender={profile.gender}
+                hairIdx={profile.hair}
+                shirtIdx={profile.shirt}
+                pantsIdx={profile.pants}
+                hatIdx={profile.hat}
+                playerName={displayName || "You"}
+                hideNameTag
+                isMe
+                heartScore={50}
+                hiddenDecor={profile.hidden_decor ?? []}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -285,6 +286,7 @@ export default function LobbyScreen({
           myDisplayName={displayName || "You"}
           onVisit={(id, name) => setVisiting({ id, name })}
           refreshTick={socialTick}
+          giftsSlot={<GiftsInbox myUserId={user.id} refreshTick={socialTick} />}
         />
       )}
       </div>

@@ -102,19 +102,51 @@ export default function GiftsInbox({ myUserId, refreshTick }: Props) {
           ) : (
             <>
               <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-                {unseen.map((g) => (
-                  <div key={g.id} className="pixel-border-sm bg-cream rounded px-2 py-1.5 text-[9px] space-y-0.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-base">{g.gift_emoji}</span>
-                      <span className="flex-1 truncate">
-                        From <b style={{ color: "var(--pink-dark)" }}>{g.sender_name}</b>
-                      </span>
+                {unseen.map((g) => {
+                  // Invites piggyback on friend_gifts: emoji = 🎮 and
+                  // the message carries the 5-char room code. Render
+                  // them with a Join button instead of a plain message.
+                  const isInvite = g.gift_emoji === "🎮" && /^[A-Z0-9]{5}$/.test(g.message ?? "");
+                  if (isInvite) {
+                    return (
+                      <div key={g.id} className="pixel-border-sm bg-pink-light/40 rounded px-2 py-1.5 text-[9px] space-y-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-base">🎮</span>
+                          <span className="flex-1 truncate">
+                            <b style={{ color: "var(--pink-dark)" }}>{g.sender_name}</b> invited you
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 pl-6">
+                          <span className="font-bold tracking-[0.2em]" style={{ color: "var(--pink-dark)" }}>
+                            {g.message}
+                          </span>
+                          <button
+                            onClick={async () => {
+                              await supabase.from("friend_gifts").update({ seen: true }).eq("id", g.id);
+                              window.location.assign(`${window.location.origin}?code=${g.message}`);
+                            }}
+                            className="pixel-btn ml-auto px-2 py-0.5 bg-pink text-white rounded text-[9px]"
+                          >
+                            Join →
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={g.id} className="pixel-border-sm bg-cream rounded px-2 py-1.5 text-[9px] space-y-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-base">{g.gift_emoji}</span>
+                        <span className="flex-1 truncate">
+                          From <b style={{ color: "var(--pink-dark)" }}>{g.sender_name}</b>
+                        </span>
+                      </div>
+                      {g.message && (
+                        <p className="text-[8px] opacity-70 italic pl-6">&ldquo;{g.message}&rdquo;</p>
+                      )}
                     </div>
-                    {g.message && (
-                      <p className="text-[8px] opacity-70 italic pl-6">&ldquo;{g.message}&rdquo;</p>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <button
                 onClick={markAllSeen}
@@ -123,7 +155,7 @@ export default function GiftsInbox({ myUserId, refreshTick }: Props) {
                 Mark all as read
               </button>
               <p className="text-[7px] opacity-50 text-center">
-                Your gifts landed in your room — open them from the Store 🏪
+                Gifts landed in your room — open them from the Store 🏪
               </p>
             </>
           )}

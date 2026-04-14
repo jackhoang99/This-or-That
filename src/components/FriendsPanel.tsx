@@ -30,13 +30,22 @@ interface Props {
   /** Ticks when a gift was sent so the panel can refresh gift-inbox
    *  counts across siblings if needed. */
   refreshTick?: number;
+  /** Slot for the gifts inbox — rendered inside the panel header so
+   *  social features live in one place. */
+  giftsSlot?: React.ReactNode;
+}
+
+interface InvitableRoom {
+  id: string;
+  room_code: string;
+  status: string;
 }
 
 // Friends panel: shareable friend code, add-by-code input, accepted
 // friends list with "visit room" buttons, and an inbox of incoming
 // requests. Read-only inbound gift notifications are surfaced in the
 // parent lobby strip (see GiftsInbox).
-export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, onVisit, refreshTick }: Props) {
+export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, onVisit, refreshTick, giftsSlot }: Props) {
   const [friends, setFriends] = useState<FriendProfile[]>([]);
   const [pending, setPending] = useState<PendingRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,6 +53,7 @@ export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, on
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [inviting, setInviting] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -163,6 +173,40 @@ export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, on
     load();
   };
 
+  // Invite a friend into a game. Looks for the host's most recent
+  // non-finished hosted room and sends its code as an "invite" gift
+  // (gift_emoji = 🎮 + message = 5-char code). If there's no room ready
+  // to invite to, nudge the user to create one first.
+  const inviteToGame = async (friendId: string, friendName: string) => {
+    setError(null);
+    setNotice(null);
+    setInviting(friendId);
+    const { data: rooms } = await supabase
+      .from("game_rooms")
+      .select("id, room_code, status")
+      .eq("host_user_id", myUserId)
+      .neq("status", "personal")
+      .neq("status", "finished")
+      .order("id", { ascending: false })
+      .limit(1);
+    const room = (rooms as InvitableRoom[] | null)?.[0];
+    if (!room) {
+      setError("Create a room first, then invite.");
+      setTimeout(() => setError(null), 3000);
+      setInviting(null);
+      return;
+    }
+    await supabase.from("friend_gifts").insert({
+      from_user: myUserId,
+      to_user: friendId,
+      gift_emoji: "🎮",
+      message: room.room_code,
+    });
+    setInviting(null);
+    setNotice(`Invited ${friendName} to room ${room.room_code}!`);
+    setTimeout(() => setNotice(null), 3000);
+  };
+
   const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(myFriendCode);
@@ -173,8 +217,11 @@ export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, on
 
   return (
     <div className="pixel-border bg-white/90 rounded-lg p-3 space-y-2.5">
-      <div className="flex items-center justify-between">
-        <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">FRIENDS</p>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">FRIENDS</p>
+          {giftsSlot}
+        </div>
         <div className="flex items-center gap-1.5 text-[9px]">
           <span className="opacity-60">Your code:</span>
           <button
@@ -229,14 +276,21 @@ export default function FriendsPanel({ myUserId, myFriendCode, myDisplayName, on
             <div key={f.user_id} className="pixel-border-sm bg-cream rounded px-2 py-1.5 flex items-center gap-1.5 text-[9px] lg:text-[10px]">
               <button
                 onClick={() => onVisit(f.user_id, f.display_name)}
-                className="flex-1 flex items-center gap-2 text-left hover:opacity-80"
+                className="flex-1 flex items-center gap-2 text-left hover:opacity-80 min-w-0"
                 title="Visit room"
               >
                 <span className="font-bold truncate" style={{ color: "var(--pink-dark)" }}>
                   {f.display_name}
                 </span>
-                <span className="opacity-50 truncate">· {f.friend_code}</span>
-                <span className="ml-auto opacity-60 text-[8px]">visit →</span>
+                <span className="ml-auto opacity-70 text-[11px]" title="Visit room">👁</span>
+              </button>
+              <button
+                onClick={() => inviteToGame(f.user_id, f.display_name)}
+                disabled={inviting === f.user_id}
+                title="Invite to a game"
+                className="pixel-border-sm bg-purple text-white rounded px-1.5 py-0.5 text-[9px] disabled:opacity-50"
+              >
+                🎮
               </button>
               <button
                 onClick={() => remove(f.user_id)}

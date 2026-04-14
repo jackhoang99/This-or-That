@@ -147,7 +147,7 @@ export default function VisitRoomModal({
             {/* The room itself — PixelRoom + placed furniture overlay.
                 Pointer events disabled so nothing is accidentally
                 interactive; this is strictly a look-don't-touch view. */}
-            <div className="relative pointer-events-none">
+            <div className="relative pointer-events-none mx-auto w-full max-w-xs">
               <PixelRoom
                 themeId={profile.room_theme}
                 petId={profile.pet}
