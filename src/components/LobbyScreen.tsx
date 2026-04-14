@@ -129,10 +129,10 @@ export default function LobbyScreen({
           card visually balances the stacked rooms-list + create card
           on the right. lg:items-stretch keeps both columns equal in
           height for a symmetric layout. */}
-      <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-4 lg:items-stretch">
+      <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-4 lg:items-start">
       {/* YOUR ROOM card (full PixelRoom preview) */}
       {profile && (
-        <div className="pixel-border bg-white/90 rounded-lg p-3 flex flex-col gap-2">
+        <div className="pixel-border bg-white/90 rounded-lg p-3 space-y-2">
           <div className="flex items-center justify-between">
             <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">YOUR ROOM</p>
             <div className="flex items-center gap-2">
@@ -147,7 +147,7 @@ export default function LobbyScreen({
             </div>
           </div>
           <hr className="border-0 border-t border-pink-light/50" />
-          <div className="pointer-events-none flex-1 flex items-center justify-center">
+          <div className="pointer-events-none">
             <PixelRoom
               themeId={profile.room_theme}
               petId={profile.pet}
