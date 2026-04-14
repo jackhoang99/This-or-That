@@ -147,6 +147,7 @@ export default function Game() {
   const [storeOpen, setStoreOpen] = useState(false);
   const [tierUpBanner, setTierUpBanner] = useState<number | null>(null);
   const [achievementToast, setAchievementToast] = useState<string | null>(null);
+  const [guestChipDismissed, setGuestChipDismissed] = useState(false);
   const [mode, setMode] = useState<"couple" | "friends">("couple");
   const [authUser, setAuthUser] = useState<User | null>(null);
 
@@ -1309,6 +1310,26 @@ export default function Game() {
             🏪
           </button>
           <StarsPill count={room?.stars ?? 0} />
+          {!authUser && !guestChipDismissed && (
+            <button
+              onClick={() => setStatus("auth")}
+              onContextMenu={(e) => { e.preventDefault(); setGuestChipDismissed(true); }}
+              className="pixel-border-sm bg-white/95 rounded h-7 px-2 flex items-center text-[8px] lg:text-[10px] gap-1"
+              title="Sign in to save your hearts, stars & room (right-click to dismiss)"
+            >
+              👤 Guest
+              <span className="opacity-60 underline">sign in</span>
+              <span
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setGuestChipDismissed(true);
+                }}
+                className="opacity-40 hover:opacity-100 ml-1"
+              >
+                ×
+              </span>
+            </button>
+          )}
         </div>
       )}
 
@@ -2719,6 +2740,27 @@ export default function Game() {
                 awardOnMount={(room.heart_score || 0) >= 70}
                 tier={room.room_tier ?? 1}
               />
+            )}
+
+            {/* Guest-to-signup nudge on the results screen — peak
+                engagement moment, so we pitch saving the game here. */}
+            {!authUser && (
+              <div className="pixel-border-sm bg-pink-light/40 rounded p-3 space-y-2 text-left">
+                <p className="text-[10px] font-bold" style={{ color: "var(--pink-dark)" }}>
+                  💾 Save this moment!
+                </p>
+                <p className="text-[8px] lg:text-[9px] opacity-75 leading-relaxed">
+                  Sign up to keep your hearts, stars, achievements, and the
+                  room you decorated. Your game history stays with your
+                  account across every device.
+                </p>
+                <button
+                  onClick={() => setStatus("auth")}
+                  className="pixel-btn w-full py-2 text-[9px] lg:text-[10px] bg-pink text-white rounded"
+                >
+                  Create a free account
+                </button>
+              </div>
             )}
 
             <button

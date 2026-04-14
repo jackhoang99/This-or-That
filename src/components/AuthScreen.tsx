@@ -20,6 +20,23 @@ export default function AuthScreen({ onAuthed, onGuest }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const signInWithGoogle = async () => {
+    setError(null);
+    setLoading(true);
+    const { error: err } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        // Return to wherever the user started so the OAuth dance doesn't
+        // bounce them to a blank page on completion.
+        redirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+      },
+    });
+    setLoading(false);
+    if (err) setError(err.message);
+    // On success Supabase performs a full page redirect to Google; when
+    // the user returns they're handled by the normal session listener.
+  };
+
   const submit = async () => {
     setError(null);
     setNotice(null);
@@ -89,6 +106,29 @@ export default function AuthScreen({ onAuthed, onGuest }: Props) {
       </header>
 
       <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-6 space-y-4">
+        {/* Google sign-in — one-tap OAuth. Falls back gracefully with
+            an error if the Google provider isn't configured yet in the
+            Supabase dashboard. */}
+        <button
+          onClick={signInWithGoogle}
+          disabled={loading}
+          className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-white border-2 border-[#4a3548] rounded flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+            <path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.3-.2-2H12v3.8h5.4c-.2 1.2-1 2.3-2 3v2.5h3.3c1.9-1.8 3-4.4 3-7.3z" />
+            <path fill="#34A853" d="M12 22c2.7 0 5-.9 6.7-2.5l-3.3-2.5c-.9.6-2.1 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3v2.6A10 10 0 0 0 12 22z" />
+            <path fill="#FBBC05" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.5H3a10 10 0 0 0 0 9l3.4-2.6z" />
+            <path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3 7.5l3.4 2.6C7.2 7.7 9.4 5.9 12 5.9z" />
+          </svg>
+          Continue with Google
+        </button>
+
+        <div className="flex items-center gap-2 text-[8px] opacity-40">
+          <div className="flex-1 h-px bg-pink-dark/30" />
+          <span>or with email</span>
+          <div className="flex-1 h-px bg-pink-dark/30" />
+        </div>
+
         {/* Tab strip */}
         <div className="grid grid-cols-2 gap-2 text-[10px] lg:text-xs">
           <button
