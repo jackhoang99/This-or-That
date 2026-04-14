@@ -28,18 +28,17 @@ export default function AuthScreen({ onAuthed, onGuest, modal = false, onClose }
   const signInWithGoogle = async () => {
     setError(null);
     setLoading(true);
+    // Always land back on the live site after OAuth. Hardcoded so the
+    // redirect works even when a dev is testing from localhost (which
+    // doesn't have production env vars configured).
     const { error: err } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        // Return to wherever the user started so the OAuth dance doesn't
-        // bounce them to a blank page on completion.
-        redirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+        redirectTo: "https://soulbond.netlify.app/",
       },
     });
     setLoading(false);
     if (err) setError(err.message);
-    // On success Supabase performs a full page redirect to Google; when
-    // the user returns they're handled by the normal session listener.
   };
 
   const submit = async () => {
