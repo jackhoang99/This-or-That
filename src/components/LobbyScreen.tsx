@@ -85,6 +85,15 @@ export default function LobbyScreen({
   const [loading, setLoading] = useState(true);
   const [visiting, setVisiting] = useState<{ id: string; name: string } | null>(null);
   const [socialTick, setSocialTick] = useState(0);
+  // Vs Mode sub-option: which mix of relationship types is competing.
+  // "couple_couple" is the default classic versus matchup. Local-only
+  // for now — wire to topic filtering once room creation gates topics.
+  const [vsMatchType, setVsMatchType] = useState<"couple_couple" | "couple_friends" | "friends_friends">(
+    "couple_couple",
+  );
+  // Friend Group: number of expected players (3–8). Display-only for
+  // now; GroupGame still enforces its own min via the start gate.
+  const [groupSize, setGroupSize] = useState<number>(4);
   // Placed furniture from the user's personal room. Overlaid on the
   // lobby preview so the YOUR ROOM card matches what they see in the
   // Store > My Room tab.
@@ -331,10 +340,7 @@ export default function LobbyScreen({
           <div className="flex-1 h-px bg-pink-dark/30" />
         </div>
 
-        {/* Top-level room kind: Classic | Vs Couple | Friend Group.
-            Stacked on mobile so the descriptions fit, side-by-side on
-            desktop. The Classic option keeps the existing couple/friends
-            sub-toggle below for topic filtering parity. */}
+        {/* Top-level room kind: Classic | Vs Mode | Friend Group. */}
         <div className="grid grid-cols-3 gap-1.5">
           {([
             { id: "classic", label: t("home.classic"), desc: t("home.classicDesc"), color: "bg-pink" },
@@ -358,38 +364,119 @@ export default function LobbyScreen({
           ))}
         </div>
 
-        {/* Classic-only sub-toggle (couple vs friends topic filter). The
-            other kinds use their own implicit topic rules. */}
-        {roomKind === "classic" && (
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={() => onModeChange("couple")}
-              className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
-                mode === "couple" ? "bg-pink text-white" : "bg-cream"
-              }`}
-            >
-              {t("home.couple")}
-            </button>
-            <button
-              onClick={() => onModeChange("friends")}
-              className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
-                mode === "friends" ? "bg-purple text-white" : "bg-cream"
-              }`}
-            >
-              {t("home.friends")}
-            </button>
-          </div>
-        )}
+        {/* Hint line — points the user at the contextual sub-panel
+            below. Updates per selected mode. */}
+        <p className="text-[8px] lg:text-[9px] opacity-50 text-center -my-1">
+          {roomKind === "classic"
+            ? "↓ your relationship type?"
+            : roomKind === "versus"
+            ? "↓ who's competing?"
+            : "↓ how many friends?"}
+        </p>
+
+        {/* Contextual sub-option panel — content swaps per selected
+            mode card. White card with pixel border + tight padding so
+            it visually anchors as a "configures the create button". */}
+        <div className="pixel-border-sm bg-white rounded p-3 space-y-2">
+          {roomKind === "classic" && (
+            <>
+              <p className="text-[8px] lg:text-[9px] opacity-60 tracking-wide">YOUR RELATIONSHIP</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => onModeChange("couple")}
+                  className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
+                    mode === "couple" ? "bg-pink text-white" : "bg-cream"
+                  }`}
+                >
+                  💕 Couple
+                </button>
+                <button
+                  onClick={() => onModeChange("friends")}
+                  className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
+                    mode === "friends" ? "bg-purple text-white" : "bg-cream"
+                  }`}
+                >
+                  🤝 Friends
+                </button>
+              </div>
+            </>
+          )}
+
+          {roomKind === "versus" && (
+            <>
+              <p className="text-[8px] lg:text-[9px] opacity-60 tracking-wide">MATCH TYPE</p>
+              <div className="space-y-1.5">
+                {([
+                  { id: "couple_couple",   label: "💕 vs 💕  Couple vs Couple" },
+                  { id: "couple_friends",  label: "💕 vs 🤝  Couple vs Friends" },
+                  { id: "friends_friends", label: "🤝 vs 🤝  Friends vs Friends" },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => setVsMatchType(opt.id)}
+                    className={`pixel-border-sm rounded w-full py-2 text-[9px] lg:text-[10px] tracking-wide text-left px-3 ${
+                      vsMatchType === opt.id ? "bg-coral text-white" : "bg-cream"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {roomKind === "group" && (
+            <>
+              <p className="text-[8px] lg:text-[9px] opacity-60 tracking-wide">GROUP SIZE</p>
+              <div className="flex items-center gap-3">
+                {/* Stepper */}
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setGroupSize((n) => Math.max(3, n - 1))}
+                    className="pixel-border-sm bg-cream rounded w-8 h-8 text-[12px] hover:bg-pink-light/30"
+                    title="−"
+                  >
+                    −
+                  </button>
+                  <div className="pixel-border-sm bg-cream rounded w-10 h-8 flex items-center justify-center text-[12px] tabular-nums font-bold">
+                    {groupSize}
+                  </div>
+                  <button
+                    onClick={() => setGroupSize((n) => Math.min(8, n + 1))}
+                    className="pixel-border-sm bg-cream rounded w-8 h-8 text-[12px] hover:bg-pink-light/30"
+                    title="+"
+                  >
+                    +
+                  </button>
+                </div>
+                {/* Avatar circles — first N filled pink, rest dim. */}
+                <div className="flex items-center gap-0.5 flex-wrap">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <span
+                      key={i}
+                      className={`inline-block w-3.5 h-3.5 rounded-full pixel-border-sm ${
+                        i < groupSize ? "bg-pink" : "bg-pink/15"
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+              <p className="text-[7px] lg:text-[8px] opacity-50">
+                players will join with a room code.
+              </p>
+            </>
+          )}
+        </div>
 
         <button
           onClick={onCreate}
           className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-pink text-white rounded"
         >
           {roomKind === "versus"
-            ? "⚔️ Challenge another couple"
+            ? "CREATE CHALLENGE"
             : roomKind === "group"
-            ? "👥 Start friend group"
-            : t("home.createRoom")}
+            ? "CREATE GROUP ROOM"
+            : t("home.createRoom").toUpperCase()}
         </button>
       </div>
 

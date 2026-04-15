@@ -614,37 +614,50 @@ function CustomizeScreen({
       ? `${window.location.origin}/?challenge=${room.challenge_token}`
       : "";
 
+  const [moveError, setMoveError] = useState<string | null>(null);
+
   // ----- Slot move / swap -----
   // Move into an empty slot (no confirm needed — empty slots are free
   // game). The DB update copies all my player-row fields to the target
   // slot and clears mine. Because we keyed off slot number throughout,
   // ready/avatar/name follow me automatically.
   const moveToEmptySlot = async (target: PlayerSlot) => {
+    setMoveError(null);
     if (target === myPlayerNumber) return;
-    if (slotName(target) !== "—") return; // not empty
+    if (slotName(target) !== "—") {
+      setMoveError(`slot ${target} not empty (name=${JSON.stringify(slotName(target))})`);
+      return;
+    }
     const my = myPlayerNumber;
+    // Resolve my user_id from whichever pointer column my slot uses.
+    const myId =
+      my === 1 ? room.host_user_id
+      : my === 2 ? room.joiner_user_id
+      : my === 3 ? room.player3_id
+      : room.player4_id;
+    const myCurrentName = ([room.player1_name, room.player2_name, room.player3_name, room.player4_name] as Array<string | null | undefined>)[my - 1] ?? null;
+
+    const idCol = (slot: PlayerSlot) =>
+      slot === 1 ? "host_user_id" : slot === 2 ? "joiner_user_id" : `player${slot}_id`;
+
     const updates: Record<string, unknown> = {
-      [`player${target}_name`]: room[`player${my}_name` as keyof VersusRoom] ?? null,
-      [`player${target}_id`]:
-        my === 1 ? room.host_user_id
-        : my === 2 ? room.joiner_user_id
-        : my === 3 ? room.player3_id
-        : room.player4_id,
+      // Move me to the target slot
+      [`player${target}_name`]: myCurrentName,
       [`player${target}_ready`]: ready ?? false,
+      [idCol(target)]: myId ?? null,
+      // Vacate my old slot
       [`player${my}_name`]: null,
       [`player${my}_ready`]: false,
+      [idCol(my)]: null,
     };
-    // host_user_id/joiner_user_id only exist for slots 1+2; clear/set
-    // the right pointer column too.
-    if (my === 1) updates.host_user_id = null;
-    if (my === 2) updates.joiner_user_id = null;
-    if (my === 3) updates.player3_id = null;
-    if (my === 4) updates.player4_id = null;
-    if (target === 1) updates.host_user_id = updates[`player${target}_id`];
-    if (target === 2) updates.joiner_user_id = updates[`player${target}_id`];
-    if (target === 3) updates.player3_id = updates[`player${target}_id`];
-    if (target === 4) updates.player4_id = updates[`player${target}_id`];
-    await supabase.from("game_rooms").update(updates).eq("id", room.id);
+    const { error } = await supabase
+      .from("game_rooms")
+      .update(updates)
+      .eq("id", room.id);
+    if (error) {
+      setMoveError(`Move failed: ${error.message}`);
+      return;
+    }
   };
 
   // Request a swap with another occupied slot. Writes pending_swap;
@@ -693,6 +706,12 @@ function CustomizeScreen({
         <div className="text-center text-[10px] font-bold" style={{ color: "var(--pink-dark)" }}>
           ⚔️ Couple vs Couple
         </div>
+
+        {moveError && (
+          <div className="pixel-border-sm bg-coral/30 rounded p-2 text-[8px] text-center break-words">
+            {moveError}
+          </div>
+        )}
 
         {incomingSwap && (
           <div className="pixel-border-sm bg-pink-light/60 rounded p-2 text-center text-[9px] space-y-1">
