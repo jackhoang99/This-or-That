@@ -367,9 +367,10 @@ export default function LobbyScreen({
         )}
       </div>
 
-      {/* Create / join card — mirrors the guest home layout. Signed-in
-          users skip the name field (their display_name is used) but
-          can still rename mid-flow via a small "edit" toggle. */}
+      {/* Create / join card — create flow sits at the top (starting a
+          new room is the primary action), join with room-code input
+          slots at the bottom so returning partners can paste their
+          code and hit go without leaving the lobby. */}
       <div className="pixel-border bg-white/90 rounded-lg p-5 space-y-4 lg:flex-1 lg:flex lg:flex-col lg:justify-center">
         <NameField
           value={playerName}
@@ -377,13 +378,6 @@ export default function LobbyScreen({
           defaultName={displayName}
           placeholder={t("home.yourName")}
         />
-
-        <button
-          onClick={onJoinClick}
-          className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
-        >
-          {t("home.joinRoom")}
-        </button>
 
         <div className="flex items-center gap-2 text-[8px] lg:text-[10px] opacity-50">
           <div className="flex-1 h-px bg-pink-dark/30" />
@@ -541,6 +535,21 @@ export default function LobbyScreen({
             : roomKind === "group"
             ? "CREATE GROUP ROOM"
             : t("home.createRoom").toUpperCase()}
+        </button>
+
+        {/* Inline join-by-code — sits below the create flow as the
+            secondary action for returning partners. Tapping Join with
+            a filled code skips the dedicated join screen. */}
+        <div className="flex items-center gap-2 text-[8px] lg:text-[10px] opacity-50">
+          <div className="flex-1 h-px bg-pink-dark/30" />
+          <span>or join with a code</span>
+          <div className="flex-1 h-px bg-pink-dark/30" />
+        </div>
+        <button
+          onClick={onJoinClick}
+          className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
+        >
+          {t("home.joinRoom")}
         </button>
       </div>
 
