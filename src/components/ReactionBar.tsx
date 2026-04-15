@@ -100,19 +100,59 @@ export default function ReactionBar({ roomId, userId, myName, asPlayer, side = "
         ))}
       </div>
 
-      <div className="pixel-border-sm bg-white/90 rounded p-2 flex items-center justify-center gap-2">
-        <span className="text-[8px] opacity-60 mr-1">{asPlayer ? "react:" : "cheer:"}</span>
-        {REACTIONS.map((r) => (
-          <button
-            key={r.id}
-            onClick={() => send(r.emoji)}
-            className="pixel-border-sm bg-cream rounded text-lg hover:scale-110 transition-transform"
-            style={{ width: 44, height: 44 }}
-            title={r.id}
-          >
-            {r.emoji}
-          </button>
-        ))}
+      <div
+        className="pixel-border-sm rounded flex items-center justify-between gap-2 px-3"
+        style={{
+          // Two-tone gradient split — left half team-A tint, right half
+          // team-B tint. Reads as "shared court" between the couples
+          // instead of a generic white strip.
+          background: "linear-gradient(90deg, #fff0f5 0%, #fff0f5 48%, #f5f0ff 52%, #f5f0ff 100%)",
+          borderTop: "2px solid #ffc8da",
+          padding: "8px 12px",
+          minHeight: 64,
+        }}
+      >
+        {/* Spectator count on the left. Static 0 for now — wiring a
+            live count would require a new query/subscription outside
+            this visual pass. */}
+        <span
+          className="pixel-border-sm rounded px-2 py-1"
+          style={{
+            background: "rgba(255,255,255,0.7)",
+            fontSize: 8,
+            color: "#993556",
+            fontWeight: 700,
+          }}
+        >
+          👁 0 watching
+        </span>
+
+        <span className="flex items-center gap-1.5">
+          {REACTIONS.map((r) => (
+            <button
+              key={r.id}
+              onClick={() => send(r.emoji)}
+              className="pixel-border-sm bg-white rounded hover:scale-110 transition-transform flex items-center justify-center"
+              style={{ width: 48, height: 48, fontSize: 22 }}
+              title={r.id}
+            >
+              {r.emoji}
+            </button>
+          ))}
+        </span>
+
+        {/* Label on the right — mirrors the watching chip for balance. */}
+        <span
+          className="pixel-border-sm rounded px-2 py-1"
+          style={{
+            background: "rgba(255,255,255,0.7)",
+            fontSize: 8,
+            color: "#534ab7",
+            fontWeight: 700,
+          }}
+        >
+          {asPlayer ? "REACT" : "CHEER"}
+        </span>
       </div>
 
       <style jsx>{`

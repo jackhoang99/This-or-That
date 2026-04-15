@@ -999,8 +999,10 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       : "equal";
 
   // Playing or revealing — same scaffold, different center content.
+  // Full-height flex column so the question card / challenge arena
+  // can stretch to fill the screen below the header + room corners.
   return (
-    <div className="w-full max-w-4xl mx-auto z-10 space-y-3 relative">
+    <div className="w-full max-w-4xl mx-auto z-10 flex flex-col gap-3 relative" style={{ minHeight: "calc(100dvh - 100px)" }}>
       {/* Ambient particle layer — behind gameplay UI, pointer-events
           none. Particles drift up from the leading couple's side. */}
       <div
@@ -1036,7 +1038,7 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
 
       <VersusHeader room={room} qIdx={qIdx} scorePopSide={scorePopSide} />
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2 items-stretch">
         <CoupleRoomCorner
           label={`${room.player1_name} & ${room.player2_name ?? "?"}`}
           isMine={myPlayerNumber === 1 || myPlayerNumber === 2}
@@ -1148,8 +1150,8 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       {!isChallengeRound && currentQ && (
         <div
           key={currentQId}
-          className="pixel-border bg-white/95 rounded-lg p-4 text-center space-y-3 relative overflow-hidden"
-          style={{ animation: "cardSlideIn 350ms cubic-bezier(.34,1.56,.64,1)" }}
+          className="pixel-border bg-white/95 rounded-lg p-6 text-center space-y-4 relative overflow-hidden flex-1 flex flex-col justify-center"
+          style={{ animation: "cardSlideIn 350ms cubic-bezier(.34,1.56,.64,1)", minHeight: 220 }}
         >
           {/* Scan-line flash — fires once on entrance, then fades out. */}
           <span
@@ -1161,10 +1163,10 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
               animation: "scanDown 400ms linear forwards",
             }}
           />
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] lg:text-xs flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <p className="flex-1 leading-relaxed" style={{ fontSize: 13 }}>
               {isFinaleRound && (
-                <span className="pixel-border-sm rounded px-2 py-0.5 mr-2 inline-block" style={{ background: "#2d1a2e", color: "#ef9f27", fontSize: "0.85em" }}>
+                <span className="pixel-border-sm rounded px-2 py-0.5 mr-2 inline-block" style={{ background: "#2d1a2e", color: "#ef9f27", fontSize: 9 }}>
                   👑 FINALE · 3 PTS
                 </span>
               )}
@@ -1175,18 +1177,22 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
             )}
           </div>
           {room.status === "playing" && myPlayerNumber && myAnswer == null && (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               <button
                 onClick={() => submitAnswer("A")}
-                className="pixel-btn py-3 text-[10px] bg-pink text-white rounded"
+                className="pixel-btn bg-pink text-white rounded flex items-center justify-center"
+                style={{ minHeight: 64, fontSize: 11, padding: "12px 10px", lineHeight: 1.4 }}
               >
-                {fillOptionNames(currentQ.optionA, room.player1_name, room.player2_name)}
+                <span style={{ fontSize: 16, marginRight: 6, fontWeight: 700 }}>A</span>
+                <span>{fillOptionNames(currentQ.optionA, room.player1_name, room.player2_name)}</span>
               </button>
               <button
                 onClick={() => submitAnswer("B")}
-                className="pixel-btn py-3 text-[10px] bg-purple text-white rounded"
+                className="pixel-btn bg-purple text-white rounded flex items-center justify-center"
+                style={{ minHeight: 64, fontSize: 11, padding: "12px 10px", lineHeight: 1.4 }}
               >
-                {fillOptionNames(currentQ.optionB, room.player1_name, room.player2_name)}
+                <span style={{ fontSize: 16, marginRight: 6, fontWeight: 700 }}>B</span>
+                <span>{fillOptionNames(currentQ.optionB, room.player1_name, room.player2_name)}</span>
               </button>
             </div>
           )}
@@ -1249,6 +1255,11 @@ function VersusHeader({
   const roundType = getRoundType(qIdx);
   const points = pointsForRound(qIdx);
   const MAX_PTS = 13;
+  // Cap each name in a couple-label to 8 chars so the scoreboard
+  // stays readable even for users with long display names.
+  const trim8 = (s: string) => (s.length <= 8 ? s : s.slice(0, 8));
+  const nameA = `${trim8(room.player1_name ?? "?")} & ${trim8(room.player2_name ?? "?")}`;
+  const nameB = `${trim8(room.player3_name ?? "?")} & ${trim8(room.player4_name ?? "?")}`;
   const pctA = Math.min(100, (score.coupleA / MAX_PTS) * 100);
   const pctB = Math.min(100, (score.coupleB / MAX_PTS) * 100);
   // Normalize so the tug bar's two sides together total 100% (not
@@ -1292,16 +1303,16 @@ function VersusHeader({
       <div className="flex items-center gap-2">
         <span
           className="truncate tracking-wide"
-          style={{ fontSize: 7, color: "#d4537e", maxWidth: 90 }}
+          style={{ fontSize: 8, color: "#d4537e", maxWidth: 110, fontWeight: 700 }}
         >
-          {room.player1_name} & {room.player2_name ?? "?"}
+          {nameA}
         </span>
         <span
           className="tabular-nums font-bold"
           style={{
             color: "#d4537e",
-            fontSize: 16,
-            minWidth: 24,
+            fontSize: 20,
+            minWidth: 28,
             textAlign: "center",
             display: "inline-block",
             animation: scorePopSide === "A" ? "scorePop 300ms ease-out" : undefined,
@@ -1340,8 +1351,8 @@ function VersusHeader({
           className="tabular-nums font-bold"
           style={{
             color: "#7f77dd",
-            fontSize: 16,
-            minWidth: 24,
+            fontSize: 20,
+            minWidth: 28,
             textAlign: "center",
             display: "inline-block",
             animation: scorePopSide === "B" ? "scorePop 300ms ease-out" : undefined,
@@ -1351,9 +1362,9 @@ function VersusHeader({
         </span>
         <span
           className="truncate tracking-wide text-right"
-          style={{ fontSize: 7, color: "#7f77dd", maxWidth: 90 }}
+          style={{ fontSize: 8, color: "#7f77dd", maxWidth: 110, fontWeight: 700 }}
         >
-          {room.player3_name ?? "?"} & {room.player4_name ?? "?"}
+          {nameB}
         </span>
       </div>
       {/* Round dot ribbon — 9 cells. AB rounds are small circles
@@ -1400,10 +1411,13 @@ function VersusHeader({
                   width: 12,
                   height: 12,
                   borderRadius: 2,
-                  background: done ? "#ef9f27" : "#3d2118",
-                  border: done ? "1.5px solid #633806" : "1.5px solid transparent",
+                  // Gold even when upcoming — players should recognize
+                  // special rounds BEFORE they arrive. Done uses a
+                  // deeper gold so completed ones still read as "past."
+                  background: done ? "#c67f13" : "#ef9f27",
+                  border: "1.5px solid #633806",
                   fontSize: 7,
-                  color: done ? "#3d2118" : "#ef9f27",
+                  color: done ? "#fde6bf" : "#3d2118",
                   ...outline,
                 }}
                 title="Challenge"
@@ -1506,8 +1520,30 @@ function CoupleRoomCorner({
     : myResult === "miss" ? "avatarShake 240ms ease-in-out 3"
     : undefined;
 
+  // Smart-truncate the couple label so a giant username like
+  // "contactjackhoang" doesn't clip to "contactjack…" and kill the
+  // personal feel. Split on "&", trim each side to 8 chars max.
+  const shortLabel = (() => {
+    const parts = label.split("&").map((s) => s.trim());
+    if (parts.length === 2) {
+      const trim8 = (s: string) => (s.length <= 8 ? s : s.slice(0, 8).trim());
+      return `${trim8(parts[0])} & ${trim8(parts[1])}`;
+    }
+    return label.length <= 20 ? label : label.slice(0, 19) + "…";
+  })();
+
+  // Answer letter for each player's avatar badge: unsubmitted = no
+  // badge, submitted but pre-reveal = "?", revealed = actual A/B, null
+  // revealed = "–" (auto-submitted / timeout).
+  const letterForSlot = (i: 0 | 1): string | null => {
+    if (!submitted[i]) return null;
+    if (!showAnswers) return "?";
+    const a = answers[i];
+    return a == null ? "–" : a;
+  };
+
   return (
-    <div className="relative">
+    <div className="relative h-full">
       {/* Speech bubble — absolutely positioned above the panel. */}
       {speech && (
         <div
@@ -1527,200 +1563,240 @@ function CoupleRoomCorner({
       )}
 
       <div
-        className={`relative overflow-hidden ${isMine ? "ring-2 ring-offset-1" : ""}`}
+        className={`relative overflow-hidden ${isMine ? "ring-2 ring-offset-1" : ""} h-full flex flex-col`}
         style={
           {
             background: lightColor,
             borderLeft: isA ? `4px solid ${midColor}` : undefined,
             borderRight: !isA ? `4px solid ${midColor}` : undefined,
-            borderBottom: `2px solid ${midColor}`,
+            borderBottom: `3px solid ${midColor}`,
             animation: flashAnim,
+            minHeight: 180,
             ["--room-bg" as string]: lightColor,
           } as React.CSSProperties
         }
       >
-        {/* Room scene — 52px tall. Wall (34px) + floor (18px). */}
-        <div className="relative" style={{ height: 52 }}>
-          {/* Wall */}
+        {/* Room scene — flex-1 so it takes all available height, with
+            a minimum so the scene always feels roomy. Wall + floor
+            layered; avatars parked on the floor line. */}
+        <div className="relative flex-1" style={{ minHeight: 140 }}>
+          {/* Wall — ~70% of the scene */}
           <div
             className="absolute inset-x-0 top-0"
-            style={{ height: 34, background: wallColor }}
+            style={{ height: "70%", background: wallColor }}
           >
-            {/* Pixel window — top-left area */}
+            {/* Pixel window — top-left, bigger now that we have room */}
             <div
               className="absolute"
               style={{
-                top: 4,
-                left: 8,
-                width: 14,
-                height: 12,
-                border: "2px solid rgba(255,255,255,0.4)",
-                background: "rgba(180,230,255,0.3)",
+                top: 8,
+                left: 10,
+                width: 24,
+                height: 18,
+                border: "2px solid rgba(255,255,255,0.5)",
+                background: "rgba(180,230,255,0.35)",
+              }}
+            >
+              {/* Window muntin cross */}
+              <span
+                className="absolute left-1/2 top-0 bottom-0"
+                style={{ width: 1, background: "rgba(255,255,255,0.5)", transform: "translateX(-50%)" }}
+              />
+              <span
+                className="absolute top-1/2 left-0 right-0"
+                style={{ height: 1, background: "rgba(255,255,255,0.5)", transform: "translateY(-50%)" }}
+              />
+            </div>
+
+            {/* Wall pixel decoration — small heart (A) or star (B)
+                on the right side. Cheap scene depth. */}
+            <div
+              className="absolute"
+              style={{
+                top: 10,
+                right: 14,
+                width: 10,
+                height: 10,
+                color: isA ? "#d4537e" : "#7f77dd",
+                fontSize: 10,
+                lineHeight: 1,
+              }}
+            >
+              {isA ? "♥" : "♛"}
+            </div>
+          </div>
+
+          {/* Floor — ~30% */}
+          <div
+            className="absolute inset-x-0 bottom-0"
+            style={{ height: "30%", background: floorColor }}
+          />
+
+          {/* Floor furniture — tiny pixel plant on the left, small
+              desk / box on the right. Pure CSS, no sprite needed. */}
+          {/* Plant (left) */}
+          <div
+            className="absolute"
+            style={{ bottom: 2, left: 10 }}
+            aria-hidden
+          >
+            {/* Pot */}
+            <div style={{ width: 10, height: 6, background: "#8a5a3a", border: "1px solid #3d2414" }} />
+            {/* Leaves */}
+            <div
+              style={{
+                position: "absolute",
+                bottom: 6,
+                left: -1,
+                width: 12,
+                height: 8,
+                background: "#5aa85a",
+                borderRadius: "50% 50% 0 0",
+                border: "1px solid #2f5d2f",
               }}
             />
           </div>
-          {/* Floor */}
+
+          {/* Desk/crate (right) */}
           <div
-            className="absolute inset-x-0 bottom-0"
-            style={{ height: 18, background: floorColor }}
-          />
-          {/* Avatars — centered on the floor line */}
-          <div
-            className="absolute flex items-end justify-center gap-7"
-            style={{ bottom: 4, left: 0, right: 0 }}
+            className="absolute"
+            style={{ bottom: 2, right: 10 }}
+            aria-hidden
           >
-            <div className="relative" style={{ animation: avatarAnim ?? "bob 2s ease-in-out infinite" }}>
-              <SpriteAvatar
-                gender={avatarP1.gender}
-                hairIdx={avatarP1.hair}
-                shirtIdx={avatarP1.shirt}
-                pantsIdx={avatarP1.pants}
-                hatIdx={avatarP1.hat}
-                scale={1}
-              />
-              {/* Match / miss overlay badge */}
-              {myResult && (
-                <span
-                  className="absolute -top-1 -right-1 flex items-center justify-center rounded-full"
-                  style={{
-                    width: 10,
-                    height: 10,
-                    background: myResult === "match" ? "#1d9e75" : "#b4b2a9",
-                    color: "#fff",
-                    fontSize: 7,
-                    border: myResult === "match" ? "1px solid #0f6e56" : "1px solid #6e6d6a",
-                    animation: "versusPopIn 200ms ease-out",
-                  }}
-                >
-                  {myResult === "match" ? "✓" : "✗"}
-                </span>
-              )}
-            </div>
             <div
-              className="relative"
-              style={{ animation: avatarAnim ?? "bob 2s ease-in-out infinite", animationDelay: avatarAnim ? undefined : "0.3s" }}
+              style={{
+                width: 18,
+                height: 12,
+                background: isA ? "#b06a41" : "#5f4e70",
+                border: `1px solid ${isA ? "#4a2810" : "#2d2140"}`,
+              }}
             >
-              <SpriteAvatar
-                gender={avatarP2.gender}
-                hairIdx={avatarP2.hair}
-                shirtIdx={avatarP2.shirt}
-                pantsIdx={avatarP2.pants}
-                hatIdx={avatarP2.hat}
-                scale={1}
+              {/* Top surface highlight */}
+              <div
+                style={{
+                  height: 2,
+                  background: isA ? "#d88a5f" : "#7d6a8e",
+                  marginTop: 1,
+                }}
               />
-              {myResult && (
-                <span
-                  className="absolute -top-1 -right-1 flex items-center justify-center rounded-full"
-                  style={{
-                    width: 10,
-                    height: 10,
-                    background: myResult === "match" ? "#1d9e75" : "#b4b2a9",
-                    color: "#fff",
-                    fontSize: 7,
-                    border: myResult === "match" ? "1px solid #0f6e56" : "1px solid #6e6d6a",
-                    animation: "versusPopIn 200ms ease-out",
-                  }}
-                >
-                  {myResult === "match" ? "✓" : "✗"}
-                </span>
-              )}
             </div>
           </div>
+
+          {/* Avatars — centered on the floor line, taller panel means
+              they sit proportionally further down. */}
+          <div
+            className="absolute flex items-end justify-center"
+            style={{ bottom: 10, left: 0, right: 0, gap: 36 }}
+          >
+            {[0, 1].map((idx) => {
+              const seed = idx === 0 ? avatarP1 : avatarP2;
+              const letter = letterForSlot(idx as 0 | 1);
+              const letterBg = !showAnswers
+                ? "#9b3a6a"
+                : letter === "–"
+                ? "#b4b2a9"
+                : letter === answers[idx === 0 ? 1 : 0]
+                ? "#1d9e75"
+                : midColor;
+              return (
+                <div
+                  key={idx}
+                  className="relative"
+                  style={{
+                    animation: avatarAnim ?? "bob 2s ease-in-out infinite",
+                    animationDelay: avatarAnim || idx === 0 ? undefined : "0.3s",
+                  }}
+                >
+                  <SpriteAvatar
+                    gender={seed.gender}
+                    hairIdx={seed.hair}
+                    shirtIdx={seed.shirt}
+                    pantsIdx={seed.pants}
+                    hatIdx={seed.hat}
+                    scale={1.5}
+                  />
+                  {/* Answer-letter badge — replaces the old separate
+                      answer tile strip. Shows "?" when submitted but
+                      pre-reveal, "A"/"B" on reveal, "–" for timeout. */}
+                  {letter != null && (
+                    <span
+                      className="absolute flex items-center justify-center font-bold"
+                      style={{
+                        top: -8,
+                        right: -6,
+                        width: 18,
+                        height: 18,
+                        borderRadius: "50%",
+                        background: letterBg,
+                        color: "#fff",
+                        fontSize: 10,
+                        border: "2px solid #fff",
+                        boxShadow: "0 0 0 1px #4a3548",
+                        animation: "versusPopIn 200ms ease-out",
+                      }}
+                    >
+                      {letter}
+                    </span>
+                  )}
+                  {/* Match / miss badge fires on reveal in addition
+                      to the letter. Placed bottom-right so they don't
+                      collide. */}
+                  {myResult && showAnswers && (
+                    <span
+                      className="absolute flex items-center justify-center rounded-full"
+                      style={{
+                        bottom: -4,
+                        right: -4,
+                        width: 14,
+                        height: 14,
+                        background: myResult === "match" ? "#1d9e75" : "#b4b2a9",
+                        color: "#fff",
+                        fontSize: 9,
+                        border: myResult === "match" ? "1px solid #0f6e56" : "1px solid #6e6d6a",
+                        animation: "versusPopIn 200ms ease-out",
+                      }}
+                    >
+                      {myResult === "match" ? "✓" : "✗"}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Challenge indicator — shown instead of answer badges when
+              the round is a challenge (avatars still visible in scene). */}
+          {hideAnswers && (
+            <div
+              className="absolute left-1/2 -translate-x-1/2"
+              style={{
+                top: 8,
+                background: "#ef9f27",
+                color: "#3a1f02",
+                fontSize: 7,
+                padding: "2px 6px",
+                border: "1px solid #633806",
+                borderRadius: 2,
+              }}
+            >
+              ⚡ SOLVING
+            </div>
+          )}
         </div>
 
-        {/* Name label */}
+        {/* Name strip — at the bottom under the floor, 18px */}
         <div
           className="flex items-center justify-center"
-          style={{ height: 14, color: darkColor }}
+          style={{ height: 18, background: darkColor, color: "#fff" }}
         >
           <span
             className="truncate font-bold tracking-wide"
-            style={{ fontSize: 7, maxWidth: 160 }}
+            style={{ fontSize: 8, maxWidth: "95%" }}
           >
-            {label}
+            {shortLabel}
           </span>
         </div>
-
-        {/* Status dots */}
-        <div className="flex items-center justify-center gap-2" style={{ height: 14 }}>
-          {[0, 1].map((i) => {
-            const done = submitted[i];
-            return (
-              <span
-                key={i}
-                className="inline-block rounded-full"
-                style={{
-                  width: 8,
-                  height: 8,
-                  background: done ? "#1d9e75" : "#b4b2a9",
-                  border: done ? "1px solid #0f6e56" : "1px solid #8c8a83",
-                }}
-              />
-            );
-          })}
-        </div>
       </div>
-
-      {/* Answer tiles — rendered below the room panel. Challenge rounds
-          hide this (arena is shown in the body instead). */}
-      {!hideAnswers && (
-        <div className="grid grid-cols-2 gap-1 mt-1">
-          {[0, 1].map((i) => {
-            const revealedTile = showAnswers;
-            const ans = answers[i];
-            const isMatch = showAnswers && answers[0] != null && answers[1] != null && answers[0] === answers[1];
-            const tileBg = !revealedTile
-              ? "#fff"
-              : ans == null
-              ? "#f5f5f5"
-              : isMatch
-              ? "#e1f5ee"
-              : "#f5f5f5";
-            const tileBorder = !revealedTile
-              ? `2px dashed ${midColor}`
-              : ans == null
-              ? "2px solid #b4b2a9"
-              : isMatch
-              ? "2px solid #5dcaa5"
-              : "2px solid #b4b2a9";
-            return (
-              <div
-                key={i}
-                className="pixel-border-sm rounded h-10 flex items-center justify-center"
-                style={{
-                  background: tileBg,
-                  border: tileBorder,
-                  fontSize: 14,
-                  fontWeight: 700,
-                  color: darkColor,
-                  opacity: revealedTile && ans == null ? 0.55 : 1,
-                  transform: revealedTile ? "scaleY(1)" : "scaleY(0.5)",
-                  transitionProperty: "transform, opacity",
-                  transitionDuration: "300ms",
-                  transitionTimingFunction: "ease-out",
-                  transformOrigin: "center",
-                }}
-              >
-                {revealedTile ? (
-                  ans == null ? "—" : (
-                    <span className="flex items-center gap-0.5">
-                      {ans}
-                      {isMatch && <span style={{ fontSize: 10, color: "#5dcaa5" }}>✓</span>}
-                    </span>
-                  )
-                ) : submitted[i] ? (
-                  "✓"
-                ) : (
-                  "···"
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {hideAnswers && (
-        <div className="mt-1 text-center text-[9px] opacity-70">⚡ solving…</div>
-      )}
     </div>
   );
 }
