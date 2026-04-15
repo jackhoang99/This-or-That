@@ -81,8 +81,26 @@ const TOTAL_ROUNDS = 8;
 const ANSWER_TIMEOUT_MS = 30_000;
 const COUNTDOWN_FROM = 3;
 
-export default function VersusGame({ user, initialRoom, myPlayerNumber, myName, onLeave }: Props) {
+export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlayerNumber, myName, onLeave }: Props) {
   const [room, setRoom] = useState<VersusRoom>(initialRoom);
+  // Re-derive my slot from the room each render so that a slot move/swap
+  // (which only updates the DB) is reflected immediately in the UI. We
+  // match by user_id when signed in; guests fall back to the prop.
+  const myPlayerNumber: PlayerSlot | null = (() => {
+    if (propPlayerNumber === null) return null;
+    if (user) {
+      if (room.host_user_id === user.id) return 1;
+      if (room.joiner_user_id === user.id) return 2;
+      if (room.player3_id === user.id) return 3;
+      if (room.player4_id === user.id) return 4;
+    }
+    // Guest fallback: match by name in the slot. Less robust if two
+    // guests share a name, but acceptable for the lobby.
+    const names = [room.player1_name, room.player2_name, room.player3_name, room.player4_name];
+    const idx = names.findIndex((n) => n === myName);
+    if (idx >= 0) return (idx + 1) as PlayerSlot;
+    return propPlayerNumber;
+  })();
   const [answers, setAnswers] = useState<AnswerRow[]>([]);
   const [myAnswer, setMyAnswer] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -719,15 +737,15 @@ function CustomizeScreen({
               : filled
               ? () => requestSwap(n)
               : () => moveToEmptySlot(n);
-            const Tag: "button" | "div" = onClick ? "button" : "div";
             return (
-              <Tag
+              <button
                 key={n}
+                type="button"
                 onClick={onClick}
-                disabled={onClick === undefined ? undefined : false}
+                disabled={isMe}
                 className={`pixel-border-sm rounded p-2 text-center text-[9px] flex flex-col items-center gap-1 ${
                   isMe ? "bg-pink-light/40 ring-2 ring-pink" : "bg-cream"
-                } ${onClick ? "hover:bg-pink-light/30 cursor-pointer" : ""}`}
+                } ${!isMe ? "hover:bg-pink-light/30 cursor-pointer" : "cursor-default"}`}
                 title={
                   isMe
                     ? "You"
@@ -755,7 +773,7 @@ function CustomizeScreen({
                 </div>
                 <div className="font-bold truncate w-full">{name}</div>
                 <div className="text-[8px]">{slotReady(n) ? "✅ ready" : filled ? "…" : "open"}</div>
-              </Tag>
+              </button>
             );
           })}
         </div>

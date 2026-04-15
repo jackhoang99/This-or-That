@@ -1771,6 +1771,43 @@ export default function Game() {
       <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 pt-20 lg:pt-6 pb-10 gap-2 z-10">
         <FloatingHearts />
         <PixelClouds />
+
+        {/* Consistent top chrome — Store + Stars on the left, room code +
+            close on the right. Mirrors the classic gameplay header so the
+            top of the screen looks the same across all modes. */}
+        <div className="absolute top-3 left-3 z-30 flex items-center gap-1">
+          <button
+            onClick={() => setStoreOpen(true)}
+            className="pixel-border-sm bg-white/95 rounded w-7 h-7 flex items-center justify-center text-[14px] hover:bg-pink-light/30 transition"
+            title="Store"
+          >
+            🏪
+          </button>
+          <StarsPill count={room?.stars ?? 0} />
+        </div>
+        <div className="absolute top-3 right-3 z-30 flex items-center gap-1">
+          <button
+            onClick={() => navigator.clipboard?.writeText(room.room_code)}
+            className="pixel-border-sm bg-white/95 rounded h-7 px-2 flex items-center text-[10px] tracking-[0.2em] font-bold hover:bg-pink-light/30"
+            style={{ color: "var(--pink-dark)" }}
+            title="Tap to copy room code"
+          >
+            {room.room_code}
+          </button>
+          <button
+            onClick={() => {
+              if (!window.confirm("Leave this room?")) return;
+              clearSession();
+              setRoom(null);
+              setStatus(authUser ? "lobby" : "home");
+            }}
+            className="pixel-border-sm bg-white/95 rounded w-7 h-7 flex items-center justify-center text-[12px] hover:bg-coral/30 transition"
+            title="Leave room"
+          >
+            ✕
+          </button>
+        </div>
+
         {room.mode === "versus" ? (
           <VersusGame
             user={authUser}
