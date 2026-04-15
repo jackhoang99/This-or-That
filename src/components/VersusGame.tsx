@@ -571,6 +571,66 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.status, room.round_started_at, currentQ?.id, myAnswer, isSpectator, qIdx]);
 
+  // ----- Bot brain (testing) -----
+  // Detect bot slots (name like "Bot N" with a null id pointer) and
+  // auto-submit a random A/B answer 800–1800ms after the round starts.
+  // Only the host's client runs this — bots are placeholders, not
+  // real clients, and we don't want each player firing duplicate bot
+  // submissions. Idempotent via the answers upsert onConflict.
+  useEffect(() => {
+    if (!isHost) return;
+    if (room.status !== "playing" || !currentQ) return;
+    if (getRoundType(qIdx) === "challenge") return;
+    const isBot = (n: 1 | 2 | 3 | 4): boolean => {
+      const name =
+        n === 1 ? room.player1_name
+        : n === 2 ? room.player2_name
+        : n === 3 ? room.player3_name
+        : room.player4_name;
+      const id =
+        n === 1 ? room.host_user_id
+        : n === 2 ? room.joiner_user_id
+        : n === 3 ? room.player3_id
+        : room.player4_id;
+      return !!name && !id && /^Bot\s/i.test(name);
+    };
+    const botSlots = ([1, 2, 3, 4] as const).filter(isBot);
+    if (botSlots.length === 0) return;
+    const qId = currentQ.id;
+    const timeouts: ReturnType<typeof setTimeout>[] = [];
+    botSlots.forEach((slot) => {
+      // Spread bot submissions over the first ~2s of the round so they
+      // don't all fire on the same tick.
+      const delay = 800 + Math.random() * 1000;
+      const t = setTimeout(async () => {
+        // Skip if a real submission already landed (unlikely for bots
+        // but cheap safety).
+        const { data: existing } = await supabase
+          .from("answers")
+          .select("player_number")
+          .eq("room_id", room.id)
+          .eq("question_id", qId)
+          .eq("player_number", slot);
+        if (existing && existing.length > 0) return;
+        const choice = Math.random() < 0.5 ? "A" : "B";
+        await supabase.from("answers").upsert(
+          {
+            room_id: room.id,
+            question_id: qId,
+            player_number: slot,
+            answer: choice,
+          },
+          { onConflict: "room_id,question_id,player_number" },
+        );
+      }, delay);
+      timeouts.push(t);
+    });
+    return () => {
+      for (const t of timeouts) clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, room.status, currentQ?.id, qIdx, room.player1_name, room.player2_name, room.player3_name, room.player4_name]);
+
   // Blanket auto-submit for AFK players. Per-client effect above only
   // covers each client's own answer — if a player's tab is closed/
   // backgrounded the round would stall. This runs on every ONLINE
@@ -2012,6 +2072,25 @@ function CustomizeScreen({
     await supabase.from("game_rooms").update({ [col]: !ready }).eq("id", room.id);
   };
 
+  // --- Bot fill (host-only testing affordance) ---
+  // Drops a fake player into an empty slot: name "Bot N", null user
+  // id (so we can detect it client-side as a bot), ready = true. The
+  // host's client picks up the bot and auto-answers for it during
+  // AB / finale rounds via a separate effect in the parent.
+  const fillBot = async (target: PlayerSlot) => {
+    const updates: Record<string, unknown> = {
+      [`player${target}_name`]: `Bot ${target}`,
+      [`player${target}_ready`]: true,
+    };
+    // Slot 1 = host, 2 = joiner, 3+4 = challenge link joiners.
+    // Ensure the id pointer is null so the bot brain can find it.
+    if (target === 1) updates.host_user_id = null;
+    if (target === 2) updates.joiner_user_id = null;
+    if (target === 3) updates.player3_id = null;
+    if (target === 4) updates.player4_id = null;
+    await supabase.from("game_rooms").update(updates).eq("id", room.id);
+  };
+
   const slotName = (n: PlayerSlot): string =>
     ((
       [room.player1_name, room.player2_name, room.player3_name, room.player4_name] as Array<string | null | undefined>
@@ -2208,7 +2287,7 @@ function CustomizeScreen({
                 type="button"
                 onClick={onClick}
                 disabled={isMe}
-                className={`pixel-border-sm rounded p-2 text-center text-[9px] flex flex-col items-center gap-1 ${
+                className={`pixel-border-sm rounded p-2 text-center text-[9px] flex flex-col items-center gap-1 relative ${
                   isMe ? "bg-pink-light/40 ring-2 ring-pink" : "bg-cream"
                 } ${!isMe ? "hover:bg-pink-light/30 cursor-pointer" : "cursor-default"}`}
                 title={
@@ -2219,6 +2298,32 @@ function CustomizeScreen({
                     : "Move to this slot"
                 }
               >
+                {/* Host-only "+ bot" affordance on empty slots — small
+                    chip in the top-right of the tile. Clicking it
+                    stops the parent click (which would move me) and
+                    instead drops a Bot into the slot for solo testing. */}
+                {isHost && !filled && !isMe && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      fillBot(n);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        fillBot(n);
+                      }
+                    }}
+                    className="absolute top-1 right-1 px-1 rounded pixel-border-sm bg-purple text-white"
+                    style={{ fontSize: 7, lineHeight: 1, padding: "2px 4px" }}
+                    title="Fill with bot for testing"
+                  >
+                    + bot
+                  </span>
+                )}
                 <div className="opacity-50">{n <= 2 ? "Couple A" : "Couple B"} · P{n}</div>
                 <div className="h-14 flex items-center justify-center">
                   {av ? (
