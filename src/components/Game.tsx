@@ -176,6 +176,12 @@ export default function Game() {
   // toggle). "versus" and "group" route to dedicated game components and
   // store mode='versus'/'group' on game_rooms.
   const [roomKind, setRoomKind] = useState<"classic" | "versus" | "group">("classic");
+  // Vs Mode sub-option on the guest home + (eventually) create flow.
+  // Display-only for now — match-type doesn't yet gate topics, but
+  // having the selected state wired makes the UI feel alive instead of
+  // dead. Mirrors LobbyScreen's local state so guest + signed-in users
+  // see the same behavior.
+  const [vsMatchType, setVsMatchType] = useState<"couple_couple" | "couple_friends" | "friends_friends">("couple_couple");
   // True when the current user joined a versus room as a spectator (both
   // couple slots were already filled). Drives the SpectatorView render
   // path inside VersusGame.
@@ -2498,15 +2504,22 @@ export default function Game() {
                         { id: "couple_couple",   label: "Couple vs Couple" },
                         { id: "couple_friends",  label: "Couple vs Friends" },
                         { id: "friends_friends", label: "Friends vs Friends" },
-                      ] as const).map((opt) => (
-                        <button
-                          key={opt.id}
-                          onClick={() => {}}
-                          className="pixel-border-sm rounded p-1.5 text-center text-[7px] lg:text-[8px] leading-snug tracking-wide bg-cream/60 hover:bg-cream"
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
+                      ] as const).map((opt) => {
+                        const selected = vsMatchType === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            onClick={() => setVsMatchType(opt.id)}
+                            className={`pixel-border-sm rounded p-1.5 text-center text-[7px] lg:text-[8px] leading-snug tracking-wide transition-all ${
+                              selected
+                                ? "bg-coral text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]"
+                                : "bg-cream/60 hover:bg-cream"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
                     </div>
                     <p className="text-[7px] lg:text-[8px] opacity-50 text-center">
                       invite the other couple with a share link.

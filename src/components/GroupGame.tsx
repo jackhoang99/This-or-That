@@ -250,7 +250,16 @@ function Lobby({
                       scale={1.2}
                     />
                   ) : p ? (
-                    <span className="text-[16px] opacity-60">👤</span>
+                    // Guest / unknown profile — default male starter
+                    // avatar for every slot.
+                    <SpriteAvatar
+                      gender="male"
+                      hairIdx={0}
+                      shirtIdx={1}
+                      pantsIdx={0}
+                      hatIdx={-1}
+                      scale={1.2}
+                    />
                   ) : (
                     <span className="text-[16px] opacity-25">＋</span>
                   )}

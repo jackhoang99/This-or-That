@@ -182,6 +182,30 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     };
   }, [room.id]);
 
+  // Auto-recover if we landed in a playing round with no questions
+  // loaded. Happens for legacy rooms (pre-9-round schema) or a rare
+  // race where the initialRoom prop predates the game-start write.
+  // Re-pull the full row once then let realtime take over.
+  useEffect(() => {
+    if (room.status !== "playing") return;
+    if (room.questions && room.questions.length > 0) return;
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("game_rooms")
+        .select("*")
+        .eq("id", room.id)
+        .single();
+      if (!cancelled && data) {
+        setRoom((prev) => ({ ...prev, ...(data as Partial<VersusRoom>) }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.status, room.id, room.questions?.length]);
+
   // Refetch answers whenever the question index changes — the realtime
   // stream only catches inserts after subscription, so a late-joining
   // spectator needs a one-shot pull.
@@ -749,6 +773,35 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
         </div>
       )}
 
+      {/* A/B round body fallback — if currentQ is missing (legacy
+          room with short questions array, or a race where realtime
+          hasn't delivered the questions update yet) show a recovery
+          card rather than a blank screen. */}
+      {!isChallengeRound && !currentQ && (
+        <div className="pixel-border bg-white/95 rounded-lg p-4 text-center space-y-2 text-[10px]">
+          <p className="font-bold" style={{ color: "var(--pink-dark)" }}>
+            Question not loaded yet
+          </p>
+          <p className="opacity-70 text-[9px]">
+            Round {qIdx + 1} of {TOTAL_ROUNDS}. This usually auto-heals in a second.
+            If it stays stuck, try refreshing.
+          </p>
+          <button
+            onClick={async () => {
+              const { data } = await supabase
+                .from("game_rooms")
+                .select("*")
+                .eq("id", room.id)
+                .single();
+              if (data) setRoom((prev) => ({ ...prev, ...(data as Partial<VersusRoom>) }));
+            }}
+            className="pixel-btn py-1.5 px-3 text-[9px] bg-cream rounded"
+          >
+            Refresh
+          </button>
+        </div>
+      )}
+
       {/* A/B round body — covers both regular and finale rounds, with
           finale using the same UI but a 3-pt scoring badge. The splash
           overlays it at z-60 for finale rounds. */}
@@ -1238,7 +1291,16 @@ function CustomizeScreen({
                       scale={1.5}
                     />
                   ) : filled ? (
-                    <span className="text-[18px] opacity-60">👤</span>
+                    // Guest / unknown profile — render the default
+                    // male starter avatar for every slot.
+                    <SpriteAvatar
+                      gender="male"
+                      hairIdx={0}
+                      shirtIdx={1}
+                      pantsIdx={0}
+                      hatIdx={-1}
+                      scale={1.5}
+                    />
                   ) : (
                     <span className="text-[18px] opacity-30">＋</span>
                   )}
