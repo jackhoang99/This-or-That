@@ -157,10 +157,6 @@ export default function OnboardingScreen({ user, profile, onDone, infoOnly = fal
     }
   };
   const back = () => setIdx((i) => Math.max(0, i - 1));
-  const skip = async () => {
-    if (infoOnly) return finishInfoOnly();
-    return finishSetup();
-  };
 
   const nameReady = (step.kind !== "name") || name.trim().length > 0;
 
@@ -199,15 +195,20 @@ export default function OnboardingScreen({ user, profile, onDone, infoOnly = fal
           displayName={name.trim() || inferredName || "friend"}
         />
 
-        {/* Controls */}
+        {/* Controls — no skip on step 0; new users should see the
+            full walkthrough. Back appears from step 2 onward. */}
         <div className="grid grid-cols-3 gap-2 pt-1">
-          <button
-            onClick={isFirst ? skip : back}
-            disabled={saving}
-            className="pixel-btn py-2 text-[9px] lg:text-[11px] bg-gray-200 rounded disabled:opacity-50"
-          >
-            {isFirst ? "Skip" : "← Back"}
-          </button>
+          {isFirst ? (
+            <div />
+          ) : (
+            <button
+              onClick={back}
+              disabled={saving}
+              className="pixel-btn py-2 text-[9px] lg:text-[11px] bg-gray-200 rounded disabled:opacity-50"
+            >
+              ← Back
+            </button>
+          )}
           <div />
           <button
             onClick={next}
