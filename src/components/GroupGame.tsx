@@ -56,7 +56,7 @@ interface Props {
 }
 
 const TOTAL_ROUNDS = 6;
-const MIN_PLAYERS = 4;
+const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 8;
 
 export default function GroupGame({ user, initialRoom, myKey, myName, onLeave }: Props) {
