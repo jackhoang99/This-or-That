@@ -2236,7 +2236,7 @@ export default function Game() {
             )}
           </div>
 
-          <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
+          <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4">
             <input
               type="text"
               placeholder={t("home.yourName")}
@@ -2246,48 +2246,137 @@ export default function Game() {
               className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream focus:outline-none focus:border-pink"
             />
 
-            {/* Join first — if a friend already shared a code, this is
-                the most common path and they don't need to pick a mode
-                (the host already did). */}
-            <button
-              onClick={() => { setError(""); setStatus("joining"); }}
-              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
-            >
-              {t("home.joinRoom")}
-            </button>
-
             <div className="flex items-center gap-2 text-[8px] lg:text-[10px] opacity-50">
               <div className="flex-1 h-px bg-pink-dark/30" />
               <span>{t("home.orStartNew")}</span>
               <div className="flex-1 h-px bg-pink-dark/30" />
             </div>
 
-            {/* Mode toggle is grouped with Create Room since only the
-                host's choice matters; the joiner inherits it. */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => setMode("couple")}
-                className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
-                  mode === "couple" ? "bg-pink text-white" : "bg-cream"
-                }`}
-              >
-                {t("home.couple")}
-              </button>
-              <button
-                onClick={() => setMode("friends")}
-                className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
-                  mode === "friends" ? "bg-purple text-white" : "bg-cream"
-                }`}
-              >
-                {t("home.friends")}
-              </button>
+            {/* Top-level room kind — same 3 cards as the lobby so guest
+                home and signed-in lobby offer the same game modes. */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {([
+                { id: "classic", label: t("home.classic"), desc: t("home.classicDesc"), color: "bg-pink" },
+                { id: "versus",  label: t("home.versus"),  desc: t("home.versusDesc"),  color: "bg-coral" },
+                { id: "group",   label: t("home.group"),   desc: t("home.groupDesc"),   color: "bg-purple" },
+              ] as const).map((opt) => {
+                const selected = roomKind === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => setRoomKind(opt.id)}
+                    className={`pixel-border-sm rounded p-2 text-left transition-all ${
+                      selected
+                        ? `${opt.color} text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]`
+                        : "bg-cream/60 hover:bg-cream"
+                    }`}
+                  >
+                    <div className="text-[8px] lg:text-[9px] font-bold tracking-wide leading-tight">
+                      {opt.label}
+                    </div>
+                    <div className={`text-[6px] lg:text-[7px] mt-0.5 leading-snug ${selected ? "opacity-95" : "opacity-55"}`}>
+                      {opt.desc}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Hint + contextual sub-panel, pulled tight to the cards
+                above so the configure → create flow reads as one group. */}
+            <div className="space-y-1.5 -mt-2">
+              <p className="text-[8px] lg:text-[9px] opacity-50 text-center">
+                {roomKind === "classic"
+                  ? "↓ your relationship type?"
+                  : roomKind === "versus"
+                  ? "↓ who's competing?"
+                  : "↓ how many friends?"}
+              </p>
+              <div className="pixel-border-sm bg-white rounded p-3 space-y-2">
+                {roomKind === "classic" && (
+                  <>
+                    <p className="text-[8px] lg:text-[9px] opacity-60 tracking-wide">YOUR RELATIONSHIP</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => setMode("couple")}
+                        className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide transition-all ${
+                          mode === "couple"
+                            ? "bg-pink text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]"
+                            : "bg-cream/60 text-pink-dark hover:bg-cream"
+                        }`}
+                      >
+                        💕 Couple
+                      </button>
+                      <button
+                        onClick={() => setMode("friends")}
+                        className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide transition-all ${
+                          mode === "friends"
+                            ? "bg-purple text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]"
+                            : "bg-cream/60 text-purple hover:bg-cream"
+                        }`}
+                      >
+                        🤝 Friends
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {roomKind === "versus" && (
+                  <>
+                    <p className="text-[8px] lg:text-[9px] opacity-60 tracking-wide">MATCH TYPE</p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {([
+                        { id: "couple_couple",   label: "Couple vs Couple" },
+                        { id: "couple_friends",  label: "Couple vs Friends" },
+                        { id: "friends_friends", label: "Friends vs Friends" },
+                      ] as const).map((opt) => (
+                        <button
+                          key={opt.id}
+                          onClick={() => {}}
+                          className="pixel-border-sm rounded p-1.5 text-center text-[7px] lg:text-[8px] leading-snug tracking-wide bg-cream/60 hover:bg-cream"
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[7px] lg:text-[8px] opacity-50 text-center">
+                      invite the other couple with a share link.
+                    </p>
+                  </>
+                )}
+
+                {roomKind === "group" && (
+                  <>
+                    <p className="text-[8px] lg:text-[9px] opacity-60 tracking-wide">GROUP SIZE</p>
+                    <p className="text-[7px] lg:text-[8px] opacity-60">
+                      3–8 solo players. Others will join with a room code.
+                    </p>
+                  </>
+                )}
+              </div>
             </div>
 
             <button
               onClick={createRoom}
               className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-pink text-white rounded"
             >
-              {t("home.createRoom")}
+              {roomKind === "versus"
+                ? "CREATE CHALLENGE"
+                : roomKind === "group"
+                ? "CREATE GROUP ROOM"
+                : t("home.createRoom").toUpperCase()}
+            </button>
+
+            <div className="flex items-center gap-2 text-[8px] lg:text-[10px] opacity-50">
+              <div className="flex-1 h-px bg-pink-dark/30" />
+              <span>or join with a code</span>
+              <div className="flex-1 h-px bg-pink-dark/30" />
+            </div>
+            <button
+              onClick={() => { setError(""); setStatus("joining"); }}
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
+            >
+              {t("home.joinRoom")}
             </button>
           </div>
 
