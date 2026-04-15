@@ -108,7 +108,7 @@ export default function LobbyScreen({
   );
   // Friend Group: number of expected players (3–8). Display-only for
   // now; GroupGame still enforces its own min via the start gate.
-  const [groupSize, setGroupSize] = useState<number>(4);
+  const [groupSize, setGroupSize] = useState<number>(3);
   const [viewAllOpen, setViewAllOpen] = useState(false);
   const [expiredToast, setExpiredToast] = useState<string | null>(null);
   const [friendsOpen, setFriendsOpen] = useState(false);
