@@ -1,0 +1,727 @@
+"use client";
+
+// Couple-vs-couple game flow. Lives entirely outside the classic
+// Game.tsx state machine — Game.tsx delegates to this component when
+// room.mode === 'versus' and a room exists. Classic 2-player code is
+// untouched.
+//
+// Phases (driven off room columns):
+//   customizing → all 4 ready → countdown → playing → revealing → loop → finished
+//
+// Couple A = players 1+2 (host couple). Couple B = players 3+4 (joiners
+// via challenge link). A round is won by the couple with more in-couple
+// matches that question; ties leave the score unchanged but advance.
+//
+// Drawing challenges: not forked here — versus rooms only draw from the
+// regular question pool. The 2x2 drawing gallery is a follow-up.
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase";
+import { getRandomQuestions, fillOptionNames, topics, Question } from "@/lib/questions";
+import Confetti from "./Confetti";
+import SpectatorView from "./SpectatorView";
+import ReactionBar from "./ReactionBar";
+
+export type PlayerSlot = 1 | 2 | 3 | 4;
+
+interface VersusRoom {
+  id: string;
+  room_code: string;
+  challenge_token?: string | null;
+  status: string;
+  mode?: string | null;
+  player1_name: string;
+  player2_name: string | null;
+  player3_name?: string | null;
+  player4_name?: string | null;
+  player1_ready?: boolean;
+  player2_ready?: boolean;
+  player3_ready?: boolean;
+  player4_ready?: boolean;
+  selected_topics?: string[];
+  questions?: Question[];
+  current_question?: number;
+  versus_score?: { coupleA: number; coupleB: number };
+  versus_rounds?: Array<{ questionIndex: number; winner: "A" | "B" | "tie"; matchesA: number; matchesB: number }>;
+  round_phase?: "answering" | "voting" | "reveal";
+  round_started_at?: string | null;
+  host_user_id?: string | null;
+}
+
+interface AnswerRow {
+  player_number: number;
+  question_id: number;
+  answer: string | null;
+}
+
+interface Props {
+  user: User | null;
+  initialRoom: VersusRoom;
+  myPlayerNumber: PlayerSlot | null; // null = spectator
+  myName: string;
+  onLeave: () => void;
+}
+
+const TOTAL_ROUNDS = 8;
+const ANSWER_TIMEOUT_MS = 30_000;
+const COUNTDOWN_FROM = 3;
+
+export default function VersusGame({ user, initialRoom, myPlayerNumber, myName, onLeave }: Props) {
+  const [room, setRoom] = useState<VersusRoom>(initialRoom);
+  const [answers, setAnswers] = useState<AnswerRow[]>([]);
+  const [myAnswer, setMyAnswer] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [revealBanner, setRevealBanner] = useState<"A" | "B" | "tie" | null>(null);
+  const [topicsDraft, setTopicsDraft] = useState<string[]>(initialRoom.selected_topics ?? []);
+  const isSpectator = myPlayerNumber === null;
+  const isHost = !!user && room.host_user_id === user.id;
+  const roomRef = useRef(room);
+  useEffect(() => { roomRef.current = room; }, [room]);
+
+  // Realtime: subscribe to room + answers row changes for live sync.
+  // Versus uses postgres_changes for room-state (status, scores) since
+  // those mutate authoritatively in DB; reactions use broadcast (see
+  // ReactionBar). Spectators consume the same room channel.
+  useEffect(() => {
+    const ch = supabase
+      .channel(`versus:${room.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "game_rooms", filter: `id=eq.${room.id}` },
+        (payload) => {
+          const next = payload.new as Partial<VersusRoom>;
+          setRoom((prev) => ({ ...prev, ...next }));
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "answers", filter: `room_id=eq.${room.id}` },
+        (payload) => {
+          const row = payload.new as AnswerRow;
+          setAnswers((prev) => {
+            const filtered = prev.filter(
+              (a) => !(a.question_id === row.question_id && a.player_number === row.player_number),
+            );
+            return [...filtered, row];
+          });
+        },
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [room.id]);
+
+  // Refetch answers whenever the question index changes — the realtime
+  // stream only catches inserts after subscription, so a late-joining
+  // spectator needs a one-shot pull.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("answers")
+        .select("player_number, question_id, answer")
+        .eq("room_id", room.id);
+      if (!cancelled) setAnswers((data as AnswerRow[]) ?? []);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [room.id, room.current_question]);
+
+  // Reset my local answer draft each round.
+  useEffect(() => {
+    setMyAnswer(null);
+  }, [room.current_question]);
+
+  const allReady =
+    !!room.player1_ready && !!room.player2_ready && !!room.player3_ready && !!room.player4_ready;
+  const hasAllPlayers =
+    !!room.player1_name && !!room.player2_name && !!room.player3_name && !!room.player4_name;
+
+  // When everyone's customized + ready and we're still in customizing,
+  // the host kicks off the synchronized countdown. Only the host writes
+  // to avoid 4 concurrent updates racing.
+  useEffect(() => {
+    if (!isHost) return;
+    if (room.status !== "customizing") return;
+    if (!allReady || !hasAllPlayers) return;
+    (async () => {
+      const picked = topicsDraft.length ? topicsDraft : ["food", "lifestyle", "scenarios", "dreams"];
+      const qs = getRandomQuestions(picked, TOTAL_ROUNDS, []);
+      await supabase
+        .from("game_rooms")
+        .update({
+          status: "countdown",
+          selected_topics: picked,
+          questions: qs,
+          current_question: 0,
+          round_phase: "answering",
+          versus_score: { coupleA: 0, coupleB: 0 },
+          versus_rounds: [],
+        })
+        .eq("id", room.id);
+    })();
+  }, [isHost, allReady, hasAllPlayers, room.status, room.id, topicsDraft]);
+
+  // Run the local countdown when status flips to "countdown". Only the
+  // host advances status to "playing" at zero so we don't race.
+  useEffect(() => {
+    if (room.status !== "countdown") {
+      setCountdown(null);
+      return;
+    }
+    setCountdown(COUNTDOWN_FROM);
+    const startedAt = Date.now();
+    const interval = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      const remaining = COUNTDOWN_FROM - elapsed;
+      setCountdown(Math.max(0, remaining));
+      if (remaining <= 0) {
+        clearInterval(interval);
+        if (isHost) {
+          supabase
+            .from("game_rooms")
+            .update({ status: "playing", round_started_at: new Date().toISOString() })
+            .eq("id", room.id);
+        }
+      }
+    }, 200);
+    return () => clearInterval(interval);
+  }, [room.status, isHost, room.id]);
+
+  // Current question + per-player answers for this round.
+  const qIdx = room.current_question ?? 0;
+  const currentQ = room.questions?.[qIdx] ?? null;
+  const roundAnswers = useMemo(() => {
+    if (!currentQ) return new Map<number, string | null>();
+    const m = new Map<number, string | null>();
+    for (const a of answers) {
+      if (a.question_id === currentQ.id) m.set(a.player_number, a.answer);
+    }
+    return m;
+  }, [answers, currentQ]);
+
+  const submittedSet = new Set<number>();
+  for (const [pn] of roundAnswers) submittedSet.add(pn);
+  const allFour = submittedSet.size >= 4;
+
+  // Submit my answer (or auto-submit null on timeout).
+  const submitAnswer = async (choice: string | null) => {
+    if (isSpectator || !currentQ || !myPlayerNumber) return;
+    if (myAnswer != null) return;
+    setMyAnswer(choice);
+    await supabase.from("answers").upsert(
+      {
+        room_id: room.id,
+        question_id: currentQ.id,
+        player_number: myPlayerNumber,
+        answer: choice,
+      },
+      { onConflict: "room_id,question_id,player_number" },
+    );
+  };
+
+  // 30-second auto-submit guard. Anchored on round_started_at so all
+  // clients agree on the deadline regardless of when they joined.
+  useEffect(() => {
+    if (room.status !== "playing" || isSpectator || !currentQ) return;
+    if (myAnswer != null) return;
+    const startedAtMs = room.round_started_at
+      ? new Date(room.round_started_at).getTime()
+      : Date.now();
+    const deadline = startedAtMs + ANSWER_TIMEOUT_MS;
+    const remaining = Math.max(0, deadline - Date.now());
+    const t = setTimeout(() => {
+      submitAnswer(null);
+    }, remaining);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.status, room.round_started_at, currentQ?.id, myAnswer, isSpectator]);
+
+  // Once all 4 have answered (or timed out), host advances to reveal.
+  useEffect(() => {
+    if (!isHost) return;
+    if (room.status !== "playing") return;
+    if (!allFour) return;
+    supabase.from("game_rooms").update({ status: "revealing", round_phase: "reveal" }).eq("id", room.id);
+  }, [isHost, allFour, room.status, room.id]);
+
+  // Reveal: compute winner once, then host writes back the score + log.
+  useEffect(() => {
+    if (room.status !== "revealing" || !currentQ) return;
+    const a1 = roundAnswers.get(1);
+    const a2 = roundAnswers.get(2);
+    const a3 = roundAnswers.get(3);
+    const a4 = roundAnswers.get(4);
+    const matchesA = a1 != null && a2 != null && a1 === a2 ? 1 : 0;
+    const matchesB = a3 != null && a4 != null && a3 === a4 ? 1 : 0;
+    const winner: "A" | "B" | "tie" = matchesA > matchesB ? "A" : matchesB > matchesA ? "B" : "tie";
+    setRevealBanner(winner);
+
+    if (!isHost) return;
+    // Host writes the scores + round log exactly once per round. Guard
+    // against double-write by checking versus_rounds length.
+    const alreadyLogged = (room.versus_rounds ?? []).some((r) => r.questionIndex === qIdx);
+    if (alreadyLogged) return;
+    const score = room.versus_score ?? { coupleA: 0, coupleB: 0 };
+    const nextScore = {
+      coupleA: score.coupleA + (winner === "A" ? 1 : 0),
+      coupleB: score.coupleB + (winner === "B" ? 1 : 0),
+    };
+    const nextRounds = [...(room.versus_rounds ?? []), { questionIndex: qIdx, winner, matchesA, matchesB }];
+    supabase
+      .from("game_rooms")
+      .update({ versus_score: nextScore, versus_rounds: nextRounds })
+      .eq("id", room.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.status, currentQ?.id]);
+
+  // After 5 seconds of reveal, host advances to next question or to
+  // the finished podium.
+  useEffect(() => {
+    if (!isHost) return;
+    if (room.status !== "revealing") return;
+    const t = setTimeout(async () => {
+      const nextIdx = qIdx + 1;
+      if (nextIdx >= TOTAL_ROUNDS) {
+        await supabase.from("game_rooms").update({ status: "finished" }).eq("id", room.id);
+      } else {
+        // Reset answers for the next round? No — we keyed by question_id,
+        // so old rows naturally don't collide. Just advance + restart timer.
+        await supabase
+          .from("game_rooms")
+          .update({
+            status: "playing",
+            current_question: nextIdx,
+            round_phase: "answering",
+            round_started_at: new Date().toISOString(),
+          })
+          .eq("id", room.id);
+        setRevealBanner(null);
+      }
+    }, 5000);
+    return () => clearTimeout(t);
+  }, [isHost, room.status, qIdx, room.id]);
+
+  // ----- Render branches -----
+  if (room.status === "finished") {
+    return <Podium room={room} onLeave={onLeave} user={user} myPlayerNumber={myPlayerNumber} />;
+  }
+
+  if (isSpectator) {
+    return (
+      <SpectatorView
+        room={room}
+        currentQ={currentQ}
+        roundAnswers={roundAnswers}
+        countdown={countdown}
+        revealBanner={revealBanner}
+        user={user}
+        myName={myName}
+        onLeave={onLeave}
+      />
+    );
+  }
+
+  if (room.status === "customizing") {
+    return (
+      <CustomizeScreen
+        room={room}
+        myPlayerNumber={myPlayerNumber!}
+        myName={myName}
+        topicsDraft={topicsDraft}
+        onTopicsChange={setTopicsDraft}
+        isHost={isHost}
+      />
+    );
+  }
+
+  if (room.status === "countdown") {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60dvh] gap-4 z-10">
+        <div className="text-[10px] opacity-70">Get ready...</div>
+        <div className="text-7xl lg:text-9xl font-bold" style={{ color: "var(--pink-dark)" }}>
+          {countdown ?? COUNTDOWN_FROM}
+        </div>
+      </div>
+    );
+  }
+
+  // Playing or revealing — same scaffold, different center content.
+  return (
+    <div className="w-full max-w-4xl mx-auto z-10 space-y-3">
+      <VersusHeader room={room} qIdx={qIdx} />
+
+      <div className="grid grid-cols-2 gap-3">
+        <CoupleColumn
+          label={`${room.player1_name} & ${room.player2_name ?? "?"}`}
+          isMine={myPlayerNumber === 1 || myPlayerNumber === 2}
+          submitted={[submittedSet.has(1), submittedSet.has(2)]}
+          revealed={room.status === "revealing"}
+          answers={[roundAnswers.get(1), roundAnswers.get(2)]}
+          color="pink"
+        />
+        <CoupleColumn
+          label={`${room.player3_name ?? "?"} & ${room.player4_name ?? "?"}`}
+          isMine={myPlayerNumber === 3 || myPlayerNumber === 4}
+          submitted={[submittedSet.has(3), submittedSet.has(4)]}
+          revealed={room.status === "revealing"}
+          answers={[roundAnswers.get(3), roundAnswers.get(4)]}
+          color="purple"
+        />
+      </div>
+
+      {currentQ && (
+        <div className="pixel-border bg-white/95 rounded-lg p-4 text-center space-y-3">
+          <p className="text-[10px] lg:text-xs">
+            {fillOptionNames(currentQ.question, room.player1_name, room.player2_name)}
+          </p>
+          {room.status === "playing" && myPlayerNumber && myAnswer == null && (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => submitAnswer("A")}
+                className="pixel-btn py-3 text-[10px] bg-pink text-white rounded"
+              >
+                {fillOptionNames(currentQ.optionA, room.player1_name, room.player2_name)}
+              </button>
+              <button
+                onClick={() => submitAnswer("B")}
+                className="pixel-btn py-3 text-[10px] bg-purple text-white rounded"
+              >
+                {fillOptionNames(currentQ.optionB, room.player1_name, room.player2_name)}
+              </button>
+            </div>
+          )}
+          {room.status === "playing" && myAnswer != null && !allFour && (
+            <WaitingForOthers room={room} submittedSet={submittedSet} />
+          )}
+        </div>
+      )}
+
+      {room.status === "revealing" && revealBanner && (
+        <RevealBanner winner={revealBanner} score={room.versus_score} />
+      )}
+
+      <ReactionBar roomId={room.id} userId={user?.id ?? null} myName={myName} asPlayer />
+    </div>
+  );
+}
+
+// ---------- Subcomponents ----------
+
+function VersusHeader({ room, qIdx }: { room: VersusRoom; qIdx: number }) {
+  const score = room.versus_score ?? { coupleA: 0, coupleB: 0 };
+  return (
+    <div className="pixel-border-sm bg-white/90 rounded px-3 py-2 flex items-center justify-between text-[9px] lg:text-[11px]">
+      <div className="flex items-center gap-2">
+        <span className="font-bold" style={{ color: "var(--pink-dark)" }}>
+          {room.player1_name} & {room.player2_name ?? "?"}
+        </span>
+        <span className="opacity-50">vs</span>
+        <span className="font-bold text-purple">
+          {room.player3_name ?? "?"} & {room.player4_name ?? "?"}
+        </span>
+      </div>
+      <div className="flex items-center gap-2 tabular-nums">
+        <span>{score.coupleA}</span>
+        <span className="opacity-40">—</span>
+        <span>{score.coupleB}</span>
+        <span className="opacity-50 ml-2">Q {qIdx + 1}/{TOTAL_ROUNDS}</span>
+      </div>
+    </div>
+  );
+}
+
+function CoupleColumn({
+  label,
+  isMine,
+  submitted,
+  revealed,
+  answers,
+  color,
+}: {
+  label: string;
+  isMine: boolean;
+  submitted: [boolean, boolean];
+  revealed: boolean;
+  answers: [string | null | undefined, string | null | undefined];
+  color: "pink" | "purple";
+}) {
+  const tint = color === "pink" ? "border-pink" : "border-purple";
+  const bg = color === "pink" ? "bg-pink-light/30" : "bg-purple/10";
+  return (
+    <div className={`pixel-border-sm rounded p-2 ${tint} ${bg} ${isMine ? "ring-2 ring-offset-1" : ""}`}>
+      <div className="text-[9px] lg:text-[10px] font-bold text-center truncate">{label}</div>
+      <div className="grid grid-cols-2 gap-1 mt-2">
+        {[0, 1].map((i) => (
+          <div
+            key={i}
+            className="pixel-border-sm bg-white/80 rounded h-12 flex items-center justify-center text-[10px]"
+          >
+            {revealed
+              ? answers[i] == null
+                ? "—"
+                : answers[i]
+              : submitted[i]
+              ? "✓"
+              : "…"}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function WaitingForOthers({
+  room,
+  submittedSet,
+}: {
+  room: VersusRoom;
+  submittedSet: Set<number>;
+}) {
+  const missing: string[] = [];
+  if (!submittedSet.has(1) && room.player1_name) missing.push(room.player1_name);
+  if (!submittedSet.has(2) && room.player2_name) missing.push(room.player2_name);
+  if (!submittedSet.has(3) && room.player3_name) missing.push(room.player3_name);
+  if (!submittedSet.has(4) && room.player4_name) missing.push(room.player4_name);
+  return (
+    <p className="text-[9px] opacity-70">
+      Waiting for <b>{missing.join(", ") || "others"}</b>… (auto-submits in 30s)
+    </p>
+  );
+}
+
+function RevealBanner({
+  winner,
+  score,
+}: {
+  winner: "A" | "B" | "tie";
+  score?: { coupleA: number; coupleB: number };
+}) {
+  const label = winner === "tie" ? "Tied round!" : winner === "A" ? "Couple A wins the round!" : "Couple B wins the round!";
+  return (
+    <div className="pixel-border bg-cream rounded p-3 text-center text-[11px] relative overflow-hidden">
+      {winner !== "tie" && <Confetti active />}
+      <div className="font-bold" style={{ color: "var(--pink-dark)" }}>{label}</div>
+      {score && (
+        <div className="text-[9px] opacity-70 mt-1 tabular-nums">
+          {score.coupleA} — {score.coupleB}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CustomizeScreen({
+  room,
+  myPlayerNumber,
+  myName,
+  topicsDraft,
+  onTopicsChange,
+  isHost,
+}: {
+  room: VersusRoom;
+  myPlayerNumber: PlayerSlot;
+  myName: string;
+  topicsDraft: string[];
+  onTopicsChange: (next: string[]) => void;
+  isHost: boolean;
+}) {
+  const ready = (
+    [room.player1_ready, room.player2_ready, room.player3_ready, room.player4_ready] as Array<boolean | undefined>
+  )[myPlayerNumber - 1];
+
+  const toggleReady = async () => {
+    const col = `player${myPlayerNumber}_ready`;
+    await supabase.from("game_rooms").update({ [col]: !ready }).eq("id", room.id);
+  };
+
+  const slotName = (n: PlayerSlot): string =>
+    ((
+      [room.player1_name, room.player2_name, room.player3_name, room.player4_name] as Array<string | null | undefined>
+    )[n - 1] ?? "—") || "—";
+  const slotReady = (n: PlayerSlot): boolean =>
+    !!(
+      [room.player1_ready, room.player2_ready, room.player3_ready, room.player4_ready] as Array<boolean | undefined>
+    )[n - 1];
+
+  // Build the share URL: ?challenge=<token>
+  const shareUrl =
+    typeof window !== "undefined" && room.challenge_token
+      ? `${window.location.origin}/?challenge=${room.challenge_token}`
+      : "";
+
+  return (
+    <div className="w-full max-w-md mx-auto z-10 space-y-3">
+      <div className="pixel-border bg-white/90 rounded-lg p-4 space-y-3">
+        <div className="text-center text-[10px] font-bold" style={{ color: "var(--pink-dark)" }}>
+          ⚔️ Couple vs Couple
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {([1, 2, 3, 4] as PlayerSlot[]).map((n) => (
+            <div
+              key={n}
+              className={`pixel-border-sm rounded p-2 text-center text-[9px] ${
+                n === myPlayerNumber ? "bg-pink-light/40 ring-2 ring-pink" : "bg-cream"
+              }`}
+            >
+              <div className="opacity-50">{n <= 2 ? "Couple A" : "Couple B"} · P{n}</div>
+              <div className="font-bold truncate">{slotName(n)}</div>
+              <div className="text-[8px] mt-1">{slotReady(n) ? "✅ ready" : "…"}</div>
+            </div>
+          ))}
+        </div>
+
+        {shareUrl && (
+          <div className="text-center space-y-1">
+            <p className="text-[8px] opacity-60">Share with the other couple</p>
+            <button
+              onClick={() => {
+                navigator.clipboard?.writeText(shareUrl);
+              }}
+              className="pixel-border-sm bg-cream rounded px-2 py-1 text-[9px] tracking-wide w-full truncate"
+              title="Copy challenge link"
+            >
+              {shareUrl}
+            </button>
+          </div>
+        )}
+
+        {isHost && (
+          <TopicPicker selected={topicsDraft} onChange={onTopicsChange} />
+        )}
+
+        <button
+          onClick={toggleReady}
+          className={`pixel-btn w-full py-2 text-[10px] rounded ${
+            ready ? "bg-purple text-white" : "bg-pink text-white"
+          }`}
+        >
+          {ready ? "Cancel ready" : `I'm ready, ${myName}!`}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TopicPicker({ selected, onChange }: { selected: string[]; onChange: (next: string[]) => void }) {
+  const toggle = (id: string) => {
+    if (selected.includes(id)) onChange(selected.filter((s) => s !== id));
+    else onChange([...selected, id]);
+  };
+  return (
+    <div className="space-y-1">
+      <div className="text-[8px] opacity-60 text-center">HOST PICKS TOPICS</div>
+      <div className="grid grid-cols-2 gap-1">
+        {topics.filter((t) => t.id !== "adult18").map((t) => (
+          <button
+            key={t.id}
+            onClick={() => toggle(t.id)}
+            className={`pixel-border-sm rounded py-1 text-[8px] ${
+              selected.includes(t.id) ? "bg-pink text-white" : "bg-cream"
+            }`}
+          >
+            {t.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Podium({
+  room,
+  onLeave,
+  user,
+  myPlayerNumber,
+}: {
+  room: VersusRoom;
+  onLeave: () => void;
+  user: User | null;
+  myPlayerNumber: PlayerSlot | null;
+}) {
+  const score = room.versus_score ?? { coupleA: 0, coupleB: 0 };
+  const winner = score.coupleA > score.coupleB ? "A" : score.coupleB > score.coupleA ? "B" : "tie";
+  const wroteRef = useRef(false);
+
+  // Persist W/L on user_profiles for the player perspective. Only run
+  // once per user per finished room; spectators skip.
+  useEffect(() => {
+    if (wroteRef.current) return;
+    if (!user || myPlayerNumber == null || winner === "tie") return;
+    wroteRef.current = true;
+    const myCouple: "A" | "B" = myPlayerNumber <= 2 ? "A" : "B";
+    const won = myCouple === winner;
+    (async () => {
+      // Read current then write — RPC would be safer but we don't have
+      // one yet; the race window is tiny.
+      const { data } = await supabase
+        .from("user_profiles")
+        .select("versus_wins, versus_losses")
+        .eq("user_id", user.id)
+        .single();
+      const w = (data?.versus_wins ?? 0) + (won ? 1 : 0);
+      const l = (data?.versus_losses ?? 0) + (won ? 0 : 1);
+      await supabase
+        .from("user_profiles")
+        .update({ versus_wins: w, versus_losses: l })
+        .eq("user_id", user.id);
+    })();
+  }, [user, myPlayerNumber, winner]);
+
+  return (
+    <div className="w-full max-w-md mx-auto z-10 space-y-3 text-center">
+      <div className="pixel-border bg-white/95 rounded-lg p-5 relative overflow-hidden">
+        <Confetti active />
+        <div className="text-[12px] font-bold mb-2" style={{ color: "var(--pink-dark)" }}>
+          🏆 {winner === "tie" ? "It's a tie!" : winner === "A" ? "Couple A wins!" : "Couple B wins!"}
+        </div>
+        <div className="grid grid-cols-2 gap-3 my-4">
+          <PodiumCol label={`${room.player1_name} & ${room.player2_name ?? "?"}`} score={score.coupleA} crown={winner === "A"} />
+          <PodiumCol label={`${room.player3_name ?? "?"} & ${room.player4_name ?? "?"}`} score={score.coupleB} crown={winner === "B"} />
+        </div>
+        <div className="space-y-2">
+          <button
+            onClick={async () => {
+              // Rematch: reset scores and rounds, bounce back to customizing.
+              await supabase
+                .from("game_rooms")
+                .update({
+                  status: "customizing",
+                  current_question: 0,
+                  versus_score: { coupleA: 0, coupleB: 0 },
+                  versus_rounds: [],
+                  player1_ready: false,
+                  player2_ready: false,
+                  player3_ready: false,
+                  player4_ready: false,
+                })
+                .eq("id", room.id);
+            }}
+            className="pixel-btn w-full py-2 text-[10px] bg-pink text-white rounded"
+          >
+            ↻ Rematch
+          </button>
+          <button
+            onClick={onLeave}
+            className="pixel-btn w-full py-2 text-[10px] bg-cream rounded"
+          >
+            Challenge a new couple
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PodiumCol({ label, score, crown }: { label: string; score: number; crown: boolean }) {
+  return (
+    <div className={`pixel-border-sm rounded p-3 ${crown ? "bg-pink-light/50" : "bg-cream"}`}>
+      <div className="text-[20px]">{crown ? "👑" : "🎖"}</div>
+      <div className="text-[9px] truncate font-bold">{label}</div>
+      <div className="text-[16px] tabular-nums" style={{ color: "var(--pink-dark)" }}>{score}</div>
+    </div>
+  );
+}

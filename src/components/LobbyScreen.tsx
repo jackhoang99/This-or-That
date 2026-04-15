@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import type { User } from "@supabase/supabase-js";
 import { useLocale } from "@/lib/i18n";
 import PixelRoom from "./PixelRoom";
+import FurnitureSprite from "./FurnitureSprite";
 import StarsPill from "./StarsPill";
 import FriendsPanel from "./FriendsPanel";
 import GiftsInbox from "./GiftsInbox";
@@ -23,6 +24,7 @@ interface UserProfile {
   hidden_decor: string[];
   owned_fashion: string[];
   friend_code?: string;
+  profile_public?: boolean;
 }
 
 interface RoomRow {
@@ -38,6 +40,8 @@ interface RoomRow {
   total_score: number | null;
 }
 
+export type RoomKind = "classic" | "versus" | "group";
+
 interface Props {
   user: User;
   profile: UserProfile | null;
@@ -46,6 +50,11 @@ interface Props {
   onPlayerNameChange: (name: string) => void;
   mode: "couple" | "friends";
   onModeChange: (m: "couple" | "friends") => void;
+  // New: which top-level room flavor to create. "classic" preserves the
+  // existing 2-player couple/friends flow; "versus" creates a couple-vs
+  // -couple challenge room; "group" opens 4-8 solo player friend group.
+  roomKind: RoomKind;
+  onRoomKindChange: (k: RoomKind) => void;
   onCreate: () => void;
   onJoinClick: () => void;
   onRejoin: (roomId: string, roomCode: string) => void;
@@ -64,6 +73,8 @@ export default function LobbyScreen({
   onPlayerNameChange,
   mode,
   onModeChange,
+  roomKind,
+  onRoomKindChange,
   onCreate,
   onJoinClick,
   onRejoin,
@@ -74,6 +85,12 @@ export default function LobbyScreen({
   const [loading, setLoading] = useState(true);
   const [visiting, setVisiting] = useState<{ id: string; name: string } | null>(null);
   const [socialTick, setSocialTick] = useState(0);
+  // Placed furniture from the user's personal room. Overlaid on the
+  // lobby preview so the YOUR ROOM card matches what they see in the
+  // Store > My Room tab.
+  const [placedFurniture, setPlacedFurniture] = useState<
+    Array<{ id: string; item_id: string; x: number; y: number; rotation: number }>
+  >([]);
   const { t } = useLocale();
 
   useEffect(() => {
@@ -92,6 +109,32 @@ export default function LobbyScreen({
       if (!cancelled) {
         setRooms((data as RoomRow[]) ?? []);
         setLoading(false);
+      }
+
+      // Pull placed furniture from the user's personal room so the lobby
+      // preview shows the same decor as the Store > My Room view.
+      const { data: personalRoom } = await supabase
+        .from("game_rooms")
+        .select("id")
+        .eq("host_user_id", user.id)
+        .eq("status", "personal")
+        .maybeSingle();
+      const prId = personalRoom?.id as string | undefined;
+      if (prId) {
+        const { data: furn } = await supabase
+          .from("room_furniture")
+          .select("id, item_id, x, y, rotation")
+          .eq("room_id", prId)
+          .eq("player_number", 1)
+          .eq("placed", true);
+        if (!cancelled) {
+          setPlacedFurniture(
+            ((furn as Array<{ id: string; item_id: string; x: number; y: number; rotation: number | null }>) ?? []).map((f) => ({
+              ...f,
+              rotation: f.rotation ?? 0,
+            })),
+          );
+        }
       }
     })();
     return () => {
@@ -115,6 +158,24 @@ export default function LobbyScreen({
           {t("lobby.hi")} <b style={{ color: "var(--pink-dark)" }}>{displayName}</b>
         </span>
         <div className="flex items-center gap-2">
+          {/* Profile public opt-in. When on, /profile/<pair_key> renders
+              for any accepted friendship pair this user is part of. */}
+          {profile && (
+            <label className="flex items-center gap-1 opacity-70 cursor-pointer" title="Make /profile/<pair> visible">
+              <input
+                type="checkbox"
+                checked={!!profile.profile_public}
+                onChange={async (e) => {
+                  await supabase
+                    .from("user_profiles")
+                    .update({ profile_public: e.target.checked })
+                    .eq("user_id", user.id);
+                }}
+                className="accent-pink-500"
+              />
+              public profile
+            </label>
+          )}
           <button onClick={onSeeOnboarding} className="opacity-60 hover:opacity-100 underline">
             {t("home.howToPlay")}
           </button>
@@ -147,7 +208,7 @@ export default function LobbyScreen({
             </div>
           </div>
           <hr className="border-0 border-t border-pink-light/50" />
-          <div className="pointer-events-none">
+          <div className="pointer-events-none relative">
             <PixelRoom
               themeId={profile.room_theme}
               petId={profile.pet}
@@ -162,6 +223,21 @@ export default function LobbyScreen({
               heartScore={50}
               hiddenDecor={profile.hidden_decor ?? []}
             />
+            {/* Overlay placed furniture from the personal room so the
+                lobby card matches the Store > My Room preview. */}
+            {placedFurniture.map((it) => (
+              <div
+                key={it.id}
+                className="absolute"
+                style={{
+                  left: `${it.x}%`,
+                  top: `${it.y}%`,
+                  transform: `translate(-50%, -50%) rotate(${it.rotation}deg)`,
+                }}
+              >
+                <FurnitureSprite itemId={it.item_id} size={48} />
+              </div>
+            ))}
           </div>
           <button
             onClick={onOpenStore}
@@ -255,30 +331,65 @@ export default function LobbyScreen({
           <div className="flex-1 h-px bg-pink-dark/30" />
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            onClick={() => onModeChange("couple")}
-            className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
-              mode === "couple" ? "bg-pink text-white" : "bg-cream"
-            }`}
-          >
-            {t("home.couple")}
-          </button>
-          <button
-            onClick={() => onModeChange("friends")}
-            className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
-              mode === "friends" ? "bg-purple text-white" : "bg-cream"
-            }`}
-          >
-            {t("home.friends")}
-          </button>
+        {/* Top-level room kind: Classic | Vs Couple | Friend Group.
+            Stacked on mobile so the descriptions fit, side-by-side on
+            desktop. The Classic option keeps the existing couple/friends
+            sub-toggle below for topic filtering parity. */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {([
+            { id: "classic", label: t("home.classic"), desc: t("home.classicDesc"), color: "bg-pink" },
+            { id: "versus",  label: t("home.versus"),  desc: t("home.versusDesc"),  color: "bg-coral" },
+            { id: "group",   label: t("home.group"),   desc: t("home.groupDesc"),   color: "bg-purple" },
+          ] as const).map((opt) => (
+            <button
+              key={opt.id}
+              onClick={() => onRoomKindChange(opt.id)}
+              className={`pixel-border-sm rounded p-1.5 text-left transition-all ${
+                roomKind === opt.id ? `${opt.color} text-white` : "bg-cream"
+              }`}
+            >
+              <div className="text-[9px] lg:text-[10px] font-bold tracking-wide leading-tight">
+                {opt.label}
+              </div>
+              <div className={`text-[7px] lg:text-[8px] mt-0.5 leading-tight ${roomKind === opt.id ? "opacity-90" : "opacity-60"}`}>
+                {opt.desc}
+              </div>
+            </button>
+          ))}
         </div>
+
+        {/* Classic-only sub-toggle (couple vs friends topic filter). The
+            other kinds use their own implicit topic rules. */}
+        {roomKind === "classic" && (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={() => onModeChange("couple")}
+              className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
+                mode === "couple" ? "bg-pink text-white" : "bg-cream"
+              }`}
+            >
+              {t("home.couple")}
+            </button>
+            <button
+              onClick={() => onModeChange("friends")}
+              className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
+                mode === "friends" ? "bg-purple text-white" : "bg-cream"
+              }`}
+            >
+              {t("home.friends")}
+            </button>
+          </div>
+        )}
 
         <button
           onClick={onCreate}
           className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-pink text-white rounded"
         >
-          {t("home.createRoom")}
+          {roomKind === "versus"
+            ? "⚔️ Challenge another couple"
+            : roomKind === "group"
+            ? "👥 Start friend group"
+            : t("home.createRoom")}
         </button>
       </div>
 

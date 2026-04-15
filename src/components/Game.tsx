@@ -25,6 +25,8 @@ import StarsPill from "./StarsPill";
 import AuthScreen from "./AuthScreen";
 import OnboardingScreen from "./OnboardingScreen";
 import LobbyScreen from "./LobbyScreen";
+import VersusGame from "./VersusGame";
+import GroupGame from "./GroupGame";
 import type { User } from "@supabase/supabase-js";
 import sfx from "@/lib/sfx";
 import { useLocale } from "@/lib/i18n";
@@ -40,7 +42,22 @@ interface GameRoom {
   player2_name: string | null;
   selected_topics: string[];
   heart_score: number;
-  mode?: "couple" | "friends";
+  mode?: "couple" | "friends" | "versus" | "group";
+  challenge_token?: string | null;
+  player3_id?: string | null;
+  player4_id?: string | null;
+  player3_name?: string | null;
+  player4_name?: string | null;
+  player3_avatar?: Record<string, unknown> | null;
+  player4_avatar?: Record<string, unknown> | null;
+  player3_ready?: boolean;
+  player4_ready?: boolean;
+  versus_score?: { coupleA: number; coupleB: number };
+  versus_rounds?: Array<{ questionIndex: number; winner: "A" | "B" | "tie"; matchesA: number; matchesB: number }>;
+  group_players?: Array<{ user_id: string | null; name: string; avatar: Record<string, unknown> | null }>;
+  group_round_state?: Record<string, unknown>;
+  round_phase?: "answering" | "voting" | "reveal";
+  round_started_at?: string | null;
   room_tier?: number;
   total_score?: number;
   stars?: number;
@@ -153,6 +170,15 @@ export default function Game() {
   const [achievementToast, setAchievementToast] = useState<string | null>(null);
   const [guestChipDismissed, setGuestChipDismissed] = useState(false);
   const [mode, setMode] = useState<"couple" | "friends">("couple");
+  // Top-level room kind selected from the lobby. "classic" preserves the
+  // existing 2-player flow (uses `mode` above as the topic filter sub-
+  // toggle). "versus" and "group" route to dedicated game components and
+  // store mode='versus'/'group' on game_rooms.
+  const [roomKind, setRoomKind] = useState<"classic" | "versus" | "group">("classic");
+  // True when the current user joined a versus room as a spectator (both
+  // couple slots were already filled). Drives the SpectatorView render
+  // path inside VersusGame.
+  const [isSpectator, setIsSpectator] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   interface UserProfile {
@@ -168,6 +194,7 @@ export default function Game() {
     hidden_decor: string[];
     owned_fashion: string[];
     friend_code?: string;
+    profile_public?: boolean;
   }
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [personalRoom, setPersonalRoom] = useState<GameRoom | null>(null);
@@ -241,6 +268,104 @@ export default function Game() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Versus / group challenge link handler. URL shape: ?challenge=<token>.
+  // Looks up the room, then either:
+  //   - versus: claim the next free player slot (3 then 4); if both
+  //     player slots are taken AND the user is signed in, register them
+  //     as a spectator instead.
+  //   - group: append to group_players if there's room, else spectate.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get("challenge");
+    if (!token) return;
+    const clean = window.location.origin + window.location.pathname;
+    window.history.replaceState({}, "", clean);
+    (async () => {
+      const { data: target } = await supabase
+        .from("game_rooms")
+        .select("*")
+        .eq("challenge_token", token)
+        .maybeSingle();
+      if (!target) {
+        setError("Challenge link is no longer valid.");
+        return;
+      }
+      const targetRoom = target as GameRoom;
+      const joinerName =
+        playerName.trim() ||
+        ((authUser?.user_metadata as { display_name?: string } | undefined)?.display_name
+          ?? authUser?.email?.split("@")[0]
+          ?? "Player");
+
+      if (targetRoom.mode === "versus") {
+        // Try player 3, then player 4. If both filled, become spectator.
+        const slot3Free = !targetRoom.player3_name;
+        const slot4Free = !targetRoom.player4_name;
+        const claimSlot: 3 | 4 | null = slot3Free ? 3 : slot4Free ? 4 : null;
+        if (claimSlot) {
+          const updates: Record<string, unknown> = {
+            [`player${claimSlot}_name`]: joinerName,
+            [`player${claimSlot}_id`]: authUser?.id ?? null,
+          };
+          await supabase.from("game_rooms").update(updates).eq("id", targetRoom.id);
+          const refreshed = { ...targetRoom, ...updates } as GameRoom;
+          setRoom(refreshed);
+          setPlayerNumber(claimSlot as 1 | 2);
+          setStatus("customizing");
+          saveSession(targetRoom.id, claimSlot as 1 | 2, targetRoom.room_code);
+          return;
+        }
+        // Spectate path — only signed-in users can spectate; cap at 10.
+        if (!authUser) {
+          setError("Both couple slots filled. Sign in to spectate.");
+          return;
+        }
+        const { count } = await supabase
+          .from("spectators")
+          .select("id", { count: "exact", head: true })
+          .eq("room_id", targetRoom.id);
+        if ((count ?? 0) >= 10) {
+          setError("Spectator slots are full (10/10).");
+          return;
+        }
+        await supabase.from("spectators").upsert(
+          { room_id: targetRoom.id, user_id: authUser.id, display_name: joinerName },
+          { onConflict: "room_id,user_id" },
+        );
+        setRoom(targetRoom);
+        setPlayerNumber(1); // unused but keeps types happy; isSpectator branch keys off myPlayerNumber=null
+        // Sentinel: we use a fake playerNumber=0 path in the routing
+        // below — simpler to just set status and let VersusGame's
+        // myPlayerNumber=null prop drive the spectator UI. The wrapper
+        // already handles this via a separate spectator flag.
+        // For now: store the spectator flag on a piece of state.
+        setIsSpectator(true);
+        setStatus("playing");
+        return;
+      }
+
+      if (targetRoom.mode === "group") {
+        const roster =
+          (targetRoom.group_players as GameRoom["group_players"]) ?? [];
+        if (roster.length >= 8) {
+          setError("Group is full (8/8).");
+          return;
+        }
+        const next = [
+          ...roster,
+          { user_id: authUser?.id ?? null, name: joinerName, avatar: null },
+        ];
+        await supabase.from("game_rooms").update({ group_players: next }).eq("id", targetRoom.id);
+        setRoom({ ...targetRoom, group_players: next });
+        setPlayerNumber(1);
+        setStatus("customizing");
+        saveSession(targetRoom.id, 1, targetRoom.room_code);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Supabase auth subscription — tracks the current user so signed-in
   // players get their display name pre-filled and can show up as the
   // room host on new rooms.
@@ -267,7 +392,7 @@ export default function Game() {
     (async () => {
       const { data } = await supabase
         .from("user_profiles")
-        .select("user_id, stars, room_theme, pet, gender, hair, shirt, pants, hat, hidden_decor, owned_fashion, friend_code")
+        .select("user_id, stars, room_theme, pet, gender, hair, shirt, pants, hat, hidden_decor, owned_fashion, friend_code, profile_public")
         .eq("user_id", authUser.id)
         .maybeSingle();
       if (data) {
@@ -973,9 +1098,39 @@ export default function Game() {
     setError("");
     const code = generateRoomCode();
 
+    // Translate top-level room kind into the on-disk mode value. Classic
+    // uses the user's couple/friends sub-toggle (existing behavior).
+    const dbMode: string =
+      roomKind === "versus" ? "versus" : roomKind === "group" ? "group" : mode;
+    // Versus + group rooms get a shareable challenge_token so non-hosts
+    // can join via /challenge/<token> link without typing a room code.
+    const challengeToken =
+      roomKind === "versus" || roomKind === "group"
+        ? Math.random().toString(36).slice(2, 12)
+        : null;
+
+    const insertPayload: Record<string, unknown> = {
+      room_code: code,
+      player1_name: playerName.trim(),
+      status: "customizing",
+      heart_score: 10,
+      room_tier: 1,
+      mode: dbMode,
+      stars: 10,
+      host_user_id: authUser?.id ?? null,
+    };
+    if (challengeToken) insertPayload.challenge_token = challengeToken;
+    // Group mode seeds the host into group_players so the roster is
+    // populated from t=0 instead of waiting for the first realtime tick.
+    if (roomKind === "group") {
+      insertPayload.group_players = [
+        { user_id: authUser?.id ?? null, name: playerName.trim(), avatar: null },
+      ];
+    }
+
     const { data, error: err } = await supabase
       .from("game_rooms")
-      .insert({ room_code: code, player1_name: playerName.trim(), status: "customizing", heart_score: 10, room_tier: 1, mode, stars: 10, host_user_id: authUser?.id ?? null })
+      .insert(insertPayload)
       .select()
       .single();
 
@@ -1554,6 +1709,49 @@ export default function Game() {
 
   // (derived helpers declared earlier, near the top of the component)
 
+  // Versus/group rooms run on a separate state machine inside their own
+  // components. Hand off the entire screen as soon as the room exists
+  // and we're past the lobby — classic flow ('couple'/'friends') is
+  // unaffected.
+  const isMultiplayerMode = room?.mode === "versus" || room?.mode === "group";
+  const handedOff =
+    !!room &&
+    isMultiplayerMode &&
+    !["home", "lobby", "joining", "creating", "pick_player"].includes(status);
+  if (handedOff && room) {
+    return (
+      <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 pt-20 lg:pt-6 pb-10 gap-2 z-10">
+        <FloatingHearts />
+        <PixelClouds />
+        {room.mode === "versus" ? (
+          <VersusGame
+            user={authUser}
+            initialRoom={room as unknown as Parameters<typeof VersusGame>[0]["initialRoom"]}
+            myPlayerNumber={isSpectator ? null : ((playerNumber as 1 | 2 | 3 | 4) ?? null)}
+            myName={playerName || (authUser?.email?.split("@")[0] ?? "Player")}
+            onLeave={() => {
+              clearSession();
+              setRoom(null);
+              setStatus(authUser ? "lobby" : "home");
+            }}
+          />
+        ) : (
+          <GroupGame
+            user={authUser}
+            initialRoom={room as unknown as Parameters<typeof GroupGame>[0]["initialRoom"]}
+            myKey={authUser?.id ?? `guest:${playerName}`}
+            myName={playerName || (authUser?.email?.split("@")[0] ?? "Player")}
+            onLeave={() => {
+              clearSession();
+              setRoom(null);
+              setStatus(authUser ? "lobby" : "home");
+            }}
+          />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 lg:p-6 pt-20 sm:pt-20 lg:pt-3 pb-10 gap-2 lg:gap-3 z-10">
       <FloatingHearts />
@@ -1827,6 +2025,8 @@ export default function Game() {
           onPlayerNameChange={setPlayerName}
           mode={mode}
           onModeChange={setMode}
+          roomKind={roomKind}
+          onRoomKindChange={setRoomKind}
           onCreate={createRoom}
           onJoinClick={() => { setError(""); setStatus("joining"); }}
           onRejoin={async (id, code) => {

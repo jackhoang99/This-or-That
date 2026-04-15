@@ -1,0 +1,112 @@
+"use client";
+
+// Ephemeral spectator/player reactions for versus rooms. Uses Supabase
+// realtime *broadcast* (not postgres_changes) so reactions don't hit
+// the DB — they're purely transient eye-candy that floats up + fades.
+//
+// Cap is enforced app-side at the join site (spectators table); this
+// component only sends/displays.
+
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "@/lib/supabase";
+
+const REACTIONS = [
+  { id: "heart",  emoji: "❤️" },
+  { id: "laugh",  emoji: "😂" },
+  { id: "shock",  emoji: "😱" },
+  { id: "fire",   emoji: "🔥" },
+] as const;
+
+interface FloatingReaction {
+  key: number;
+  emoji: string;
+  x: number; // 0-100
+  from: string;
+}
+
+interface Props {
+  roomId: string;
+  userId: string | null;
+  myName: string;
+  // Players see the bar too, but it's labeled differently.
+  asPlayer: boolean;
+}
+
+export default function ReactionBar({ roomId, userId, myName, asPlayer }: Props) {
+  const [floating, setFloating] = useState<FloatingReaction[]>([]);
+  const counterRef = useRef(0);
+
+  useEffect(() => {
+    const ch = supabase
+      .channel(`react:${roomId}`, { config: { broadcast: { self: true } } })
+      .on("broadcast", { event: "reaction" }, (msg) => {
+        const payload = msg.payload as { emoji?: string; from?: string };
+        if (!payload?.emoji) return;
+        counterRef.current += 1;
+        const item: FloatingReaction = {
+          key: counterRef.current,
+          emoji: payload.emoji,
+          x: Math.random() * 80 + 10,
+          from: payload.from ?? "?",
+        };
+        setFloating((prev) => [...prev, item]);
+        // Remove after the float animation completes.
+        setTimeout(() => {
+          setFloating((prev) => prev.filter((r) => r.key !== item.key));
+        }, 2200);
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [roomId]);
+
+  const send = (emoji: string) => {
+    supabase
+      .channel(`react:${roomId}`)
+      .send({ type: "broadcast", event: "reaction", payload: { emoji, from: myName, userId } });
+  };
+
+  return (
+    <div className="relative">
+      {/* Floating layer — pinned above the bar, doesn't push layout. */}
+      <div className="pointer-events-none absolute inset-x-0 -top-24 h-24 overflow-hidden">
+        {floating.map((r) => (
+          <span
+            key={r.key}
+            className="absolute text-2xl react-float"
+            style={{ left: `${r.x}%`, bottom: 0 }}
+            title={r.from}
+          >
+            {r.emoji}
+          </span>
+        ))}
+      </div>
+
+      <div className="pixel-border-sm bg-white/90 rounded p-2 flex items-center justify-center gap-2">
+        <span className="text-[8px] opacity-60 mr-1">{asPlayer ? "react:" : "cheer:"}</span>
+        {REACTIONS.map((r) => (
+          <button
+            key={r.id}
+            onClick={() => send(r.emoji)}
+            className="pixel-border-sm bg-cream rounded w-9 h-9 text-lg hover:scale-110 transition-transform"
+            title={r.id}
+          >
+            {r.emoji}
+          </button>
+        ))}
+      </div>
+
+      <style jsx>{`
+        :global(.react-float) {
+          animation: floatUp 2.2s ease-out forwards;
+        }
+        @keyframes floatUp {
+          0%   { transform: translateY(0)    scale(0.8); opacity: 0; }
+          15%  { transform: translateY(-10px) scale(1.1); opacity: 1; }
+          100% { transform: translateY(-90px) scale(1);   opacity: 0; }
+        }
+      `}</style>
+    </div>
+  );
+}
