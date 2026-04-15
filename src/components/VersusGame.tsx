@@ -766,6 +766,55 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
 
   const myCoupleLetter: "A" | "B" | null =
     myPlayerNumber == null ? null : myPlayerNumber <= 2 ? "A" : "B";
+
+  // Host-only "restart match" helper — re-seeds questions, challenge
+  // pool + roles, initial challenge state, and resets scores. Used
+  // both by the "missing questions" fallback card and a visible
+  // testing chip below the game. Declared once so the two call sites
+  // stay in sync.
+  const restartMatch = async () => {
+    const picked = (room.selected_topics?.length
+      ? room.selected_topics
+      : ["food", "lifestyle", "scenarios", "dreams"]) as string[];
+    const abQuestions = getRandomQuestions(picked, 6, []);
+    const finale = pickFinaleQuestion();
+    const placeholder: Question = abQuestions[0] ?? {
+      id: -1,
+      topic: "placeholder",
+      question: "(challenge round)",
+      optionA: "",
+      optionB: "",
+    };
+    const questions9: Question[] = [
+      abQuestions[0] ?? placeholder,
+      abQuestions[1] ?? placeholder,
+      abQuestions[2] ?? placeholder,
+      placeholder,
+      abQuestions[3] ?? placeholder,
+      abQuestions[4] ?? placeholder,
+      abQuestions[5] ?? placeholder,
+      placeholder,
+      finale as Question,
+    ];
+    const pool = pickChallengePool();
+    const roles = assignRoles(pool);
+    await supabase
+      .from("game_rooms")
+      .update({
+        status: "countdown",
+        selected_topics: picked,
+        questions: questions9,
+        current_question: 0,
+        round_phase: "answering",
+        versus_score: { coupleA: 0, coupleB: 0 },
+        versus_rounds: [],
+        challenge_pool: pool,
+        challenge_roles: roles,
+        challenge_state: initialStateFor(pool[0], false),
+        round_started_at: null,
+      })
+      .eq("id", room.id);
+  };
   const activeChallengeType: VersusChallengeType | undefined =
     isChallengeRound && challengePoolIndex(qIdx) != null
       ? room.challenge_pool?.[challengePoolIndex(qIdx)!]
@@ -852,49 +901,7 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
           </p>
           {isHost && (
             <button
-              onClick={async () => {
-                // Re-seed like the initial game-start effect. Reuses
-                // existing topics if set, otherwise a sensible default.
-                const picked = (room.selected_topics?.length ? room.selected_topics : ["food", "lifestyle", "scenarios", "dreams"]) as string[];
-                const abQuestions = getRandomQuestions(picked, 6, []);
-                const finale = pickFinaleQuestion();
-                const placeholder: Question = abQuestions[0] ?? {
-                  id: -1,
-                  topic: "placeholder",
-                  question: "(challenge round)",
-                  optionA: "",
-                  optionB: "",
-                };
-                const questions9: Question[] = [
-                  abQuestions[0] ?? placeholder,
-                  abQuestions[1] ?? placeholder,
-                  abQuestions[2] ?? placeholder,
-                  placeholder,
-                  abQuestions[3] ?? placeholder,
-                  abQuestions[4] ?? placeholder,
-                  abQuestions[5] ?? placeholder,
-                  placeholder,
-                  finale as Question,
-                ];
-                const pool = pickChallengePool();
-                const roles = assignRoles(pool);
-                await supabase
-                  .from("game_rooms")
-                  .update({
-                    status: "countdown",
-                    selected_topics: picked,
-                    questions: questions9,
-                    current_question: 0,
-                    round_phase: "answering",
-                    versus_score: { coupleA: 0, coupleB: 0 },
-                    versus_rounds: [],
-                    challenge_pool: pool,
-                    challenge_roles: roles,
-                    challenge_state: initialStateFor(pool[0], false),
-                    round_started_at: null,
-                  })
-                  .eq("id", room.id);
-              }}
+              onClick={restartMatch}
               className="pixel-btn py-2 px-3 text-[10px] bg-pink text-white rounded"
             >
               ↻ Restart match
@@ -948,6 +955,25 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       )}
 
       <ReactionBar roomId={room.id} userId={user?.id ?? null} myName={myName} asPlayer />
+
+      {/* Dev / testing chip — visible to the host only. Jumps the
+          match back to countdown with a fresh question pool so we can
+          iterate through the 9-round flow without waiting. Hidden for
+          non-hosts to avoid accidental resets during real play. */}
+      {isHost && (
+        <div className="flex justify-center pt-1">
+          <button
+            onClick={() => {
+              if (!window.confirm("Restart the match? All scores will reset.")) return;
+              restartMatch();
+            }}
+            className="pixel-border-sm bg-white/70 rounded px-2 py-1 text-[8px] opacity-60 hover:opacity-100"
+            title="Host-only testing shortcut"
+          >
+            🛠 restart match
+          </button>
+        </div>
+      )}
     </div>
   );
 }
