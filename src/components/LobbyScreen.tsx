@@ -283,7 +283,10 @@ export default function LobbyScreen({
           </div>
           <hr className="border-0 border-t border-pink-light/50" />
           <div className="pointer-events-none lg:flex-1 lg:flex lg:items-center lg:justify-center">
-          <div className="relative lg:scale-[1.25] lg:origin-center">
+          {/* PixelRoom's SVG renders at w-full of its wrapper, so
+              stretching this div to 100% makes the room fill all the
+              available horizontal space in the card. */}
+          <div className="relative w-full">
             <PixelRoom
               themeId={profile.room_theme}
               petId={profile.pet}
