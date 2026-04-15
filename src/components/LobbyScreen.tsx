@@ -38,6 +38,22 @@ interface RoomRow {
   room_tier: number | null;
   stars: number | null;
   total_score: number | null;
+  last_active_at: string | null;
+  archived: boolean;
+}
+
+const ARCHIVE_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
+const EXPIRES_SOON_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
+const TOAST_KEY = "soulbond-expired-toast-shown";
+
+function isExpired(lastActive: string | null): boolean {
+  if (!lastActive) return false;
+  return Date.now() - new Date(lastActive).getTime() > ARCHIVE_AFTER_MS;
+}
+function isExpiringSoon(lastActive: string | null): boolean {
+  if (!lastActive) return false;
+  const age = Date.now() - new Date(lastActive).getTime();
+  return age > EXPIRES_SOON_AFTER_MS && age <= ARCHIVE_AFTER_MS;
 }
 
 export type RoomKind = "classic" | "versus" | "group";
@@ -94,6 +110,8 @@ export default function LobbyScreen({
   // Friend Group: number of expected players (3–8). Display-only for
   // now; GroupGame still enforces its own min via the start gate.
   const [groupSize, setGroupSize] = useState<number>(4);
+  const [viewAllOpen, setViewAllOpen] = useState(false);
+  const [expiredToast, setExpiredToast] = useState<string | null>(null);
   // Placed furniture from the user's personal room. Overlaid on the
   // lobby preview so the YOUR ROOM card matches what they see in the
   // Store > My Room tab.
@@ -108,15 +126,42 @@ export default function LobbyScreen({
       setLoading(true);
       const { data } = await supabase
         .from("game_rooms")
-        .select("id, room_code, player1_name, player2_name, status, mode, heart_score, room_tier, stars, total_score")
+        .select("id, room_code, player1_name, player2_name, status, mode, heart_score, room_tier, stars, total_score, last_active_at, archived")
         .eq("host_user_id", user.id)
         // Hide the user's hidden "personal" room — it's the storage
         // backend for the lobby Store, not a real game.
         .neq("status", "personal")
         .order("id", { ascending: false })
-        .limit(10);
+        .limit(50);
+      const fetched = (data as RoomRow[]) ?? [];
+
+      // Lazy archive sweep: any non-archived room with last_active_at
+      // older than 3 days flips to archived. We patch the local copy
+      // optimistically and fire a single batched DB update so the
+      // lobby renders the correct state immediately.
+      const nowExpired = fetched.filter((r) => !r.archived && isExpired(r.last_active_at));
+      if (nowExpired.length > 0) {
+        await supabase
+          .from("game_rooms")
+          .update({ archived: true })
+          .in("id", nowExpired.map((r) => r.id));
+        for (const r of nowExpired) r.archived = true;
+
+        // If any of the expired rooms were "waiting" (partner never
+        // joined), surface a one-time toast. The TOAST_KEY guard makes
+        // it stick across reloads until the user dismisses it.
+        const waitingExpired = nowExpired.find((r) => statusBucket(r.status) === "waiting");
+        if (waitingExpired && typeof window !== "undefined") {
+          const seenIds = (localStorage.getItem(TOAST_KEY) ?? "").split(",");
+          if (!seenIds.includes(waitingExpired.id) && !cancelled) {
+            setExpiredToast(waitingExpired.room_code);
+            localStorage.setItem(TOAST_KEY, [...seenIds, waitingExpired.id].filter(Boolean).join(","));
+          }
+        }
+      }
+
       if (!cancelled) {
-        setRooms((data as RoomRow[]) ?? []);
+        setRooms(fetched);
         setLoading(false);
       }
 
@@ -161,6 +206,23 @@ export default function LobbyScreen({
     // with a 2-column inner grid so the lobby sits in the middle of
     // the viewport instead of hugging the top edge.
     <div className="w-full max-w-sm lg:max-w-4xl mx-auto space-y-3 z-10 mb-auto -mt-14 lg:my-auto lg:mt-auto">
+      {/* One-time toast for waiting rooms that expired before the
+          partner joined. Stored-id list in localStorage prevents it
+          from re-firing for the same room across reloads. */}
+      {expiredToast && (
+        <div className="pixel-border-sm bg-yellow-100 rounded px-3 py-2 flex items-center justify-between text-[9px] lg:text-[10px]">
+          <span>
+            ⌛ Room <b>{expiredToast}</b> expired — your partner didn&apos;t join in time. Start a new one?
+          </span>
+          <button
+            onClick={() => setExpiredToast(null)}
+            className="opacity-60 hover:opacity-100 ml-2"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Profile strip — always full-width across the top. */}
       <div className="pixel-border-sm bg-white/90 rounded px-3 py-2 flex items-center justify-between text-[9px] lg:text-[10px]">
         <span>
@@ -262,56 +324,45 @@ export default function LobbyScreen({
           and matches the YOUR ROOM card's height on the left. */}
       <div className="flex flex-col gap-3 lg:h-full">
 
-      {/* Past rooms — compact card. Empty state shrunk to a one-liner
-          so it doesn't dominate the lobby. */}
-      <div className="pixel-border bg-white/90 rounded-lg p-2.5 space-y-1.5">
-        <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">{t("lobby.yourRooms")}</p>
+      {/* Past rooms — shows the 3 most recent, distributed evenly so
+          the panel fills the right column's available height. Overflow
+          (>3) opens a paginated modal via the "View all" link. */}
+      <div className="pixel-border bg-white/90 rounded-lg p-3 lg:flex-1 lg:flex lg:flex-col">
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">{t("lobby.yourRooms")}</p>
+          {(() => {
+            const activeRooms = rooms.filter((r) => !r.archived);
+            return activeRooms.length > 3 || rooms.some((r) => r.archived) ? (
+              <button
+                onClick={() => setViewAllOpen(true)}
+                className="text-[8px] lg:text-[9px] opacity-60 hover:opacity-100 underline"
+              >
+                View all →
+              </button>
+            ) : null;
+          })()}
+        </div>
         {loading ? (
           <p className="text-[9px] opacity-60">{t("lobby.loading")}</p>
-        ) : rooms.length === 0 ? (
-          <p className="text-[8px] lg:text-[9px] opacity-60 py-1">
-            🌱 {t("lobby.noRoomsTitle")} — {t("lobby.noRoomsBody")}
+        ) : rooms.filter((r) => !r.archived).length === 0 ? (
+          <p className="text-[8px] lg:text-[9px] opacity-50 py-2 italic">
+            No rooms yet — create one below.
           </p>
         ) : (
-          <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-            {rooms.map((r) => {
-              const isActive = r.status !== "finished";
-              return (
-                <div
-                  key={r.id}
-                  className={`pixel-border-sm rounded px-2 py-1.5 flex items-center gap-1 text-[9px] lg:text-[10px] ${
-                    isActive ? "bg-cream" : "bg-white opacity-75"
-                  }`}
-                >
-                  <button
-                    onClick={() => onRejoin(r.id, r.room_code)}
-                    className="flex-1 flex items-center gap-2 text-left hover:opacity-80"
-                  >
-                    <span className="font-bold tracking-[0.15em]" style={{ color: "var(--pink-dark)" }}>
-                      {r.room_code}
-                    </span>
-                    <span className="opacity-70 truncate flex-1">
-                      {r.player1_name}
-                      {r.player2_name ? ` & ${r.player2_name}` : ` ${t("lobby.waiting")}`}
-                    </span>
-                    <span className="opacity-60 text-[7px] lg:text-[9px]">
-                      {isActive ? t("lobby.resume") : `${r.total_score ?? 0}♥`}
-                    </span>
-                  </button>
-                  <button
-                    onClick={async () => {
-                      if (!window.confirm(`Delete room ${r.room_code}? This can't be undone.`)) return;
-                      await supabase.from("game_rooms").delete().eq("id", r.id);
-                      setRooms((prev) => prev.filter((x) => x.id !== r.id));
-                    }}
-                    title={t("lobby.deleteRoom")}
-                    className="opacity-40 hover:opacity-100 hover:text-coral px-1"
-                  >
-                    🗑
-                  </button>
-                </div>
-              );
-            })}
+          <div className="flex flex-col justify-evenly gap-2 lg:flex-1">
+            {rooms.filter((r) => !r.archived).slice(0, 3).map((r, i) => (
+              <RoomCard
+                key={r.id}
+                room={r}
+                onRejoin={() => onRejoin(r.id, r.room_code)}
+                onDelete={async () => {
+                  if (!window.confirm(`Delete room ${r.room_code}? This can't be undone.`)) return;
+                  await supabase.from("game_rooms").delete().eq("id", r.id);
+                  setRooms((prev) => prev.filter((x) => x.id !== r.id));
+                }}
+                pulse={i === 0 && r.status !== "finished"}
+              />
+            ))}
           </div>
         )}
       </div>
@@ -516,6 +567,32 @@ export default function LobbyScreen({
           onGiftSent={() => setSocialTick((v) => v + 1)}
         />
       )}
+
+      {viewAllOpen && (
+        <ViewAllRoomsModal
+          rooms={rooms}
+          onClose={() => setViewAllOpen(false)}
+          onRejoin={(id, code) => {
+            setViewAllOpen(false);
+            onRejoin(id, code);
+          }}
+          onDelete={async (id, code) => {
+            if (!window.confirm(`Delete room ${code}? This can't be undone.`)) return;
+            await supabase.from("game_rooms").delete().eq("id", id);
+            setRooms((prev) => prev.filter((x) => x.id !== id));
+          }}
+          onUnarchive={async (id) => {
+            const nowIso = new Date().toISOString();
+            await supabase
+              .from("game_rooms")
+              .update({ archived: false, last_active_at: nowIso })
+              .eq("id", id);
+            setRooms((prev) =>
+              prev.map((r) => (r.id === id ? { ...r, archived: false, last_active_at: nowIso } : r)),
+            );
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -562,6 +639,218 @@ function NameField({
       autoFocus={editing}
       className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream focus:outline-none focus:border-pink"
     />
+  );
+}
+
+// Status mapping: room.status from the DB is somewhat granular
+// (customizing/playing/selecting_topics/finished/waiting). Collapse it
+// to the three buckets the UI cares about.
+function statusBucket(raw: string): "waiting" | "in_progress" | "finished" {
+  if (raw === "finished") return "finished";
+  if (raw === "waiting") return "waiting";
+  return "in_progress";
+}
+
+function StatusBadge({ status, pulse }: { status: "waiting" | "in_progress" | "finished"; pulse?: boolean }) {
+  const cfg = {
+    waiting:     { label: "waiting",     bg: "bg-yellow-200", fg: "text-yellow-800",  dot: "bg-yellow-500" },
+    in_progress: { label: "in progress", bg: "bg-pink-light", fg: "text-pink-dark",   dot: "bg-pink"        },
+    finished:    { label: "finished",    bg: "bg-gray-200",   fg: "text-gray-600",    dot: "bg-gray-400"    },
+  }[status];
+  return (
+    <span className={`inline-flex items-center gap-1 ${cfg.bg} ${cfg.fg} rounded px-1.5 py-0.5 text-[7px] lg:text-[8px] tracking-wide`}>
+      <span className={`inline-block w-1.5 h-1.5 rounded-full ${cfg.dot} ${pulse ? "animate-pulse" : ""}`} />
+      {cfg.label}
+    </span>
+  );
+}
+
+// Single room row used both in the lobby panel (top 3) and inside the
+// "view all" modal. Pink left accent + status badge + resume CTA.
+// When `archived`, the row is muted, the resume button is replaced by
+// "↺ unarchive", and the "expires soon" pill is suppressed.
+function RoomCard({
+  room,
+  onRejoin,
+  onDelete,
+  onUnarchive,
+  pulse,
+  archived,
+}: {
+  room: RoomRow;
+  onRejoin: () => void;
+  onDelete: () => void | Promise<void>;
+  onUnarchive?: () => void | Promise<void>;
+  pulse?: boolean;
+  archived?: boolean;
+}) {
+  const bucket = statusBucket(room.status);
+  const playerLine =
+    room.player2_name
+      ? `${room.player1_name} & ${room.player2_name}`
+      : `${room.player1_name} · alone`;
+  const elevated = !archived && bucket !== "finished";
+  const expiringSoon = !archived && isExpiringSoon(room.last_active_at);
+  return (
+    <div
+      className={`relative pixel-border-sm rounded pl-3 pr-2 py-2 flex items-center gap-2 text-[9px] lg:text-[10px] ${
+        archived ? "bg-gray-100 opacity-60" : elevated ? "bg-cream" : "bg-white opacity-80"
+      }`}
+      style={{ borderLeft: `3px solid ${archived ? "#9ca3af" : "var(--pink-dark)"}` }}
+    >
+      <button
+        onClick={archived ? undefined : onRejoin}
+        disabled={archived}
+        className={`flex-1 flex items-center gap-2 text-left min-w-0 ${archived ? "cursor-default" : "hover:opacity-80"}`}
+      >
+        <span
+          className="font-bold tracking-[0.15em] shrink-0"
+          style={{ color: archived ? "#6b7280" : "var(--pink-dark)" }}
+        >
+          {room.room_code}
+        </span>
+        <span className="opacity-70 truncate flex-1 min-w-0">{playerLine}</span>
+        {expiringSoon && (
+          <span className="text-amber-600 text-[7px] lg:text-[8px] tracking-wide shrink-0">
+            expires soon
+          </span>
+        )}
+        <StatusBadge status={bucket} pulse={pulse && !archived} />
+      </button>
+      {archived ? (
+        onUnarchive && (
+          <button
+            onClick={onUnarchive}
+            className="pixel-border-sm bg-cream rounded px-2 py-1 text-[8px] lg:text-[9px] hover:opacity-80 shrink-0"
+            title="Unarchive"
+          >
+            ↺ unarchive
+          </button>
+        )
+      ) : (
+        <button
+          onClick={onRejoin}
+          className="pixel-border-sm bg-pink text-white rounded px-2 py-1 text-[8px] lg:text-[9px] hover:opacity-90 shrink-0"
+          title="Resume"
+        >
+          ▶ resume
+        </button>
+      )}
+      <button
+        onClick={onDelete}
+        title="Delete room"
+        className="opacity-30 hover:opacity-100 hover:text-coral text-[10px] shrink-0"
+      >
+        🗑
+      </button>
+    </div>
+  );
+}
+
+// Paginated list of all the user's rooms. Active rooms paginate at
+// 10/page; the collapsible "Archived" section sits below and shows
+// muted rows with an Unarchive affordance.
+function ViewAllRoomsModal({
+  rooms,
+  onClose,
+  onRejoin,
+  onDelete,
+  onUnarchive,
+}: {
+  rooms: RoomRow[];
+  onClose: () => void;
+  onRejoin: (id: string, code: string) => void;
+  onDelete: (id: string, code: string) => void | Promise<void>;
+  onUnarchive: (id: string) => void | Promise<void>;
+}) {
+  const PAGE_SIZE = 10;
+  const active = rooms.filter((r) => !r.archived);
+  const archived = rooms.filter((r) => r.archived);
+  const [page, setPage] = useState(0);
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const totalPages = Math.max(1, Math.ceil(active.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const slice = active.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
+      onClick={onClose}
+    >
+      <div
+        className="pixel-border bg-white/95 rounded-lg p-4 w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-2"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <p className="text-[10px] lg:text-[11px] font-bold tracking-wide" style={{ color: "var(--pink-dark)" }}>
+            ALL ROOMS ({active.length}{archived.length > 0 ? ` · ${archived.length} archived` : ""})
+          </p>
+          <button onClick={onClose} className="opacity-60 hover:opacity-100 text-[12px]" title="Close">
+            ✕
+          </button>
+        </div>
+        <div className="space-y-2">
+          {slice.length === 0 && (
+            <p className="text-[9px] opacity-60 italic py-2 text-center">No active rooms.</p>
+          )}
+          {slice.map((r) => (
+            <RoomCard
+              key={r.id}
+              room={r}
+              onRejoin={() => onRejoin(r.id, r.room_code)}
+              onDelete={() => onDelete(r.id, r.room_code)}
+            />
+          ))}
+        </div>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between pt-2 text-[9px]">
+            <button
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={safePage === 0}
+              className="pixel-border-sm bg-cream rounded px-2 py-1 disabled:opacity-40"
+            >
+              ← prev
+            </button>
+            <span className="opacity-60 tabular-nums">
+              {safePage + 1} / {totalPages}
+            </span>
+            <button
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              disabled={safePage === totalPages - 1}
+              className="pixel-border-sm bg-cream rounded px-2 py-1 disabled:opacity-40"
+            >
+              next →
+            </button>
+          </div>
+        )}
+
+        {archived.length > 0 && (
+          <div className="pt-3 border-t border-pink-light/40">
+            <button
+              onClick={() => setArchivedOpen((v) => !v)}
+              className="w-full text-left text-[9px] lg:text-[10px] opacity-60 hover:opacity-100 flex items-center justify-between"
+            >
+              <span>📦 Archived ({archived.length})</span>
+              <span>{archivedOpen ? "▾" : "▸"}</span>
+            </button>
+            {archivedOpen && (
+              <div className="space-y-2 mt-2">
+                {archived.map((r) => (
+                  <RoomCard
+                    key={r.id}
+                    room={r}
+                    archived
+                    onRejoin={() => {}}
+                    onDelete={() => onDelete(r.id, r.room_code)}
+                    onUnarchive={() => onUnarchive(r.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

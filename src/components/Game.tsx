@@ -2143,6 +2143,14 @@ export default function Game() {
           onCreate={createRoom}
           onJoinClick={() => { setError(""); setStatus("joining"); }}
           onRejoin={async (id, code) => {
+            // Touch last_active_at on resume — counts as activity that
+            // resets the 3-day archive timer. Also flips archived=false
+            // so a previously archived room comes back to the active list.
+            const nowIso = new Date().toISOString();
+            await supabase
+              .from("game_rooms")
+              .update({ last_active_at: nowIso, archived: false })
+              .eq("id", id);
             const { data: existing } = await supabase
               .from("game_rooms")
               .select("*")
