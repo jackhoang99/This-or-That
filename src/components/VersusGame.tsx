@@ -197,8 +197,12 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     })();
   }, [isHost, allReady, hasAllPlayers, room.status, room.id, topicsDraft]);
 
-  // Run the local countdown when status flips to "countdown". Only the
-  // host advances status to "playing" at zero so we don't race.
+  // Run the local countdown when status flips to "countdown". Any
+  // client can advance the status to "playing" once the counter hits
+  // zero — the `.eq("status", "countdown")` guard makes the write
+  // idempotent so whichever client fires first wins and the rest are
+  // no-ops. This prevents getting stuck at 0 when the host's tab is
+  // backgrounded and its timers stall.
   useEffect(() => {
     if (room.status !== "countdown") {
       setCountdown(null);
@@ -206,22 +210,26 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     }
     setCountdown(COUNTDOWN_FROM);
     const startedAt = Date.now();
-    const interval = setInterval(() => {
+    let advanced = false;
+    const interval = setInterval(async () => {
       const elapsed = Math.floor((Date.now() - startedAt) / 1000);
       const remaining = COUNTDOWN_FROM - elapsed;
       setCountdown(Math.max(0, remaining));
-      if (remaining <= 0) {
+      if (remaining <= 0 && !advanced) {
+        advanced = true;
         clearInterval(interval);
-        if (isHost) {
-          supabase
-            .from("game_rooms")
-            .update({ status: "playing", round_started_at: new Date().toISOString() })
-            .eq("id", room.id);
+        const { error } = await supabase
+          .from("game_rooms")
+          .update({ status: "playing", round_started_at: new Date().toISOString() })
+          .eq("id", room.id)
+          .eq("status", "countdown");
+        if (error) {
+          console.error("[versus] countdown → playing failed", error);
         }
       }
     }, 200);
     return () => clearInterval(interval);
-  }, [room.status, isHost, room.id]);
+  }, [room.status, room.id]);
 
   // Current question + per-player answers for this round.
   const qIdx = room.current_question ?? 0;
