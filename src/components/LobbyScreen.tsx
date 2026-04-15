@@ -261,10 +261,13 @@ export default function LobbyScreen({
           card visually balances the stacked rooms-list + create card
           on the right. lg:items-stretch keeps both columns equal in
           height for a symmetric layout. */}
-      <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-4 lg:items-start">
-      {/* YOUR ROOM card (full PixelRoom preview) */}
+      <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-4 lg:items-stretch">
+      {/* YOUR ROOM card (full PixelRoom preview). On desktop the card
+          stretches to match the right column's height (items-stretch)
+          and the inner content is vertically centered + scaled up so
+          the room fills the available space instead of hugging the top. */}
       {profile && (
-        <div className="pixel-border bg-white/90 rounded-lg p-3 space-y-2">
+        <div className="pixel-border bg-white/90 rounded-lg p-3 space-y-2 lg:flex lg:flex-col lg:h-full">
           <div className="flex items-center justify-between">
             <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">YOUR ROOM</p>
             <div className="flex items-center gap-2">
@@ -279,7 +282,8 @@ export default function LobbyScreen({
             </div>
           </div>
           <hr className="border-0 border-t border-pink-light/50" />
-          <div className="pointer-events-none relative">
+          <div className="pointer-events-none lg:flex-1 lg:flex lg:items-center lg:justify-center">
+          <div className="relative lg:scale-[1.25] lg:origin-center">
             <PixelRoom
               themeId={profile.room_theme}
               petId={profile.pet}
@@ -309,6 +313,7 @@ export default function LobbyScreen({
                 <FurnitureSprite itemId={it.item_id} size={48} />
               </div>
             ))}
+          </div>
           </div>
           <button
             onClick={onOpenStore}

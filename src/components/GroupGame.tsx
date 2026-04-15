@@ -383,7 +383,10 @@ function GroupRound({
     const t = setTimeout(async () => {
       const next = qIdx + 1;
       if (next >= TOTAL_ROUNDS) {
-        await supabase.from("game_rooms").update({ status: "finished" }).eq("id", room.id);
+        await supabase
+          .from("game_rooms")
+          .update({ status: "finished", archived: true })
+          .eq("id", room.id);
       } else {
         // Reset per-round state but keep cumulative scores.
         const nextState: GroupRoundState = { scores: state.scores ?? {} };

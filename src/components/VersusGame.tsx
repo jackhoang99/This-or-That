@@ -253,6 +253,12 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       },
       { onConflict: "room_id,question_id,player_number" },
     );
+    // Touch — answer submission is a "live" activity event.
+    supabase
+      .from("game_rooms")
+      .update({ last_active_at: new Date().toISOString() })
+      .eq("id", room.id)
+      .then();
   };
 
   // 30-second auto-submit guard. Anchored on round_started_at so all
@@ -318,7 +324,13 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     const t = setTimeout(async () => {
       const nextIdx = qIdx + 1;
       if (nextIdx >= TOTAL_ROUNDS) {
-        await supabase.from("game_rooms").update({ status: "finished" }).eq("id", room.id);
+        // Versus rooms have no return-to-play surface — archive on
+        // finish so they drop out of the active YOUR ROOMS list and
+        // appear only under "View all" → Archived.
+        await supabase
+          .from("game_rooms")
+          .update({ status: "finished", archived: true })
+          .eq("id", room.id);
       } else {
         // Reset answers for the next round? No — we keyed by question_id,
         // so old rows naturally don't collide. Just advance + restart timer.

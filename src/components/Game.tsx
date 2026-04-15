@@ -1486,6 +1486,16 @@ export default function Game() {
         answer,
       });
 
+      if (!insertErr) {
+        // Touch the room so the 3-day archive timer resets on activity.
+        // Fire-and-forget — failure here is non-fatal for gameplay.
+        supabase
+          .from("game_rooms")
+          .update({ last_active_at: new Date().toISOString() })
+          .eq("id", room!.id)
+          .then();
+      }
+
       if (insertErr) {
         setMyAnswer(null);
         setError("Failed to submit answer. Try again!");
