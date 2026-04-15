@@ -415,10 +415,10 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
   // covers each client's own answer — if a player's tab is closed/
   // backgrounded the round would stall. This runs on every ONLINE
   // client after a 1s grace past the normal deadline: whoever's
-  // awake upserts null answers for any slot that still hasn't
-  // submitted. Idempotent via the existing answers upsert onConflict,
-  // so a race between multiple clients just overwrites with identical
-  // null — safe.
+  // awake reads the live answers table, then upserts null for any
+  // slot still missing. Reading fresh from the DB at fire time (not
+  // the stale closure-captured submittedSet) prevents overwriting a
+  // legitimate late answer that landed while we were waiting.
   useEffect(() => {
     if (isSpectator) return;
     if (room.status !== "playing" || !currentQ) return;
@@ -431,10 +431,20 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     // submission (from the per-client effect) lands before we blanket.
     const deadline = startedAtMs + ANSWER_TIMEOUT_MS + 1000;
     const remaining = Math.max(0, deadline - Date.now());
+    const qId = currentQ.id;
     const t = setTimeout(async () => {
+      // Re-read answers table RIGHT NOW — closure-captured
+      // submittedSet may be stale if someone submitted between
+      // effect-run and this fire.
+      const { data: fresh } = await supabase
+        .from("answers")
+        .select("player_number, answer")
+        .eq("room_id", room.id)
+        .eq("question_id", qId);
+      const submittedNow = new Set<number>((fresh ?? []).map((r) => r.player_number as number));
       const missing: Array<1 | 2 | 3 | 4> = [];
       for (const n of [1, 2, 3, 4] as const) {
-        if (!submittedSet.has(n)) missing.push(n);
+        if (!submittedNow.has(n)) missing.push(n);
       }
       if (missing.length === 0) return;
       await Promise.all(
@@ -442,7 +452,7 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
           supabase.from("answers").upsert(
             {
               room_id: room.id,
-              question_id: currentQ.id,
+              question_id: qId,
               player_number: pn,
               answer: null,
             },
@@ -480,12 +490,12 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
   }, [isSpectator, allFour, room.status, room.id, isChallengeRound]);
 
   // Challenge-round completion: whichever couple wrote completed_X
-  // first wins the round. Host detects this via realtime updates to
-  // challenge_state, then writes scoring + transitions to "revealing"
-  // (so the reveal banner fires, same as AB). Idempotent guarded by
-  // the alreadyLogged check on versus_rounds.
+  // first wins the round. Any online client detects this via realtime
+  // updates to challenge_state, then writes scoring + transitions to
+  // "revealing". Idempotent via the alreadyLogged + .eq status guards
+  // so concurrent writes from multiple clients are safe.
   useEffect(() => {
-    if (!isHost) return;
+    if (isSpectator) return;
     if (room.status !== "playing") return;
     if (!isChallengeRound) return;
     const cs = room.challenge_state ?? {};
@@ -577,7 +587,11 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       sfx.miss();
     }
 
-    if (!isHost) return;
+    // Any online client writes the round log — idempotent because of
+    // the alreadyLogged guard below. Previously host-gated, which
+    // caused silent correctness loss when the host's tab was
+    // backgrounded (round advanced but versus_rounds stayed empty).
+    if (isSpectator) return;
     const alreadyLogged = (room.versus_rounds ?? []).some((r) => r.questionIndex === qIdx);
     if (alreadyLogged) return;
     const points = pointsForRound(qIdx);
@@ -664,11 +678,11 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
   }, [isSpectator, room.status, qIdx, room.id, room.challenge_pool]);
 
   // Challenge-round timeout: if neither couple completes within
-  // CHALLENGE_TIMEOUT_MS, the host force-advances with a "timeout"
-  // winner. Anchored on round_started_at so all clients agree on the
-  // deadline regardless of subscribe timing.
+  // CHALLENGE_TIMEOUT_MS, force-advance with a "timeout" winner.
+  // Any online client fires this (previously host-only), guarded by
+  // the alreadyLogged check so concurrent firings are idempotent.
   useEffect(() => {
-    if (!isHost) return;
+    if (isSpectator) return;
     if (room.status !== "playing") return;
     if (!isChallengeRound) return;
     const startedAtMs = room.round_started_at ? new Date(room.round_started_at).getTime() : Date.now();
