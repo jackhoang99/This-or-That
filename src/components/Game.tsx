@@ -461,6 +461,119 @@ export default function Game() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authUser]);
 
+  // Mirror the active classic room's current-player slot back to
+  // user_profiles. The in-game Store (🏪 top-left during play) writes
+  // to game_rooms.player{N}_*, which would otherwise never reach the
+  // authoritative user_profiles row — stars spent / fashion swapped
+  // in-game would reset next login.
+  useEffect(() => {
+    if (!authUser || !room || !profile) return;
+    const isClassic = !room.mode || room.mode === "couple" || room.mode === "friends";
+    if (!isClassic) return;
+    if (playerNumber !== 1 && playerNumber !== 2) return;
+    const prefix = playerNumber === 1 ? "player1" : "player2";
+    const r = room as unknown as Record<string, unknown>;
+    const target = {
+      gender: (r[`${prefix}_gender`] as "male" | "female" | undefined) ?? profile.gender,
+      hair: (r[`${prefix}_hair`] as number | undefined) ?? profile.hair,
+      shirt: (r[`${prefix}_shirt`] as number | undefined) ?? profile.shirt,
+      pants: (r[`${prefix}_pants`] as number | undefined) ?? profile.pants,
+      hat: (r[`${prefix}_hat`] as number | undefined) ?? profile.hat,
+      pet: (r[`${prefix}_pet`] as string | undefined) ?? profile.pet,
+      room_theme: (r[`${prefix}_room`] as string | undefined) ?? profile.room_theme,
+      hidden_decor: (r[`${prefix}_hidden_decor`] as string[] | undefined) ?? profile.hidden_decor,
+      owned_fashion: (r[`${prefix}_owned_fashion`] as string[] | undefined) ?? profile.owned_fashion,
+      stars: (room.stars as number | undefined) ?? profile.stars,
+    };
+    const drifted =
+      target.gender !== profile.gender ||
+      target.hair !== profile.hair ||
+      target.shirt !== profile.shirt ||
+      target.pants !== profile.pants ||
+      target.hat !== profile.hat ||
+      target.pet !== profile.pet ||
+      target.room_theme !== profile.room_theme ||
+      target.stars !== profile.stars ||
+      JSON.stringify(target.hidden_decor) !== JSON.stringify(profile.hidden_decor) ||
+      JSON.stringify(target.owned_fashion) !== JSON.stringify(profile.owned_fashion);
+    if (!drifted) return;
+    setProfile((prev) => (prev ? { ...prev, ...target } : prev));
+    supabase
+      .from("user_profiles")
+      .update(target)
+      .eq("user_id", authUser.id)
+      .then();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    authUser,
+    playerNumber,
+    room?.mode,
+    room?.stars,
+    room?.player1_gender,
+    room?.player1_hair,
+    room?.player1_shirt,
+    room?.player1_pants,
+    room?.player1_hat,
+    room?.player1_pet,
+    room?.player1_room,
+    room?.player1_hidden_decor,
+    room?.player1_owned_fashion,
+    room?.player2_gender,
+    room?.player2_hair,
+    room?.player2_shirt,
+    room?.player2_pants,
+    room?.player2_hat,
+    room?.player2_pet,
+    room?.player2_room,
+    room?.player2_hidden_decor,
+    room?.player2_owned_fashion,
+  ]);
+
+  // Mirror personalRoom fashion/theme changes back to user_profiles.
+  // The Store writes to game_rooms (personal), but the lobby preview
+  // reads from user_profiles. Without this sync the two diverge — you
+  // see the new outfit in the Store but the old one in the lobby card.
+  useEffect(() => {
+    if (!authUser || !personalRoom || !profile) return;
+    const target = {
+      gender: (personalRoom.player1_gender ?? profile.gender) as "male" | "female",
+      hair: personalRoom.player1_hair ?? profile.hair,
+      shirt: personalRoom.player1_shirt ?? profile.shirt,
+      pants: personalRoom.player1_pants ?? profile.pants,
+      hat: personalRoom.player1_hat ?? profile.hat,
+      pet: personalRoom.player1_pet ?? profile.pet,
+      room_theme: personalRoom.player1_room ?? profile.room_theme,
+      hidden_decor: personalRoom.player1_hidden_decor ?? profile.hidden_decor,
+    };
+    const drifted =
+      target.gender !== profile.gender ||
+      target.hair !== profile.hair ||
+      target.shirt !== profile.shirt ||
+      target.pants !== profile.pants ||
+      target.hat !== profile.hat ||
+      target.pet !== profile.pet ||
+      target.room_theme !== profile.room_theme ||
+      JSON.stringify(target.hidden_decor) !== JSON.stringify(profile.hidden_decor);
+    if (!drifted) return;
+    setProfile((prev) => (prev ? { ...prev, ...target } : prev));
+    supabase
+      .from("user_profiles")
+      .update(target)
+      .eq("user_id", authUser.id)
+      .then();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    authUser,
+    personalRoom?.player1_gender,
+    personalRoom?.player1_hair,
+    personalRoom?.player1_shirt,
+    personalRoom?.player1_pants,
+    personalRoom?.player1_hat,
+    personalRoom?.player1_pet,
+    personalRoom?.player1_room,
+    personalRoom?.player1_hidden_decor,
+  ]);
+
   // Route signed-in users to the lobby (or onboarding, first time) when
   // they land on the plain "home" screen with no saved room session.
   useEffect(() => {
@@ -797,6 +910,24 @@ export default function Game() {
     })();
   }, [status, playerNumber, room]);
 
+  // Rescue effect for classic rooms: once both partners are present,
+  // flip both ready flags to true. Fashion + theme now live in the
+  // Store, so there's no mid-flow picker for the user to toggle ready
+  // themselves. Host-only write guards against races. Also saves
+  // legacy rooms that predate the auto-ready insert change.
+  useEffect(() => {
+    if (status !== "customizing" || !room || playerNumber !== 1) return;
+    const isClassic = !room.mode || room.mode === "couple" || room.mode === "friends";
+    if (!isClassic) return;
+    if (!room.player1_name || !room.player2_name) return;
+    if (room.player1_ready && room.player2_ready) return;
+    supabase
+      .from("game_rooms")
+      .update({ player1_ready: true, player2_ready: true })
+      .eq("id", room.id)
+      .then();
+  }, [status, playerNumber, room]);
+
   // Each signed-in player appends this game's question / challenge ids
   // to their own user_profile so they never see them again in any
   // future room (and their partner, if also signed in, skips them too).
@@ -1119,6 +1250,27 @@ export default function Game() {
       host_user_id: authUser?.id ?? null,
     };
     if (challengeToken) insertPayload.challenge_token = challengeToken;
+    // Seed the game room's avatar + theme from the user's saved
+    // profile so the in-game character matches what they customized
+    // in the Store. Previously these stayed at defaults and drifted.
+    if (profile) {
+      insertPayload.player1_gender = profile.gender;
+      insertPayload.player1_hair = profile.hair;
+      insertPayload.player1_shirt = profile.shirt;
+      insertPayload.player1_pants = profile.pants;
+      insertPayload.player1_hat = profile.hat;
+      insertPayload.player1_pet = profile.pet;
+      insertPayload.player1_room = profile.room_theme;
+      insertPayload.player1_hidden_decor = profile.hidden_decor ?? [];
+      insertPayload.player1_owned_fashion = profile.owned_fashion ?? [];
+    }
+    // Classic rooms skip the in-game customize screen (the Store is
+    // the canonical place for fashion + theme changes). Pre-mark the
+    // host ready so the existing "both ready → selecting_topics"
+    // effect auto-advances as soon as the partner joins.
+    if (roomKind === "classic") {
+      insertPayload.player1_ready = true;
+    }
     // Group mode seeds the host into group_players so the roster is
     // populated from t=0 instead of waiting for the first realtime tick.
     if (roomKind === "group") {
@@ -1233,17 +1385,33 @@ export default function Game() {
       return;
     }
 
+    // Seed partner's avatar from their saved profile so the in-game
+    // character matches the Store. Both players are auto-marked ready
+    // for classic — the "both ready → selecting_topics" effect will
+    // immediately advance, skipping the old in-game customize screen.
+    const joinPayload: Record<string, unknown> = {
+      player2_name: name,
+      status: "customizing",
+      player1_ready: true,
+      player2_ready: true,
+      // Stash the joiner's auth id so we can look up their played
+      // question/challenge history when the couple starts a game.
+      joiner_user_id: authUser?.id ?? null,
+    };
+    if (profile) {
+      joinPayload.player2_gender = profile.gender;
+      joinPayload.player2_hair = profile.hair;
+      joinPayload.player2_shirt = profile.shirt;
+      joinPayload.player2_pants = profile.pants;
+      joinPayload.player2_hat = profile.hat;
+      joinPayload.player2_pet = profile.pet;
+      joinPayload.player2_room = profile.room_theme;
+      joinPayload.player2_hidden_decor = profile.hidden_decor ?? [];
+      joinPayload.player2_owned_fashion = profile.owned_fashion ?? [];
+    }
     const { data, error: err } = await supabase
       .from("game_rooms")
-      .update({
-        player2_name: name,
-        status: "customizing",
-        player1_ready: false,
-        player2_ready: false,
-        // Stash the joiner's auth id so we can look up their played
-        // question/challenge history when the couple starts a game.
-        joiner_user_id: authUser?.id ?? null,
-      })
+      .update(joinPayload)
       .eq("id", existingRoom.id)
       .is("player2_name", null)
       .select()
@@ -2542,8 +2710,62 @@ export default function Game() {
         </div>
       )}
 
-      {/* CUSTOMIZING (Scene 2) */}
-      {status === "customizing" && room && (() => {
+      {/* CUSTOMIZING (Scene 2) — for classic rooms the big tabbed
+          picker below is retired. Fashion + theme now live exclusively
+          in the Store (🏪 top-left); the game room's avatar is seeded
+          from user_profiles on create/join. Render a compact waiting
+          card for classic that auto-advances as soon as the partner
+          joins (both are pre-marked ready). The original picker UI
+          stays for any legacy rows / non-classic modes. */}
+      {status === "customizing" && room && (room.mode === "couple" || room.mode === "friends" || !room.mode) && (
+        <div className="w-full max-w-md mx-auto space-y-3 z-10">
+          <div className="pixel-border bg-white/90 rounded-lg p-5 text-center space-y-3">
+            <p className="text-[10px] lg:text-xs" style={{ color: "var(--pink-dark)" }}>
+              {room.player2_name
+                ? `Starting game with ${room.player2_name}…`
+                : "Share your code — the game starts as soon as they join."}
+            </p>
+            {!room.player2_name && (
+              <button
+                onClick={async () => {
+                  try {
+                    if (navigator.share) {
+                      const url = `${window.location.origin}?code=${roomCode}`;
+                      await navigator.share({
+                        title: "Join my Soulbond game",
+                        text: `Join my room with code ${roomCode}`,
+                        url,
+                      });
+                      return;
+                    }
+                  } catch {}
+                  try {
+                    await navigator.clipboard.writeText(roomCode);
+                    setAchievementToast(`📋 Code "${roomCode}" copied to clipboard!`);
+                    setTimeout(() => setAchievementToast(null), 2200);
+                  } catch {}
+                }}
+                className="w-full pixel-border-sm bg-yellow/30 rounded py-3 px-4 text-xl tracking-[0.4em] font-bold hover:bg-yellow/50 transition"
+                style={{ color: "var(--pink-dark)" }}
+                title="Tap to share / copy"
+              >
+                {roomCode}
+              </button>
+            )}
+            <div className="flex justify-center gap-1">
+              <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
+              <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
+              <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
+            </div>
+            <p className="text-[8px] opacity-60">
+              ✨ Fashion & theme live in the 🏪 Store — tap the top-left icon anytime.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* CUSTOMIZING (Scene 2) — legacy picker for non-classic modes. */}
+      {status === "customizing" && room && !(room.mode === "couple" || room.mode === "friends" || !room.mode) && (() => {
         // Helpers to read each player's customization with sensible defaults
         const p1Gender = (room.player1_gender ?? "male") as "male" | "female";
         const p2Gender = (room.player2_gender ?? "female") as "male" | "female";
@@ -2574,7 +2796,7 @@ export default function Game() {
           <div className="w-full max-w-md lg:max-w-3xl space-y-3 z-10">
             <div className="text-center">
               <p className="text-[9px] lg:text-xs" style={{ color: "var(--pink-dark)" }}>
-                {(room?.mode ?? mode) === "friends" ? t("custom.squadUp") : t("custom.connecting")}
+                {((room?.mode ?? mode) as string) === "friends" ? t("custom.squadUp") : t("custom.connecting")}
               </p>
               <p className="text-[7px] lg:text-[10px] opacity-60 mt-0.5">
                 {t("custom.mixMatch")}

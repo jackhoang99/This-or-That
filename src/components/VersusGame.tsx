@@ -23,6 +23,12 @@ import Confetti from "./Confetti";
 import SpectatorView from "./SpectatorView";
 import ReactionBar from "./ReactionBar";
 import SpriteAvatar from "./SpriteAvatar";
+import sfx from "@/lib/sfx";
+
+// Double-points rounds — a versus-only strategic twist. Classic rounds
+// count for 1 point per couple; these rounds count for 2. Picked at
+// fixed indexes (3 and 6) so players can plan around them.
+const DOUBLE_POINTS_ROUNDS = new Set<number>([2, 5]); // 0-indexed
 
 export type PlayerSlot = 1 | 2 | 3 | 4;
 
@@ -208,27 +214,46 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       setCountdown(null);
       return;
     }
+    console.log("[versus] countdown started, room.id=", room.id);
     setCountdown(COUNTDOWN_FROM);
     const startedAt = Date.now();
     let advanced = false;
-    const interval = setInterval(async () => {
+    const tryAdvance = async (source: string) => {
+      if (advanced) return;
+      advanced = true;
+      console.log("[versus] advancing countdown → playing via", source);
+      const { data, error } = await supabase
+        .from("game_rooms")
+        .update({ status: "playing", round_started_at: new Date().toISOString() })
+        .eq("id", room.id)
+        .eq("status", "countdown")
+        .select();
+      if (error) {
+        console.error("[versus] countdown update failed", error);
+        advanced = false; // allow retry
+      } else {
+        console.log("[versus] countdown update result rows=", data?.length, data);
+      }
+    };
+    const interval = setInterval(() => {
       const elapsed = Math.floor((Date.now() - startedAt) / 1000);
       const remaining = COUNTDOWN_FROM - elapsed;
       setCountdown(Math.max(0, remaining));
-      if (remaining <= 0 && !advanced) {
-        advanced = true;
+      if (remaining <= 0) {
         clearInterval(interval);
-        const { error } = await supabase
-          .from("game_rooms")
-          .update({ status: "playing", round_started_at: new Date().toISOString() })
-          .eq("id", room.id)
-          .eq("status", "countdown");
-        if (error) {
-          console.error("[versus] countdown → playing failed", error);
-        }
+        tryAdvance("interval");
       }
     }, 200);
-    return () => clearInterval(interval);
+    // Safety fallback: if we're still stuck in countdown 5s after
+    // starting, force another advance attempt. Covers the case where
+    // the interval's write was dropped or the host tab was backgrounded.
+    const safety = setTimeout(() => {
+      tryAdvance("safety-5s");
+    }, 5000);
+    return () => {
+      clearInterval(interval);
+      clearTimeout(safety);
+    };
   }, [room.status, room.id]);
 
   // Current question + per-player answers for this round.
@@ -295,6 +320,8 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
   }, [isHost, allFour, room.status, room.id]);
 
   // Reveal: compute winner once, then host writes back the score + log.
+  // Double-points rounds (indexes in DOUBLE_POINTS_ROUNDS) award 2
+  // points to the winning couple instead of 1. Tie rounds award 0.
   useEffect(() => {
     if (room.status !== "revealing" || !currentQ) return;
     const a1 = roundAnswers.get(1);
@@ -306,15 +333,23 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     const winner: "A" | "B" | "tie" = matchesA > matchesB ? "A" : matchesB > matchesA ? "B" : "tie";
     setRevealBanner(winner);
 
+    // Audio feedback for my couple's outcome. Match sound if my couple
+    // won or tied with a match; miss if my couple lost or missed.
+    const myCouple = myPlayerNumber != null && myPlayerNumber <= 2 ? "A" : "B";
+    const myMatches = myCouple === "A" ? matchesA : matchesB;
+    if (myMatches > 0) sfx.match();
+    else sfx.miss();
+
     if (!isHost) return;
     // Host writes the scores + round log exactly once per round. Guard
     // against double-write by checking versus_rounds length.
     const alreadyLogged = (room.versus_rounds ?? []).some((r) => r.questionIndex === qIdx);
     if (alreadyLogged) return;
+    const multiplier = DOUBLE_POINTS_ROUNDS.has(qIdx) ? 2 : 1;
     const score = room.versus_score ?? { coupleA: 0, coupleB: 0 };
     const nextScore = {
-      coupleA: score.coupleA + (winner === "A" ? 1 : 0),
-      coupleB: score.coupleB + (winner === "B" ? 1 : 0),
+      coupleA: score.coupleA + (winner === "A" ? multiplier : 0),
+      coupleB: score.coupleB + (winner === "B" ? multiplier : 0),
     };
     const nextRounds = [...(room.versus_rounds ?? []), { questionIndex: qIdx, winner, matchesA, matchesB }];
     supabase
@@ -427,9 +462,14 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
 
       {currentQ && (
         <div className="pixel-border bg-white/95 rounded-lg p-4 text-center space-y-3">
-          <p className="text-[10px] lg:text-xs">
-            {fillOptionNames(currentQ.question, room.player1_name, room.player2_name)}
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] lg:text-xs flex-1">
+              {fillOptionNames(currentQ.question, room.player1_name, room.player2_name)}
+            </p>
+            {room.status === "playing" && (
+              <AnswerTimer roundStartedAt={room.round_started_at} />
+            )}
+          </div>
           {room.status === "playing" && myPlayerNumber && myAnswer == null && (
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -465,6 +505,7 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
 
 function VersusHeader({ room, qIdx }: { room: VersusRoom; qIdx: number }) {
   const score = room.versus_score ?? { coupleA: 0, coupleB: 0 };
+  const doublePoints = DOUBLE_POINTS_ROUNDS.has(qIdx);
   return (
     <div className="pixel-border-sm bg-white/90 rounded px-3 py-2 flex items-center justify-between text-[9px] lg:text-[11px]">
       <div className="flex items-center gap-2">
@@ -481,6 +522,11 @@ function VersusHeader({ room, qIdx }: { room: VersusRoom; qIdx: number }) {
         <span className="opacity-40">—</span>
         <span>{score.coupleB}</span>
         <span className="opacity-50 ml-2">Q {qIdx + 1}/{TOTAL_ROUNDS}</span>
+        {doublePoints && (
+          <span className="pixel-border-sm bg-coral text-white rounded px-1.5 py-0.5 text-[7px] lg:text-[8px] tracking-wider animate-pulse">
+            2× POINTS
+          </span>
+        )}
       </div>
     </div>
   );
@@ -526,6 +572,29 @@ function CoupleColumn({
   );
 }
 
+// Small shared timer chip for the answering phase. Re-renders every
+// 250ms; anchor timestamp comes from the room (so clients agree on
+// the deadline regardless of when they subscribed).
+function AnswerTimer({ roundStartedAt }: { roundStartedAt: string | null | undefined }) {
+  const startedAtMs = roundStartedAt ? new Date(roundStartedAt).getTime() : Date.now();
+  const [nowMs, setNowMs] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 250);
+    return () => clearInterval(id);
+  }, []);
+  const remaining = Math.max(0, Math.ceil((startedAtMs + ANSWER_TIMEOUT_MS - nowMs) / 1000));
+  return (
+    <span
+      className={`pixel-border-sm rounded px-2 py-1 tabular-nums text-[10px] shrink-0 ${
+        remaining <= 5 ? "bg-coral text-white animate-pulse" : "bg-cream"
+      }`}
+      title="Time remaining this round"
+    >
+      ⏱ {remaining}s
+    </span>
+  );
+}
+
 function WaitingForOthers({
   room,
   submittedSet,
@@ -538,9 +607,32 @@ function WaitingForOthers({
   if (!submittedSet.has(2) && room.player2_name) missing.push(room.player2_name);
   if (!submittedSet.has(3) && room.player3_name) missing.push(room.player3_name);
   if (!submittedSet.has(4) && room.player4_name) missing.push(room.player4_name);
+
+  // Live countdown — anchored to round_started_at so every client
+  // agrees on the deadline. ANSWER_TIMEOUT_MS is the window (30s).
+  const startedAtMs = room.round_started_at
+    ? new Date(room.round_started_at).getTime()
+    : Date.now();
+  const [nowMs, setNowMs] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 250);
+    return () => clearInterval(id);
+  }, []);
+  const remaining = Math.max(0, Math.ceil((startedAtMs + ANSWER_TIMEOUT_MS - nowMs) / 1000));
+
   return (
-    <p className="text-[9px] opacity-70">
-      Waiting for <b>{missing.join(", ") || "others"}</b>… (auto-submits in 30s)
+    <p className="text-[9px] opacity-70 flex items-center justify-center gap-2">
+      <span>
+        Waiting for <b>{missing.join(", ") || "others"}</b>…
+      </span>
+      <span
+        className={`pixel-border-sm rounded px-1.5 py-0.5 tabular-nums ${
+          remaining <= 5 ? "bg-coral text-white animate-pulse" : "bg-cream"
+        }`}
+        title="Auto-submits at 0"
+      >
+        ⏱ {remaining}s
+      </span>
     </p>
   );
 }
@@ -908,30 +1000,45 @@ function Podium({
   const winner = score.coupleA > score.coupleB ? "A" : score.coupleB > score.coupleA ? "B" : "tie";
   const wroteRef = useRef(false);
 
-  // Persist W/L on user_profiles for the player perspective. Only run
-  // once per user per finished room; spectators skip.
+  // Persist W/L on user_profiles + append to game_history so this
+  // match shows up in the user's past-rooms record like classic games.
+  // One-shot per user per finished room.
   useEffect(() => {
     if (wroteRef.current) return;
-    if (!user || myPlayerNumber == null || winner === "tie") return;
+    if (!user || myPlayerNumber == null) return;
     wroteRef.current = true;
+    sfx.tierUp();
     const myCouple: "A" | "B" = myPlayerNumber <= 2 ? "A" : "B";
-    const won = myCouple === winner;
+    const won = winner !== "tie" && myCouple === winner;
     (async () => {
-      // Read current then write — RPC would be safer but we don't have
-      // one yet; the race window is tiny.
-      const { data } = await supabase
-        .from("user_profiles")
-        .select("versus_wins, versus_losses")
-        .eq("user_id", user.id)
-        .single();
-      const w = (data?.versus_wins ?? 0) + (won ? 1 : 0);
-      const l = (data?.versus_losses ?? 0) + (won ? 0 : 1);
-      await supabase
-        .from("user_profiles")
-        .update({ versus_wins: w, versus_losses: l })
-        .eq("user_id", user.id);
+      // W/L (only bump when there's a decided winner — ties don't move
+      // the record).
+      if (winner !== "tie") {
+        const { data } = await supabase
+          .from("user_profiles")
+          .select("versus_wins, versus_losses")
+          .eq("user_id", user.id)
+          .single();
+        const w = (data?.versus_wins ?? 0) + (won ? 1 : 0);
+        const l = (data?.versus_losses ?? 0) + (won ? 0 : 1);
+        await supabase
+          .from("user_profiles")
+          .update({ versus_wins: w, versus_losses: l })
+          .eq("user_id", user.id);
+      }
+      // History parity with classic: log the match so "past rooms" can
+      // show versus outcomes too. final_score stores coupleA − coupleB
+      // (positive = couple A won, negative = couple B won, 0 = tie).
+      await supabase.from("game_history").insert({
+        room_id: room.id,
+        room_code: room.room_code,
+        player1_name: `${room.player1_name ?? "?"} & ${room.player2_name ?? "?"}`,
+        player2_name: `${room.player3_name ?? "?"} & ${room.player4_name ?? "?"}`,
+        final_score: score.coupleA - score.coupleB,
+        questions_count: TOTAL_ROUNDS,
+      });
     })();
-  }, [user, myPlayerNumber, winner]);
+  }, [user, myPlayerNumber, winner, room.id, room.room_code, room.player1_name, room.player2_name, room.player3_name, room.player4_name, score.coupleA, score.coupleB]);
 
   return (
     <div className="w-full max-w-md mx-auto z-10 space-y-3 text-center">
@@ -944,6 +1051,34 @@ function Podium({
           <PodiumCol label={`${room.player1_name} & ${room.player2_name ?? "?"}`} score={score.coupleA} crown={winner === "A"} />
           <PodiumCol label={`${room.player3_name ?? "?"} & ${room.player4_name ?? "?"}`} score={score.coupleB} crown={winner === "B"} />
         </div>
+
+        {/* Round-by-round ribbon — each cell is tinted for the winner
+            and shows a "2×" badge on double-points rounds so you can
+            see the match arc at a glance. */}
+        <div className="pixel-border-sm bg-cream rounded p-2 mb-3">
+          <div className="text-[8px] opacity-60 tracking-wide mb-1">ROUNDS</div>
+          <div className="grid grid-cols-8 gap-0.5">
+            {Array.from({ length: TOTAL_ROUNDS }).map((_, i) => {
+              const r = (room.versus_rounds ?? []).find((x) => x.questionIndex === i);
+              const tint =
+                r?.winner === "A" ? "bg-pink text-white"
+                : r?.winner === "B" ? "bg-purple text-white"
+                : r?.winner === "tie" ? "bg-gray-300"
+                : "bg-white";
+              return (
+                <div key={i} className={`relative rounded pixel-border-sm ${tint} h-6 flex items-center justify-center text-[7px] tabular-nums`}>
+                  {i + 1}
+                  {DOUBLE_POINTS_ROUNDS.has(i) && (
+                    <span className="absolute -top-1 -right-1 bg-coral text-white rounded-full w-3 h-3 flex items-center justify-center text-[6px]">
+                      2
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="space-y-2">
           <button
             onClick={async () => {

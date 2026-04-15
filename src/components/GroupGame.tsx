@@ -13,12 +13,19 @@
 // room.mode === 'group'. Group state is a single jsonb blob on
 // game_rooms.group_round_state to keep the schema slim.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { groupQuestions, pickGroupQuestions, GroupQuestion } from "@/lib/groupQuestions";
 import Confetti from "./Confetti";
 import SpriteAvatar from "./SpriteAvatar";
+import sfx from "@/lib/sfx";
+
+// Per-phase time limits for group rounds. Answering is 30s (time to
+// think of a name), voting is 20s (pattern match + click). When the
+// timer hits 0 the host advances even if not everyone submitted.
+const ANSWER_SECONDS = 30;
+const VOTE_SECONDS = 20;
 
 interface GroupRoom {
   id: string;
@@ -121,7 +128,7 @@ export default function GroupGame({ user, initialRoom, myKey, myName, onLeave }:
   }
 
   if (room.status === "finished") {
-    return <GroupFinal room={room} roster={roster} onLeave={onLeave} />;
+    return <GroupFinal room={room} roster={roster} onLeave={onLeave} isHost={isHost} />;
   }
 
   return <GroupRound room={room} roster={roster} myKey={myKey} myName={myName} isHost={isHost} setRoom={setRoom} />;
@@ -377,9 +384,71 @@ function GroupRound({
       .eq("id", room.id);
   }, [isHost, phase, allVoted, state, room.id]);
 
+  // Phase countdown: pressures slow players and auto-advances the
+  // phase when the clock hits 0. Host writes the transition so we
+  // don't race. round_started_at anchors the timer so every client
+  // agrees on the deadline.
+  const phaseSeconds = phase === "answering" ? ANSWER_SECONDS : phase === "voting" ? VOTE_SECONDS : 0;
+  const startedAtMs = room.round_started_at ? new Date(room.round_started_at).getTime() : Date.now();
+  const [nowMs, setNowMs] = useState(Date.now());
+  useEffect(() => {
+    if (phase === "reveal") return;
+    const id = setInterval(() => setNowMs(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [phase]);
+  const remaining = Math.max(0, phaseSeconds - Math.floor((nowMs - startedAtMs) / 1000));
+
+  // Host forces transition when timer runs out — auto-advance the
+  // phase exactly like "all submitted" would, but with partial data.
+  useEffect(() => {
+    if (!isHost) return;
+    if (phase === "reveal") return;
+    if (remaining > 0) return;
+    // Answering → force-advance: lock slotOrder from whatever was
+    // submitted; anyone who didn't answer gets skipped from the slot list.
+    if (phase === "answering") {
+      const ans = state.answers ?? {};
+      if (Object.keys(ans).length === 0) return; // nothing to reveal; just wait
+      const order = Object.keys(ans).sort(() => Math.random() - 0.5);
+      supabase
+        .from("game_rooms")
+        .update({
+          group_round_state: { ...state, slotOrder: order, votes: {} },
+          round_phase: "voting",
+          round_started_at: new Date().toISOString(),
+        })
+        .eq("id", room.id);
+    } else if (phase === "voting") {
+      // Voting → force-advance: score with partial votes + reveal.
+      const slotOrder = state.slotOrder ?? [];
+      const scoresDelta: Record<string, number> = {};
+      for (let slot = 0; slot < slotOrder.length; slot++) {
+        const trueAuthor = slotOrder[slot];
+        let correct = 0;
+        for (const voterKey of Object.keys(state.votes ?? {})) {
+          if (voterKey === trueAuthor) continue;
+          const guess = state.votes?.[voterKey]?.[slot];
+          if (guess === trueAuthor) correct += 1;
+        }
+        scoresDelta[trueAuthor] = (scoresDelta[trueAuthor] ?? 0) + correct;
+      }
+      const cumScores = { ...(state.scores ?? {}) };
+      for (const k of Object.keys(scoresDelta)) cumScores[k] = (cumScores[k] ?? 0) + scoresDelta[k];
+      supabase
+        .from("game_rooms")
+        .update({
+          group_round_state: { ...state, scores: cumScores },
+          round_phase: "reveal",
+        })
+        .eq("id", room.id);
+    }
+  }, [isHost, phase, remaining, state, room.id]);
+
   // Auto-advance after reveal.
   useEffect(() => {
     if (!isHost || phase !== "reveal") return;
+    // Sfx on reveal — "tier up" fanfare for the social moment.
+    sfx.tierUp();
     const t = setTimeout(async () => {
       const next = qIdx + 1;
       if (next >= TOTAL_ROUNDS) {
@@ -412,8 +481,20 @@ function GroupRound({
         <span>
           Q{qIdx + 1}/{TOTAL_ROUNDS}
         </span>
-        <span className="opacity-60">
-          {phase === "answering" ? "✍️ answer" : phase === "voting" ? "🗳 vote" : "🎉 reveal"}
+        <span className="flex items-center gap-2">
+          <span className="opacity-60">
+            {phase === "answering" ? "✍️ answer" : phase === "voting" ? "🗳 vote" : "🎉 reveal"}
+          </span>
+          {phase !== "reveal" && (
+            <span
+              className={`pixel-border-sm rounded px-1.5 py-0.5 tabular-nums text-[9px] ${
+                remaining <= 5 ? "bg-coral text-white animate-pulse" : "bg-cream"
+              }`}
+              title="Time left"
+            >
+              ⏱ {remaining}s
+            </span>
+          )}
         </span>
       </div>
 
@@ -559,8 +640,42 @@ function RevealPanel({
   scores: Record<string, number>;
 }) {
   const nameOf = (k: string) => players.find((p) => (p.user_id ?? p.name) === k)?.name ?? k;
+  // Consensus detection: if every answer (case/space-normalized) is
+  // the same string, the group agreed unanimously — show a social
+  // highlight above the attribution list.
+  const norm = (s: string) => s.trim().toLowerCase();
+  const answerSet = new Set(Object.values(answers).map(norm));
+  const consensus =
+    answerSet.size === 1 && Object.keys(answers).length >= 2
+      ? Object.values(answers)[0]
+      : null;
+  // "Popular pick" fallback: most-frequent answer with at least 2 votes.
+  let popular: string | null = null;
+  if (!consensus) {
+    const counts = new Map<string, { count: number; display: string }>();
+    for (const a of Object.values(answers)) {
+      const k = norm(a);
+      const prev = counts.get(k) ?? { count: 0, display: a };
+      counts.set(k, { count: prev.count + 1, display: prev.display });
+    }
+    const top = [...counts.entries()].sort((x, y) => y[1].count - x[1].count)[0];
+    if (top && top[1].count >= Math.max(2, Math.ceil(Object.keys(answers).length / 2))) {
+      popular = top[1].display;
+    }
+  }
+
   return (
     <div className="space-y-2">
+      {consensus && (
+        <div className="pixel-border bg-pink-light/50 rounded p-2 text-center text-[10px] font-bold" style={{ color: "var(--pink-dark)" }}>
+          🎯 Unanimous — everyone picked <b>{consensus}</b>!
+        </div>
+      )}
+      {popular && !consensus && (
+        <div className="pixel-border-sm bg-cream rounded p-2 text-center text-[9px]">
+          Most of the group picked <b>{popular}</b>
+        </div>
+      )}
       <div className="pixel-border bg-white/95 rounded p-2 space-y-1">
         {slotOrder.map((authorKey, slot) => (
           <div key={slot} className="text-[10px] flex justify-between">
@@ -592,16 +707,39 @@ function GroupFinal({
   room,
   roster,
   onLeave,
+  isHost,
 }: {
   room: GroupRoom;
   roster: GroupRoom["group_players"];
   onLeave: () => void;
+  isHost: boolean;
 }) {
   const scores = room.group_round_state?.scores ?? {};
   const ranked = [...(roster ?? [])].sort(
     (a, b) => (scores[b.user_id ?? b.name] ?? 0) - (scores[a.user_id ?? a.name] ?? 0),
   );
   const top = ranked[0];
+  const wroteRef = useRef(false);
+  // Log to game_history + fanfare sfx (one-shot per client).
+  useEffect(() => {
+    if (wroteRef.current) return;
+    wroteRef.current = true;
+    sfx.tierUp();
+    if (!isHost) return;
+    const topScore = top ? scores[top.user_id ?? top.name] ?? 0 : 0;
+    supabase
+      .from("game_history")
+      .insert({
+        room_id: room.id,
+        room_code: room.room_code,
+        player1_name: top?.name ?? "—",
+        player2_name: `+${ranked.length - 1} friends`,
+        final_score: topScore,
+        questions_count: TOTAL_ROUNDS,
+      })
+      .then();
+  }, [isHost, room.id, room.room_code, ranked.length, scores, top]);
+
   return (
     <div className="w-full max-w-md mx-auto z-10 space-y-3 text-center">
       <div className="pixel-border bg-white/95 rounded-lg p-5 relative overflow-hidden">
@@ -619,9 +757,32 @@ function GroupFinal({
             </div>
           ))}
         </div>
-        <button onClick={onLeave} className="pixel-btn w-full py-2 text-[10px] bg-pink text-white rounded">
-          Leave room
-        </button>
+        <div className="space-y-2">
+          {isHost && (
+            <button
+              onClick={async () => {
+                // Play again: reset per-round state + scores, bounce
+                // back to the lobby screen keeping the same roster.
+                await supabase
+                  .from("game_rooms")
+                  .update({
+                    status: "customizing",
+                    current_question: 0,
+                    round_phase: "answering",
+                    group_round_state: { scores: {} },
+                    archived: false,
+                  })
+                  .eq("id", room.id);
+              }}
+              className="pixel-btn w-full py-2 text-[10px] bg-pink text-white rounded"
+            >
+              ↻ Play again
+            </button>
+          )}
+          <button onClick={onLeave} className="pixel-btn w-full py-2 text-[10px] bg-cream rounded">
+            Leave room
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -131,7 +131,9 @@ export default function LobbyScreen({
         // Hide the user's hidden "personal" room — it's the storage
         // backend for the lobby Store, not a real game.
         .neq("status", "personal")
-        .order("id", { ascending: false })
+        // Most-recent-first by authoritative activity timestamp (id is
+        // a random uuid and sorts nondeterministically).
+        .order("last_active_at", { ascending: false, nullsFirst: false })
         .limit(50);
       const fetched = (data as RoomRow[]) ?? [];
 
