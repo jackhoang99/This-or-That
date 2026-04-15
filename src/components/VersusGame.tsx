@@ -391,10 +391,10 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       .then();
   };
 
-  // 30-second auto-submit guard. Anchored on round_started_at so all
-  // clients agree on the deadline regardless of when they joined.
-  // Skipped for challenge rounds — they have their own completion
-  // mechanic + a separate 60s timeout effect.
+  // 30-second auto-submit guard for my own answer. Anchored on
+  // round_started_at so all clients agree on the deadline regardless
+  // of when they joined. Skipped for challenge rounds — they have
+  // their own completion mechanic + a separate 60s timeout effect.
   useEffect(() => {
     if (room.status !== "playing" || isSpectator || !currentQ) return;
     if (getRoundType(qIdx) === "challenge") return;
@@ -410,6 +410,47 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.status, room.round_started_at, currentQ?.id, myAnswer, isSpectator, qIdx]);
+
+  // Host-driven auto-submit for AFK players. The per-client effect
+  // above only submits each client's own answer, so if a player's tab
+  // is closed/backgrounded the round stalls. Host covers for them:
+  // at deadline, upsert null answers for any slot that hasn't
+  // submitted. Idempotent via the existing upsert onConflict.
+  useEffect(() => {
+    if (!isHost) return;
+    if (room.status !== "playing" || !currentQ) return;
+    if (getRoundType(qIdx) === "challenge") return;
+    if (allFour) return;
+    const startedAtMs = room.round_started_at
+      ? new Date(room.round_started_at).getTime()
+      : Date.now();
+    // Give my-own-client auto-submit a 1s head start so the host
+    // doesn't submit null before a local user's legitimate tap lands.
+    const deadline = startedAtMs + ANSWER_TIMEOUT_MS + 1000;
+    const remaining = Math.max(0, deadline - Date.now());
+    const t = setTimeout(async () => {
+      const missing: Array<1 | 2 | 3 | 4> = [];
+      for (const n of [1, 2, 3, 4] as const) {
+        if (!submittedSet.has(n)) missing.push(n);
+      }
+      if (missing.length === 0) return;
+      await Promise.all(
+        missing.map((pn) =>
+          supabase.from("answers").upsert(
+            {
+              room_id: room.id,
+              question_id: currentQ.id,
+              player_number: pn,
+              answer: null,
+            },
+            { onConflict: "room_id,question_id,player_number" },
+          ),
+        ),
+      );
+    }, remaining);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, room.status, room.round_started_at, currentQ?.id, allFour, qIdx]);
 
   // --- Round-type helpers (stable within a render) ---
   const roundType = getRoundType(qIdx);
@@ -1011,37 +1052,16 @@ function WaitingForOthers({
   room: VersusRoom;
   submittedSet: Set<number>;
 }) {
+  // Timer chip removed — the question-card header already shows one.
+  // Kept as a label-only indicator of who we're still waiting on.
   const missing: string[] = [];
   if (!submittedSet.has(1) && room.player1_name) missing.push(room.player1_name);
   if (!submittedSet.has(2) && room.player2_name) missing.push(room.player2_name);
   if (!submittedSet.has(3) && room.player3_name) missing.push(room.player3_name);
   if (!submittedSet.has(4) && room.player4_name) missing.push(room.player4_name);
-
-  // Live countdown — anchored to round_started_at so every client
-  // agrees on the deadline. ANSWER_TIMEOUT_MS is the window (30s).
-  const startedAtMs = room.round_started_at
-    ? new Date(room.round_started_at).getTime()
-    : Date.now();
-  const [nowMs, setNowMs] = useState(Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 250);
-    return () => clearInterval(id);
-  }, []);
-  const remaining = Math.max(0, Math.ceil((startedAtMs + ANSWER_TIMEOUT_MS - nowMs) / 1000));
-
   return (
-    <p className="text-[9px] opacity-70 flex items-center justify-center gap-2">
-      <span>
-        Waiting for <b>{missing.join(", ") || "others"}</b>…
-      </span>
-      <span
-        className={`pixel-border-sm rounded px-1.5 py-0.5 tabular-nums ${
-          remaining <= 5 ? "bg-coral text-white animate-pulse" : "bg-cream"
-        }`}
-        title="Auto-submits at 0"
-      >
-        ⏱ {remaining}s
-      </span>
+    <p className="text-[9px] opacity-70">
+      Waiting for <b>{missing.join(", ") || "others"}</b>… (auto-submits at 0s)
     </p>
   );
 }
