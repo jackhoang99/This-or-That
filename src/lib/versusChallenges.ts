@@ -53,55 +53,53 @@ export function getChallengeDef(id: VersusChallengeType): VersusChallengeDef | u
   return BY_ID.get(id);
 }
 
-// Pick two DIFFERENT shipped challenge types at room creation. Returned
-// in positions [round4, round8]. Roles flip between the two slots so
-// every player experiences both sender and receiver within a match.
-export function pickChallengePool(): [VersusChallengeType, VersusChallengeType] {
+// Pick the full challenge lineup for a match. Every match uses ALL 5
+// shipped challenge types in a random order, so there's never a
+// repeat within a match and the variety is maxed. Returns an array
+// indexed by challenge-round position (0..N-1).
+export function pickChallengePool(): VersusChallengeType[] {
   const available = VERSUS_CHALLENGES.filter((c) => c.shipped).map((c) => c.id);
-  if (available.length < 2) {
-    // Phase 1: only 2 shipped, so there's no variance — round 4 is the
-    // first, round 8 is the second. The random shuffle still matters
-    // for later phases.
-    return [available[0] ?? "wordsync", available[1] ?? "treasure"];
-  }
-  const shuffled = [...available].sort(() => Math.random() - 0.5);
-  return [shuffled[0], shuffled[1]];
+  return [...available].sort(() => Math.random() - 0.5);
 }
 
 // ---------- Round-type helpers ----------
 //
-// Match arc (9 rounds, 0-indexed as current_question):
-//   idx 0, 1, 2 — A/B  (round 1, 2, 3)
-//   idx 3       — challenge [0]  (round 4)
-//   idx 4, 5, 6 — A/B  (round 5, 6, 7)
-//   idx 7       — challenge [1]  (round 8)
-//   idx 8       — finale         (round 9)
-// Total rounds: TOTAL_ROUNDS = 9.
+// Match arc (10 rounds, 0-indexed as current_question):
+//   idx 0 — A/B           (round 1)
+//   idx 1 — challenge [0] (round 2)
+//   idx 2 — A/B           (round 3)
+//   idx 3 — challenge [1] (round 4)
+//   idx 4 — A/B           (round 5)
+//   idx 5 — challenge [2] (round 6)
+//   idx 6 — A/B           (round 7)
+//   idx 7 — challenge [3] (round 8)
+//   idx 8 — A/B           (round 9)
+//   idx 9 — challenge [4] (round 10)
+// Total rounds: TOTAL_ROUNDS = 10.
+// Pattern: even index = AB, odd index = challenge. No dedicated
+// finale — the variety + scoring weight in challenges drives stakes.
 
-export const TOTAL_ROUNDS = 9;
+export const TOTAL_ROUNDS = 10;
 
 export type RoundType = "ab" | "challenge" | "finale";
 
 export function getRoundType(currentQuestion: number): RoundType {
-  if (currentQuestion === 3 || currentQuestion === 7) return "challenge";
-  if (currentQuestion === 8) return "finale";
-  return "ab";
+  return currentQuestion % 2 === 1 ? "challenge" : "ab";
 }
 
-// Which challenge-pool index is active on the given round. Only valid
-// for challenge rounds (3 and 7); returns null otherwise.
-export function challengePoolIndex(currentQuestion: number): 0 | 1 | null {
-  if (currentQuestion === 3) return 0;
-  if (currentQuestion === 7) return 1;
-  return null;
+// Which challenge-pool index is active on the given round. Returns
+// null for AB rounds. For challenge rounds, maps idx 1→0, 3→1, 5→2,
+// 7→3, 9→4. (Generalized for any total round count, not hard-coded.)
+export function challengePoolIndex(currentQuestion: number): number | null {
+  if (currentQuestion % 2 === 0) return null;
+  return (currentQuestion - 1) / 2;
 }
 
 // Points awarded for winning the given round.
+// AB = 1, challenge = 2. No finale bonus. Max possible per couple:
+// 5 AB × 1 + 5 challenges × 2 = 15.
 export function pointsForRound(currentQuestion: number): number {
-  const t = getRoundType(currentQuestion);
-  if (t === "challenge") return 2;
-  if (t === "finale") return 3;
-  return 1;
+  return getRoundType(currentQuestion) === "challenge" ? 2 : 1;
 }
 
 // ---------- Role assignment ----------
@@ -122,10 +120,10 @@ export interface ChallengeRolesForRound {
   p4: ChallengeRole;
 }
 
-export interface ChallengeRoles {
-  round4: ChallengeRolesForRound;
-  round8: ChallengeRolesForRound;
-}
+// Keyed by challenge-pool index (0..N-1). With 5 challenges per match
+// that's keys "0" through "4". Old shape ({round4, round8}) is no
+// longer written — handled gracefully on read by getRoleForPlayer.
+export type ChallengeRoles = Record<string, ChallengeRolesForRound>;
 
 // Which challenges are asymmetric (sender / receiver) vs symmetric (both
 // players same role). Used by role assignment + UI.
@@ -146,50 +144,58 @@ export function isSymmetric(id: VersusChallengeType): boolean {
   return SYMMETRIC[id];
 }
 
-// Assign roles for both challenge rounds when a versus room is created.
-// Symmetric challenges get "equal" for all 4 slots. Asymmetric
-// challenges get sender/receiver split per couple, with the pairing
-// flipped between round 4 and round 8.
-export function assignRoles(pool: [VersusChallengeType, VersusChallengeType]): ChallengeRoles {
-  const r4Symmetric = isSymmetric(pool[0]);
-  const r8Symmetric = isSymmetric(pool[1]);
-  // Randomize who gets sender in round 4 per couple; the other player
-  // gets it in round 8.
-  const aSenderInR4: 1 | 2 = Math.random() < 0.5 ? 1 : 2;
-  const bSenderInR4: 3 | 4 = Math.random() < 0.5 ? 3 : 4;
-  const aSenderInR8: 1 | 2 = aSenderInR4 === 1 ? 2 : 1;
-  const bSenderInR8: 3 | 4 = bSenderInR4 === 3 ? 4 : 3;
+// Assign roles for every challenge round when a versus room is
+// created. Symmetric challenges get "equal" for all 4 slots.
+// Asymmetric challenges get sender/receiver split per couple — and
+// the sender flips back and forth across the asymmetric challenges
+// each player participates in, so over a full match each player
+// experiences both sides.
+export function assignRoles(pool: VersusChallengeType[]): ChallengeRoles {
+  const roles: ChallengeRoles = {};
+  // Track which player in each couple was sender LAST for an
+  // asymmetric round, so we can flip them on the next one.
+  let nextSenderA: 1 | 2 = Math.random() < 0.5 ? 1 : 2;
+  let nextSenderB: 3 | 4 = Math.random() < 0.5 ? 3 : 4;
 
-  const round4: ChallengeRolesForRound = r4Symmetric
-    ? { p1: "equal", p2: "equal", p3: "equal", p4: "equal" }
-    : {
-        p1: aSenderInR4 === 1 ? "sender" : "receiver",
-        p2: aSenderInR4 === 2 ? "sender" : "receiver",
-        p3: bSenderInR4 === 3 ? "sender" : "receiver",
-        p4: bSenderInR4 === 4 ? "sender" : "receiver",
-      };
-
-  const round8: ChallengeRolesForRound = r8Symmetric
-    ? { p1: "equal", p2: "equal", p3: "equal", p4: "equal" }
-    : {
-        p1: aSenderInR8 === 1 ? "sender" : "receiver",
-        p2: aSenderInR8 === 2 ? "sender" : "receiver",
-        p3: bSenderInR8 === 3 ? "sender" : "receiver",
-        p4: bSenderInR8 === 4 ? "sender" : "receiver",
-      };
-
-  return { round4, round8 };
+  for (let poolIdx = 0; poolIdx < pool.length; poolIdx++) {
+    const type = pool[poolIdx];
+    if (isSymmetric(type)) {
+      roles[String(poolIdx)] = { p1: "equal", p2: "equal", p3: "equal", p4: "equal" };
+      continue;
+    }
+    const sA = nextSenderA;
+    const sB = nextSenderB;
+    roles[String(poolIdx)] = {
+      p1: sA === 1 ? "sender" : "receiver",
+      p2: sA === 2 ? "sender" : "receiver",
+      p3: sB === 3 ? "sender" : "receiver",
+      p4: sB === 4 ? "sender" : "receiver",
+    };
+    // Flip for the next asymmetric round
+    nextSenderA = sA === 1 ? 2 : 1;
+    nextSenderB = sB === 3 ? 4 : 3;
+  }
+  return roles;
 }
 
+// Look up a player's role for the challenge currently active. Accepts
+// either a challenge-pool index (0..N-1) or — for back-compat with
+// rooms written in the old 9-round format — a literal round number
+// (4 or 8) which maps to old keys "round4" / "round8".
 export function getRoleForPlayer(
   roles: ChallengeRoles | null | undefined,
-  round: 4 | 8,
+  poolIdx: number,
   slot: PlayerSlotNum,
 ): ChallengeRole {
   if (!roles) return "equal";
   const key = (`p${slot}` as const);
-  const r = round === 4 ? roles.round4 : roles.round8;
-  return r?.[key] ?? "equal";
+  // New shape: keyed by pool index as a string.
+  const r = roles[String(poolIdx)];
+  if (r) return r[key] ?? "equal";
+  // Legacy shape: { round4, round8 }. Map pool index 0 → round4, 1 → round8.
+  const legacy = (roles as unknown as { round4?: ChallengeRolesForRound; round8?: ChallengeRolesForRound });
+  const lr = poolIdx === 0 ? legacy.round4 : poolIdx === 1 ? legacy.round8 : undefined;
+  return lr?.[key] ?? "equal";
 }
 
 // ---------- State initializers ----------

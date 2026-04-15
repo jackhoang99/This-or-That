@@ -34,7 +34,6 @@ import {
   pickChallengePool,
   assignRoles,
   initialStateFor,
-  pickFinaleQuestion,
   getRoleForPlayer,
   ChallengeRoles,
   VersusChallengeType,
@@ -404,12 +403,11 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     if (!allReady || !hasAllPlayers) return;
     (async () => {
       const picked = topicsDraft.length ? topicsDraft : ["food", "lifestyle", "scenarios", "dreams"];
-      const abQuestions = getRandomQuestions(picked, 6, []);
-      const finale = pickFinaleQuestion();
-      // Slot the questions into a 9-element array matching round indices.
-      // Positions 3 and 7 get placeholder copies — never rendered in AB UI
-      // because getRoundType() returns "challenge" there, but keeps the
-      // array dense so array-index access is safe.
+      // 10-round arc: 5 AB at even indices, 5 challenges at odd
+      // indices. Use a placeholder Question at every challenge slot —
+      // never rendered (getRoundType() returns "challenge"), but keeps
+      // the array dense so questions[i] access stays safe.
+      const abQuestions = getRandomQuestions(picked, 5, []);
       const placeholder: Question = abQuestions[0] ?? {
         id: -1,
         topic: "placeholder",
@@ -417,16 +415,17 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
         optionA: "",
         optionB: "",
       };
-      const questions9: Question[] = [
-        abQuestions[0] ?? placeholder,
-        abQuestions[1] ?? placeholder,
-        abQuestions[2] ?? placeholder,
-        placeholder, // index 3 — challenge
-        abQuestions[3] ?? placeholder,
-        abQuestions[4] ?? placeholder,
-        abQuestions[5] ?? placeholder,
-        placeholder, // index 7 — challenge
-        finale as Question, // index 8 — finale
+      const questions10: Question[] = [
+        abQuestions[0] ?? placeholder, // 0 AB
+        placeholder,                    // 1 challenge[0]
+        abQuestions[1] ?? placeholder, // 2 AB
+        placeholder,                    // 3 challenge[1]
+        abQuestions[2] ?? placeholder, // 4 AB
+        placeholder,                    // 5 challenge[2]
+        abQuestions[3] ?? placeholder, // 6 AB
+        placeholder,                    // 7 challenge[3]
+        abQuestions[4] ?? placeholder, // 8 AB
+        placeholder,                    // 9 challenge[4]
       ];
       const pool = pickChallengePool();
       const roles = assignRoles(pool);
@@ -435,17 +434,17 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
         .update({
           status: "countdown",
           selected_topics: picked,
-          questions: questions9,
+          questions: questions10,
           current_question: 0,
           round_phase: "answering",
           versus_score: { coupleA: 0, coupleB: 0 },
           versus_rounds: [],
           challenge_pool: pool,
           challenge_roles: roles,
-          // Initialize challenge_state for the first challenge so the
-          // arena has data when we arrive at round 4. (Round 8's state
-          // gets reset then.)
-          challenge_state: initialStateFor(pool[0], false),
+          // Round 0 is AB, so no challenge state needed yet. The
+          // advance-to-next-round effect seeds challenge_state when
+          // we cross into each challenge round (1, 3, 5, 7, 9).
+          challenge_state: {},
         })
         .eq("id", room.id);
     })();
@@ -570,6 +569,42 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.status, room.round_started_at, currentQ?.id, myAnswer, isSpectator, qIdx]);
+
+  // Auto-ready bots whenever they're sitting unready — covers
+  // rematch (which resets all ready flags), restart, or any other
+  // state where the bot slot got de-readied. Host-only write to avoid
+  // races between clients. Detection: name like "Bot N" + null id.
+  useEffect(() => {
+    if (!isHost) return;
+    if (room.status !== "customizing") return;
+    const updates: Record<string, unknown> = {};
+    const slotInfo: Array<{
+      n: 1 | 2 | 3 | 4;
+      name: string | null | undefined;
+      id: string | null | undefined;
+      ready: boolean | undefined;
+    }> = [
+      { n: 1, name: room.player1_name, id: room.host_user_id, ready: room.player1_ready },
+      { n: 2, name: room.player2_name, id: room.joiner_user_id, ready: room.player2_ready },
+      { n: 3, name: room.player3_name, id: room.player3_id, ready: room.player3_ready },
+      { n: 4, name: room.player4_name, id: room.player4_id, ready: room.player4_ready },
+    ];
+    for (const s of slotInfo) {
+      const isBot = !!s.name && !s.id && /^Bot\s/i.test(s.name);
+      if (isBot && !s.ready) {
+        updates[`player${s.n}_ready`] = true;
+      }
+    }
+    if (Object.keys(updates).length === 0) return;
+    supabase.from("game_rooms").update(updates).eq("id", room.id).then();
+  }, [
+    isHost,
+    room.status,
+    room.id,
+    room.player1_name, room.player2_name, room.player3_name, room.player4_name,
+    room.host_user_id, room.joiner_user_id, room.player3_id, room.player4_id,
+    room.player1_ready, room.player2_ready, room.player3_ready, room.player4_ready,
+  ]);
 
   // ----- Bot brain (testing) -----
   // Detect bot slots (name like "Bot N" with a null id pointer) and
@@ -906,23 +941,23 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
           .eq("status", "revealing");
       } else {
         // Next-round seeding. If the upcoming round is a challenge,
-        // initialize its challenge_state from the pool (hard mode on
-        // round 8, easy on round 4). Otherwise reset challenge_state
-        // to {} so stale data doesn't leak into a late render.
+        // initialize its challenge_state from the corresponding pool
+        // slot. Hard mode kicks in for the LAST challenge round of
+        // the match (highest pool index) so the climax is meaningful.
+        // Otherwise reset challenge_state to {}.
         const nextType = getRoundType(nextIdx);
         const patch: Record<string, unknown> = {
           status: "playing",
           current_question: nextIdx,
-          round_phase:
-            nextType === "challenge" ? "challenge"
-            : nextType === "finale" ? "finale"
-            : "answering",
+          round_phase: nextType === "challenge" ? "challenge" : "answering",
           round_started_at: new Date().toISOString(),
         };
         if (nextType === "challenge") {
           const poolIdx = challengePoolIndex(nextIdx);
+          const poolLen = room.challenge_pool?.length ?? 0;
           const type = poolIdx != null ? room.challenge_pool?.[poolIdx] : undefined;
-          const hardMode = nextIdx === 7;
+          // Hard mode on the final challenge of the match.
+          const hardMode = poolIdx != null && poolIdx === poolLen - 1;
           if (type) patch.challenge_state = initialStateFor(type, hardMode);
         } else {
           patch.challenge_state = {};
@@ -1071,8 +1106,9 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     const picked = (room.selected_topics?.length
       ? room.selected_topics
       : ["food", "lifestyle", "scenarios", "dreams"]) as string[];
-    const abQuestions = getRandomQuestions(picked, 6, []);
-    const finale = pickFinaleQuestion();
+    // 10-round arc: 5 AB at even indices, 5 challenges at odd
+    // indices. Same shape as the initial game-start seeding.
+    const abQuestions = getRandomQuestions(picked, 5, []);
     const placeholder: Question = abQuestions[0] ?? {
       id: -1,
       topic: "placeholder",
@@ -1080,16 +1116,17 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       optionA: "",
       optionB: "",
     };
-    const questions9: Question[] = [
+    const questions10: Question[] = [
       abQuestions[0] ?? placeholder,
+      placeholder,
       abQuestions[1] ?? placeholder,
+      placeholder,
       abQuestions[2] ?? placeholder,
       placeholder,
       abQuestions[3] ?? placeholder,
-      abQuestions[4] ?? placeholder,
-      abQuestions[5] ?? placeholder,
       placeholder,
-      finale as Question,
+      abQuestions[4] ?? placeholder,
+      placeholder,
     ];
     const pool = pickChallengePool();
     const roles = assignRoles(pool);
@@ -1098,14 +1135,14 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       .update({
         status: "countdown",
         selected_topics: picked,
-        questions: questions9,
+        questions: questions10,
         current_question: 0,
         round_phase: "answering",
         versus_score: { coupleA: 0, coupleB: 0 },
         versus_rounds: [],
         challenge_pool: pool,
         challenge_roles: roles,
-        challenge_state: initialStateFor(pool[0], false),
+        challenge_state: {},
         round_started_at: null,
       })
       .eq("id", room.id);
@@ -1116,7 +1153,7 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       : undefined;
   const myChallengeRole =
     isChallengeRound && myPlayerNumber != null && room.challenge_roles
-      ? getRoleForPlayer(room.challenge_roles, qIdx === 3 ? 4 : 8, myPlayerNumber)
+      ? getRoleForPlayer(room.challenge_roles, challengePoolIndex(qIdx) ?? 0, myPlayerNumber)
       : "equal";
 
   // Playing or revealing — same scaffold, different center content.
@@ -1232,7 +1269,7 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
             myCouple={myCoupleLetter}
             myRole={myChallengeRole}
             challengeState={room.challenge_state ?? {}}
-            hardMode={qIdx === 7}
+            hardMode={(challengePoolIndex(qIdx) ?? -1) === ((room.challenge_pool?.length ?? 0) - 1)}
             roundStartedAt={room.round_started_at}
           />
         </div>
