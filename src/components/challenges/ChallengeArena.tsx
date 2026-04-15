@@ -8,6 +8,9 @@
 import { VersusChallengeType, getChallengeDef, ChallengeRole } from "@/lib/versusChallenges";
 import TreasureVision from "./TreasureVision";
 import WordSync from "./WordSync";
+import StopwatchSync from "./StopwatchSync";
+import HotColdNavigate from "./HotColdNavigate";
+import PasswordCrack from "./PasswordCrack";
 
 interface Props {
   type: VersusChallengeType;
@@ -17,6 +20,7 @@ interface Props {
   myRole: ChallengeRole;
   challengeState: Record<string, unknown>;
   hardMode: boolean;
+  roundStartedAt?: string | null;
 }
 
 export default function ChallengeArena(props: Props) {
@@ -57,6 +61,38 @@ export default function ChallengeArena(props: Props) {
         myCouple={props.myCouple}
         challengeState={props.challengeState}
         hardMode={props.hardMode}
+      />
+    );
+  }
+  if (props.type === "stopwatch") {
+    return (
+      <StopwatchSync
+        roomId={props.roomId}
+        myPlayerNumber={props.myPlayerNumber}
+        myCouple={props.myCouple}
+        challengeState={props.challengeState}
+        roundStartedAt={props.roundStartedAt}
+      />
+    );
+  }
+  if (props.type === "hotcold") {
+    return (
+      <HotColdNavigate
+        roomId={props.roomId}
+        myCouple={props.myCouple}
+        myRole={props.myRole}
+        challengeState={props.challengeState}
+        hardMode={props.hardMode}
+      />
+    );
+  }
+  if (props.type === "password") {
+    return (
+      <PasswordCrack
+        roomId={props.roomId}
+        myCouple={props.myCouple}
+        myRole={props.myRole}
+        challengeState={props.challengeState}
       />
     );
   }

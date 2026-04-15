@@ -36,14 +36,14 @@ export interface VersusChallengeDef {
 export const VERSUS_CHALLENGES: VersusChallengeDef[] = [
   { id: "treasure",   name: "Treasure Vision", tagline: "Guide your partner to the hidden chest.", shipped: true },
   { id: "wordsync",   name: "Word Sync",       tagline: "Both type the same word. No peeking.",    shipped: true },
-  // --- Phase 2+ ---
+  { id: "stopwatch",  name: "Stop at the Same Time", tagline: "Tap stop together. No timer visible.", shipped: true },
+  { id: "hotcold",    name: "Hot / Cold",      tagline: "Find the star with only warmth hints.",   shipped: true },
+  { id: "password",   name: "Password Crack",  tagline: "Guess the 4-digit code — mastermind style.", shipped: true },
+  // --- Still queued ---
   { id: "colormix",   name: "Color Mix",       tagline: "Match the color — one guides, one mixes.", shipped: false },
-  { id: "stopwatch",  name: "Stop at the Same Time", tagline: "Tap stop together. No timer visible.", shipped: false },
   { id: "memory",     name: "Memory Relay",    tagline: "Remember the sequence — one relays, one taps.", shipped: false },
-  { id: "hotcold",    name: "Hot / Cold",      tagline: "Find the star with only warmth hints.",   shipped: false },
   { id: "sentence",   name: "Sentence Scramble", tagline: "You each hold half the words.",         shipped: false },
   { id: "mirrordraw", name: "Mirror Draw",     tagline: "Draw the same thing. Let the crowd judge.", shipped: false },
-  { id: "password",   name: "Password Crack",  tagline: "Guess the code — keeper scores each try.", shipped: false },
   { id: "rhythm",     name: "Rhythm Sync",     tagline: "Perform, then mirror. Match the beat.",   shipped: false },
 ];
 
@@ -205,10 +205,15 @@ export function initialStateFor(type: VersusChallengeType, hardMode: boolean): R
       return initialTreasureState(hardMode);
     case "wordsync":
       return initialWordSyncState(hardMode);
+    case "stopwatch":
+      return initialStopwatchState();
+    case "hotcold":
+      return initialHotColdState(hardMode);
+    case "password":
+      return initialPasswordState(hardMode);
     default:
-      // Unshipped types: empty state. The component for these will
-      // render a "coming soon" placeholder; they never reach the random
-      // pool in Phase 1.
+      // Unshipped types: empty state. The component for these renders
+      // a "coming soon" placeholder; they never reach the random pool.
       return {};
   }
 }
@@ -294,6 +299,50 @@ function initialWordSyncState(hardMode: boolean): Record<string, unknown> {
   };
 }
 
+function initialStopwatchState(): Record<string, unknown> {
+  return {
+    stopTimes_A: { p1: null, p2: null },
+    stopTimes_B: { p1: null, p2: null },
+    completed_A: null,
+    completed_B: null,
+  };
+}
+
+function initialHotColdState(hardMode: boolean): Record<string, unknown> {
+  const width = hardMode ? 8 : 6;
+  const height = hardMode ? 8 : 6;
+  const center: [number, number] = [Math.floor(width / 2), Math.floor(height / 2)];
+  // Star must not spawn on the starting cursor cell.
+  let star: [number, number];
+  do {
+    star = [Math.floor(Math.random() * width), Math.floor(Math.random() * height)];
+  } while (star[0] === center[0] && star[1] === center[1]);
+  return {
+    grid: { width, height, starCell: star },
+    cursor_A: [...center],
+    cursor_B: [...center],
+    visited_A: [],
+    visited_B: [],
+    completed_A: null,
+    completed_B: null,
+  };
+}
+
+function initialPasswordState(hardMode: boolean): Record<string, unknown> {
+  const len = hardMode ? 5 : 4;
+  let pin = "";
+  for (let i = 0; i < len; i++) pin += Math.floor(Math.random() * 10);
+  return {
+    pin,
+    guesses_A: [],
+    guesses_B: [],
+    pendingGuess_A: null,
+    pendingGuess_B: null,
+    completed_A: null,
+    completed_B: null,
+  };
+}
+
 // ---------- Win evaluation ----------
 //
 // Called on every challenge_state update. Returns "A" | "B" | null.
@@ -309,6 +358,12 @@ export function evaluateChallengeWin(
       return evalTreasure(state);
     case "wordsync":
       return evalWordSync(state);
+    case "stopwatch":
+      return evalStopwatch(state);
+    case "hotcold":
+      return evalHotCold(state);
+    case "password":
+      return evalPassword(state);
     default:
       return null;
   }
@@ -335,6 +390,38 @@ function evalWordSync(state: Record<string, unknown>): "A" | "B" | null {
   const bAttempts = (state.attempts_B as WordSyncAttempt[]) ?? [];
   if (state.completed_A == null && aAttempts.some((a) => a.synced)) return "A";
   if (state.completed_B == null && bAttempts.some((a) => a.synced)) return "B";
+  return null;
+}
+
+// Stopwatch completion signals "both players in a couple have
+// stopped". Winner is the couple with the smallest gap between
+// their two stops. Returns null while either couple is still
+// running; the challenge completion effect writes versus_rounds
+// using this. (Timeout fallback handled by challenge-timeout effect.)
+function evalStopwatch(state: Record<string, unknown>): "A" | "B" | null {
+  const completedA = state.completed_A as string | null;
+  const completedB = state.completed_B as string | null;
+  if (completedA == null && completedB == null) return null;
+  if (completedA != null && completedB == null) return "A";
+  if (completedB != null && completedA == null) return "B";
+  // Both completed — gap winner. A stored iso-pair per couple.
+  const sA = state.stopTimes_A as { p1: string | null; p2: string | null } | undefined;
+  const sB = state.stopTimes_B as { p1: string | null; p2: string | null } | undefined;
+  if (!sA || !sB) return null;
+  const gapA = sA.p1 && sA.p2 ? Math.abs(new Date(sA.p1).getTime() - new Date(sA.p2).getTime()) : Infinity;
+  const gapB = sB.p1 && sB.p2 ? Math.abs(new Date(sB.p1).getTime() - new Date(sB.p2).getTime()) : Infinity;
+  return gapA < gapB ? "A" : "B";
+}
+
+function evalHotCold(state: Record<string, unknown>): "A" | "B" | null {
+  if (state.completed_A != null) return "A";
+  if (state.completed_B != null) return "B";
+  return null;
+}
+
+function evalPassword(state: Record<string, unknown>): "A" | "B" | null {
+  if (state.completed_A != null) return "A";
+  if (state.completed_B != null) return "B";
   return null;
 }
 

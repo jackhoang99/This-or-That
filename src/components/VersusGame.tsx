@@ -859,7 +859,7 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
           .eq("status", "revealing");
         setRevealBanner(null);
       }
-    }, 5000);
+    }, 2000);
     return () => clearTimeout(t);
   }, [isSpectator, room.status, qIdx, room.id, room.challenge_pool]);
 
@@ -1155,6 +1155,7 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
             myRole={myChallengeRole}
             challengeState={room.challenge_state ?? {}}
             hardMode={qIdx === 7}
+            roundStartedAt={room.round_started_at}
           />
         </div>
       )}
