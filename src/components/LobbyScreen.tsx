@@ -337,7 +337,7 @@ export default function LobbyScreen({
           <p className="text-[9px] lg:text-[10px] tracking-wide opacity-60">{t("lobby.yourRooms")}</p>
           {(() => {
             const activeRooms = rooms.filter((r) => !r.archived);
-            return activeRooms.length > 3 || rooms.some((r) => r.archived) ? (
+            return activeRooms.length > 2 || rooms.some((r) => r.archived) ? (
               <button
                 onClick={() => setViewAllOpen(true)}
                 className="text-[8px] lg:text-[9px] opacity-60 hover:opacity-100 underline"
@@ -355,7 +355,7 @@ export default function LobbyScreen({
           </p>
         ) : (
           <div className="flex flex-col justify-evenly gap-2 lg:flex-1">
-            {rooms.filter((r) => !r.archived).slice(0, 3).map((r, i) => (
+            {rooms.filter((r) => !r.archived).slice(0, 2).map((r, i) => (
               <RoomCard
                 key={r.id}
                 room={r}
