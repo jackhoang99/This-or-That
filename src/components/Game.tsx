@@ -2243,7 +2243,7 @@ export default function Game() {
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               maxLength={15}
-              className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream focus:outline-none focus:border-pink"
+              className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream text-pink-dark placeholder:text-pink-dark/60 focus:outline-none focus:border-pink focus:ring-2 focus:ring-pink"
             />
 
             <div className="flex items-center gap-2 text-[8px] lg:text-[10px] opacity-50">
@@ -2381,7 +2381,7 @@ export default function Game() {
           </div>
 
           {error && (
-            <p className="text-[9px] text-center text-coral">{error}</p>
+            <div className="pixel-border-sm bg-coral text-white rounded px-3 py-2 text-[9px] text-center shadow-[0_0_0_2px_var(--pink-dark)]">⚠ {error}</div>
           )}
         </div>
       )}
@@ -2412,7 +2412,7 @@ export default function Game() {
               Back
             </button>
           </div>
-          {error && <p className="text-[9px] text-center text-coral">{error}</p>}
+          {error && <div className="pixel-border-sm bg-coral text-white rounded px-3 py-2 text-[9px] text-center shadow-[0_0_0_2px_var(--pink-dark)]">⚠ {error}</div>}
         </div>
       )}
 
@@ -2450,7 +2450,7 @@ export default function Game() {
               Back
             </button>
           </div>
-          {error && <p className="text-[9px] text-center text-coral">{error}</p>}
+          {error && <div className="pixel-border-sm bg-coral text-white rounded px-3 py-2 text-[9px] text-center shadow-[0_0_0_2px_var(--pink-dark)]">⚠ {error}</div>}
         </div>
       )}
 
@@ -2924,7 +2924,7 @@ export default function Game() {
               Leave room
             </button>
           </div>
-          {error && <p className="text-[9px] text-center text-coral">{error}</p>}
+          {error && <div className="pixel-border-sm bg-coral text-white rounded px-3 py-2 text-[9px] text-center shadow-[0_0_0_2px_var(--pink-dark)]">⚠ {error}</div>}
         </div>
       )}
 
