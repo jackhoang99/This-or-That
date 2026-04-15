@@ -1833,6 +1833,34 @@ export default function Game() {
             }}
           />
         )}
+
+        {/* Store overlay — shared with the classic flow but mounted
+            here too because the multiplayer return short-circuits the
+            main render. Uses the same room as the backing storage so
+            star spends/furniture purchases land on the active game. */}
+        {storeOpen && room && (() => {
+          const isP1 = playerNumber === 1;
+          return (
+            <Store
+              roomId={room.id}
+              playerNumber={playerNumber}
+              stars={room.stars ?? 0}
+              onClose={() => setStoreOpen(false)}
+              themeId={isP1 ? (room.player1_room || "pink_cozy") : (room.player2_room || "blue_chill")}
+              petId={isP1 ? (room.player1_pet || "cat") : (room.player2_pet || "dog")}
+              gender={isP1 ? ((room.player1_gender ?? "male") as "male" | "female") : ((room.player2_gender ?? "female") as "male" | "female")}
+              hairIdx={isP1 ? (room.player1_hair ?? 0) : (room.player2_hair ?? 16)}
+              shirtIdx={isP1 ? (room.player1_shirt ?? 1) : (room.player2_shirt ?? 5)}
+              pantsIdx={isP1 ? (room.player1_pants ?? 0) : (room.player2_pants ?? 1)}
+              hatIdx={isP1 ? (room.player1_hat ?? -1) : (room.player2_hat ?? -1)}
+              playerName={isP1 ? room.player1_name : (room.player2_name || "")}
+              heartScore={room.heart_score ?? 10}
+              hiddenDecor={isP1 ? (room.player1_hidden_decor ?? []) : (room.player2_hidden_decor ?? [])}
+              ownedFashion={isP1 ? (room.player1_owned_fashion ?? []) : (room.player2_owned_fashion ?? [])}
+              onPatch={(patch) => setRoom((prev) => (prev ? { ...prev, ...patch } as GameRoom : prev))}
+            />
+          );
+        })()}
       </div>
     );
   }
@@ -3464,10 +3492,9 @@ export default function Game() {
         </div>
       )}
 
-      {/* Footer */}
-      <footer className="pt-8 pb-4 text-center z-10">
-        <p className="text-[7px] opacity-40">Made with love by Jack Hoang ♥</p>
-      </footer>
+      {/* Footer credit moved to the root layout so it appears on every
+          screen (multiplayer, profile pages, etc.) instead of only the
+          classic Game.tsx render path. */}
     </div>
   );
 }

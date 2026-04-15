@@ -201,17 +201,34 @@ function Lobby({
 
         {/* 4×2 grid of player slots, mirroring the versus 2×2 layout
             but extended to 8 seats. Each slot shows the avatar (when
-            available), name, and a small badge for the host. */}
+            available) and name. Clicking another player's tile swaps
+            your roster position with theirs (cosmetic only — order
+            doesn't affect group scoring). Empty slots are no-ops since
+            the roster is append-only. */}
         <div className="grid grid-cols-4 gap-1.5">
           {slots.map((p, i) => {
             const isMe = p && (p.user_id ?? p.name) === myKey;
             const av = p?.user_id ? avatars[p.user_id] : undefined;
+            const myIdx = players.findIndex((x) => (x.user_id ?? x.name) === myKey);
+            const canSwap = !!p && !isMe && myIdx >= 0;
+            const swap = async () => {
+              if (!canSwap) return;
+              const next = [...players];
+              [next[myIdx], next[i]] = [next[i], next[myIdx]];
+              await supabase.from("game_rooms").update({ group_players: next }).eq("id", room.id);
+            };
             return (
-              <div
+              <button
                 key={i}
+                type="button"
+                disabled={!canSwap}
+                onClick={swap}
+                title={
+                  isMe ? "You" : p ? `Swap with ${p.name}` : "Open slot"
+                }
                 className={`pixel-border-sm rounded p-1.5 text-center text-[8px] flex flex-col items-center gap-0.5 ${
                   isMe ? "bg-pink-light/40 ring-2 ring-pink" : "bg-cream"
-                }`}
+                } ${canSwap ? "hover:bg-pink-light/30 cursor-pointer" : "cursor-default"}`}
               >
                 <div className="opacity-50 text-[7px]">P{i + 1}</div>
                 <div className="h-12 flex items-center justify-center">
@@ -231,7 +248,7 @@ function Lobby({
                   )}
                 </div>
                 <div className="font-bold truncate w-full leading-tight">{p?.name ?? "open"}</div>
-              </div>
+              </button>
             );
           })}
         </div>
