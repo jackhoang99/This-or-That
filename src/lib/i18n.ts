@@ -26,7 +26,7 @@ const TRANSLATIONS: Record<string, Partial<Record<Locale, string>>> = {
   "home.versus":        { en: "⚔️ Vs Mode",              vi: "⚔️ Đối đầu" },
   "home.group":         { en: "👥 Friend Group",         vi: "👥 Nhóm bạn" },
   "home.classicDesc":   { en: "Two players, one bond.",  vi: "Hai người chơi, một mối liên kết." },
-  "home.versusDesc":    { en: "Compete against another pair.", vi: "Thi đấu với cặp khác." },
+  "home.versusDesc":    { en: "2 couples, one winner.",  vi: "Hai cặp, một người thắng." },
   "home.groupDesc":     { en: "3–8 friends. Who would?", vi: "3–8 người bạn." },
   "home.signInCta":     { en: "Sign in to save your account", vi: "Đăng nhập để lưu tài khoản" },
   "home.howToPlay":     { en: "how to play",             vi: "cách chơi" },

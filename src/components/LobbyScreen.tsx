@@ -232,10 +232,11 @@ export default function LobbyScreen({
               reachable without scrolling. */}
           <button
             onClick={() => setFriendsOpen(true)}
-            className="pixel-border-sm bg-cream rounded h-7 px-2 flex items-center gap-1 text-[13px] hover:bg-pink-light/30"
-            title="Friends"
+            className="pixel-border-sm bg-cream rounded h-7 px-2 flex items-center gap-1 text-[9px] lg:text-[10px] hover:bg-pink-light/30"
+            title="Open friends list"
           >
-            👥
+            <span className="text-[13px]">👥</span>
+            <span>Friends</span>
           </button>
         </span>
         <div className="flex items-center gap-2">
@@ -436,16 +437,20 @@ export default function LobbyScreen({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => onModeChange("couple")}
-                  className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
-                    mode === "couple" ? "bg-pink text-white" : "bg-cream"
+                  className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide transition-all ${
+                    mode === "couple"
+                      ? "bg-pink text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]"
+                      : "bg-cream/60 text-pink-dark hover:bg-cream"
                   }`}
                 >
                   💕 Couple
                 </button>
                 <button
                   onClick={() => onModeChange("friends")}
-                  className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
-                    mode === "friends" ? "bg-purple text-white" : "bg-cream"
+                  className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide transition-all ${
+                    mode === "friends"
+                      ? "bg-purple text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]"
+                      : "bg-cream/60 text-purple hover:bg-cream"
                   }`}
                 >
                   🤝 Friends
@@ -732,56 +737,59 @@ function RoomCard({
   const expiringSoon = !archived && isExpiringSoon(room.last_active_at);
   return (
     <div
-      className={`relative pixel-border-sm rounded pl-3 pr-2 py-2 flex items-center gap-2 text-[9px] lg:text-[10px] ${
+      className={`relative pixel-border-sm rounded pl-3 pr-2 py-2 text-[9px] lg:text-[10px] ${
         archived ? "bg-gray-100 opacity-60" : elevated ? "bg-cream" : "bg-white opacity-80"
       }`}
       style={{ borderLeft: `3px solid ${archived ? "#9ca3af" : "var(--pink-dark)"}` }}
     >
-      <button
-        onClick={archived ? undefined : onRejoin}
-        disabled={archived}
-        className={`flex-1 flex items-center gap-2 text-left min-w-0 ${archived ? "cursor-default" : "hover:opacity-80"}`}
-      >
+      {/* Top row: room code + badge + actions. Delete gets its own
+          clear label so it's not mistaken for a checkbox. */}
+      <div className="flex items-center gap-2">
         <span
           className="font-bold tracking-[0.15em] shrink-0"
           style={{ color: archived ? "#6b7280" : "var(--pink-dark)" }}
         >
           {room.room_code}
         </span>
-        <span className="opacity-70 truncate flex-1 min-w-0">{playerLine}</span>
+        <StatusBadge status={bucket} pulse={pulse && !archived} />
         {expiringSoon && (
           <span className="text-amber-600 text-[7px] lg:text-[8px] tracking-wide shrink-0">
             expires soon
           </span>
         )}
-        <StatusBadge status={bucket} pulse={pulse && !archived} />
-      </button>
-      {archived ? (
-        onUnarchive && (
+        <div className="flex-1" />
+        {archived ? (
+          onUnarchive && (
+            <button
+              onClick={onUnarchive}
+              className="pixel-border-sm bg-cream rounded px-2 py-1 text-[8px] lg:text-[9px] hover:opacity-80 shrink-0"
+              title="Unarchive"
+            >
+              ↺ unarchive
+            </button>
+          )
+        ) : (
           <button
-            onClick={onUnarchive}
-            className="pixel-border-sm bg-cream rounded px-2 py-1 text-[8px] lg:text-[9px] hover:opacity-80 shrink-0"
-            title="Unarchive"
+            onClick={onRejoin}
+            className="pixel-border-sm bg-pink text-white rounded px-2 py-1 text-[8px] lg:text-[9px] hover:opacity-90 shrink-0"
+            title="Resume room"
           >
-            ↺ unarchive
+            ▶ resume
           </button>
-        )
-      ) : (
+        )}
         <button
-          onClick={onRejoin}
-          className="pixel-border-sm bg-pink text-white rounded px-2 py-1 text-[8px] lg:text-[9px] hover:opacity-90 shrink-0"
-          title="Resume"
+          onClick={onDelete}
+          title="Delete room"
+          aria-label="Delete room"
+          className="pixel-border-sm bg-white rounded w-6 h-6 flex items-center justify-center text-[10px] opacity-50 hover:opacity-100 hover:bg-coral/20 hover:text-coral shrink-0"
         >
-          ▶ resume
+          🗑
         </button>
-      )}
-      <button
-        onClick={onDelete}
-        title="Delete room"
-        className="opacity-30 hover:opacity-100 hover:text-coral text-[10px] shrink-0"
-      >
-        🗑
-      </button>
+      </div>
+      {/* Second row: full player names, not truncated into oblivion. */}
+      <div className="mt-0.5 opacity-70 text-[8px] lg:text-[9px] truncate">
+        {playerLine}
+      </div>
     </div>
   );
 }
