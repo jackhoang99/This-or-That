@@ -232,7 +232,7 @@ export default function LobbyScreen({
               reachable without scrolling. */}
           <button
             onClick={() => setFriendsOpen(true)}
-            className="pixel-border-sm bg-cream rounded w-5 h-5 flex items-center justify-center text-[10px] hover:bg-pink-light/30"
+            className="pixel-border-sm bg-cream rounded h-7 px-2 flex items-center gap-1 text-[13px] hover:bg-pink-light/30"
             title="Friends"
           >
             👥

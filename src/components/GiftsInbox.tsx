@@ -81,9 +81,9 @@ export default function GiftsInbox({ myUserId, refreshTick }: Props) {
       <button
         onClick={() => setOpen((v) => !v)}
         className="pixel-border-sm bg-white/95 rounded h-7 px-2 flex items-center gap-1 text-[9px] hover:bg-pink-light/30"
-        title="Gifts from friends"
+        title="Messages from friends"
       >
-        🎁 Gifts
+        💬 Messages
         {count > 0 && (
           <span className="bg-pink text-white rounded-full w-4 h-4 flex items-center justify-center text-[7px] font-bold">
             {count}
@@ -96,12 +96,12 @@ export default function GiftsInbox({ myUserId, refreshTick }: Props) {
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between">
-            <p className="text-[9px] font-bold tracking-wide">GIFTS FROM FRIENDS</p>
+            <p className="text-[9px] font-bold tracking-wide">MESSAGES FROM FRIENDS</p>
             <button onClick={() => setOpen(false)} className="text-xs opacity-60 hover:opacity-100">×</button>
           </div>
           {count === 0 ? (
             <p className="text-[9px] opacity-60 text-center py-3">
-              No new gifts — visit a friend&apos;s room to send one!
+              No new messages — visit a friend&apos;s room to send one!
             </p>
           ) : (
             <>
