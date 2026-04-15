@@ -346,22 +346,27 @@ export default function LobbyScreen({
             { id: "classic", label: t("home.classic"), desc: t("home.classicDesc"), color: "bg-pink" },
             { id: "versus",  label: t("home.versus"),  desc: t("home.versusDesc"),  color: "bg-coral" },
             { id: "group",   label: t("home.group"),   desc: t("home.groupDesc"),   color: "bg-purple" },
-          ] as const).map((opt) => (
-            <button
-              key={opt.id}
-              onClick={() => onRoomKindChange(opt.id)}
-              className={`pixel-border-sm rounded p-1.5 text-left transition-all ${
-                roomKind === opt.id ? `${opt.color} text-white` : "bg-cream"
-              }`}
-            >
-              <div className="text-[9px] lg:text-[10px] font-bold tracking-wide leading-tight">
-                {opt.label}
-              </div>
-              <div className={`text-[7px] lg:text-[8px] mt-0.5 leading-tight ${roomKind === opt.id ? "opacity-90" : "opacity-60"}`}>
-                {opt.desc}
-              </div>
-            </button>
-          ))}
+          ] as const).map((opt) => {
+            const selected = roomKind === opt.id;
+            return (
+              <button
+                key={opt.id}
+                onClick={() => onRoomKindChange(opt.id)}
+                className={`pixel-border-sm rounded p-2 text-left transition-all ${
+                  selected
+                    ? `${opt.color} text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]`
+                    : "bg-cream/60 hover:bg-cream"
+                }`}
+              >
+                <div className="text-[8px] lg:text-[9px] font-bold tracking-wide leading-tight">
+                  {opt.label}
+                </div>
+                <div className={`text-[6px] lg:text-[7px] mt-0.5 leading-snug ${selected ? "opacity-95" : "opacity-55"}`}>
+                  {opt.desc}
+                </div>
+              </button>
+            );
+          })}
         </div>
 
         {/* Hint line — points the user at the contextual sub-panel
@@ -405,22 +410,27 @@ export default function LobbyScreen({
           {roomKind === "versus" && (
             <>
               <p className="text-[8px] lg:text-[9px] opacity-60 tracking-wide">MATCH TYPE</p>
-              <div className="space-y-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 {([
-                  { id: "couple_couple",   label: "💕 vs 💕  Couple vs Couple" },
-                  { id: "couple_friends",  label: "💕 vs 🤝  Couple vs Friends" },
-                  { id: "friends_friends", label: "🤝 vs 🤝  Friends vs Friends" },
-                ] as const).map((opt) => (
-                  <button
-                    key={opt.id}
-                    onClick={() => setVsMatchType(opt.id)}
-                    className={`pixel-border-sm rounded w-full py-2 text-[9px] lg:text-[10px] tracking-wide text-left px-3 ${
-                      vsMatchType === opt.id ? "bg-coral text-white" : "bg-cream"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                  { id: "couple_couple",   label: "Couple vs Couple" },
+                  { id: "couple_friends",  label: "Couple vs Friends" },
+                  { id: "friends_friends", label: "Friends vs Friends" },
+                ] as const).map((opt) => {
+                  const selected = vsMatchType === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      onClick={() => setVsMatchType(opt.id)}
+                      className={`pixel-border-sm rounded p-1.5 text-center text-[7px] lg:text-[8px] leading-snug tracking-wide transition-all ${
+                        selected
+                          ? "bg-coral text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]"
+                          : "bg-cream/60 hover:bg-cream"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </>
           )}
