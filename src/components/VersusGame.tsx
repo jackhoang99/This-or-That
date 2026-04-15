@@ -122,7 +122,7 @@ interface Props {
 // Match structure — see src/lib/versusChallenges.ts for the round-type
 // layout. 9 rounds total: 6 A/B + 2 challenges (rounds 4, 8) + 1 finale.
 const TOTAL_ROUNDS = CHALLENGE_TOTAL_ROUNDS;
-const ANSWER_TIMEOUT_MS = 30_000;
+const ANSWER_TIMEOUT_MS = 15_000;
 const CHALLENGE_TIMEOUT_MS = 60_000;
 const COUNTDOWN_FROM = 3;
 // Challenge splash shows for 3.5s before the challenge starts. Kept in
@@ -637,16 +637,42 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
   // the first. Not host-only because a backgrounded host would
   // otherwise stall the round. Challenge rounds skip this effect —
   // they advance via the challenge-completion effect below.
+  //
+  // Stuck-detection: if allFour stays true and status stays "playing"
+  // for >3s, retry the advance. Covers rare realtime gaps where the
+  // first client's update landed on the DB but the echo back to us
+  // never arrived, OR where our local answers state says allFour but
+  // the DB query count disagrees (race around the blanket fresh-read).
   useEffect(() => {
     if (isSpectator) return;
     if (room.status !== "playing") return;
     if (isChallengeRound) return;
     if (!allFour) return;
-    supabase
-      .from("game_rooms")
-      .update({ status: "revealing", round_phase: "reveal" })
-      .eq("id", room.id)
-      .eq("status", "playing");
+    const fire = async (label: string) => {
+      const { data, error } = await supabase
+        .from("game_rooms")
+        .update({ status: "revealing", round_phase: "reveal" })
+        .eq("id", room.id)
+        .eq("status", "playing")
+        .select();
+      console.log(`[versus] advance→reveal (${label}) rows=${data?.length ?? 0}`, error ?? "");
+      // rows=0 means DB is already past "playing" — our local state
+      // is stale. Force a re-fetch to catch up.
+      if (!error && (data?.length ?? 0) === 0) {
+        const { data: fresh } = await supabase
+          .from("game_rooms")
+          .select("*")
+          .eq("id", room.id)
+          .single();
+        if (fresh) {
+          console.log("[versus] re-fetched stale room, status=", (fresh as { status?: string }).status);
+          setRoom((prev) => ({ ...prev, ...(fresh as Partial<VersusRoom>) }));
+        }
+      }
+    };
+    fire("immediate");
+    const retry = setTimeout(() => fire("retry-3s"), 3000);
+    return () => clearTimeout(retry);
   }, [isSpectator, allFour, room.status, room.id, isChallengeRound]);
 
   // Challenge-round completion: whichever couple wrote completed_X
