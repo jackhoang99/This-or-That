@@ -25,7 +25,6 @@ interface ProfileData {
   hidden_decor: string[];
   versus_wins: number;
   versus_losses: number;
-  profile_public: boolean;
 }
 
 interface PlacedItem {
@@ -78,7 +77,7 @@ export default function CoupleProfilePage({
       const { data: profs } = await supabase
         .from("user_profiles")
         .select(
-          "user_id, room_theme, pet, gender, hair, shirt, pants, hat, hidden_decor, versus_wins, versus_losses, profile_public",
+          "user_id, room_theme, pet, gender, hair, shirt, pants, hat, hidden_decor, versus_wins, versus_losses",
         )
         .in("user_id", ids);
       const byId = new Map((profs ?? []).map((p) => [p.user_id, p]));
@@ -86,11 +85,6 @@ export default function CoupleProfilePage({
       const b = byId.get(ids[1]);
       if (!a || !b) {
         setError("Profile data missing.");
-        setLoading(false);
-        return;
-      }
-      if (!a.profile_public || !b.profile_public) {
-        setError("This couple's profile is private.");
         setLoading(false);
         return;
       }

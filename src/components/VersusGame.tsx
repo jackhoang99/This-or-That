@@ -635,7 +635,11 @@ function CustomizeScreen({
   // ready/avatar/name follow me automatically.
   const moveToEmptySlot = async (target: PlayerSlot) => {
     setMoveError(null);
-    if (target === myPlayerNumber) return;
+    console.log("[versus] click empty slot", { target, my: myPlayerNumber });
+    if (target === myPlayerNumber) {
+      setMoveError(`already in slot ${target}`);
+      return;
+    }
     if (slotName(target) !== "—") {
       setMoveError(`slot ${target} not empty (name=${JSON.stringify(slotName(target))})`);
       return;

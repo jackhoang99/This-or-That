@@ -24,7 +24,6 @@ interface UserProfile {
   hidden_decor: string[];
   owned_fashion: string[];
   friend_code?: string;
-  profile_public?: boolean;
 }
 
 interface RoomRow {
@@ -112,6 +111,7 @@ export default function LobbyScreen({
   const [groupSize, setGroupSize] = useState<number>(4);
   const [viewAllOpen, setViewAllOpen] = useState(false);
   const [expiredToast, setExpiredToast] = useState<string | null>(null);
+  const [friendsOpen, setFriendsOpen] = useState(false);
   // Placed furniture from the user's personal room. Overlaid on the
   // lobby preview so the YOUR ROOM card matches what they see in the
   // Store > My Room tab.
@@ -225,8 +225,18 @@ export default function LobbyScreen({
 
       {/* Profile strip — always full-width across the top. */}
       <div className="pixel-border-sm bg-white/90 rounded px-3 py-2 flex items-center justify-between text-[9px] lg:text-[10px]">
-        <span>
+        <span className="flex items-center gap-2">
           {t("lobby.hi")} <b style={{ color: "var(--pink-dark)" }}>{displayName}</b>
+          {/* Quick-access friends modal trigger. The full panel lives
+              below the lobby too, but this icon makes "add a friend"
+              reachable without scrolling. */}
+          <button
+            onClick={() => setFriendsOpen(true)}
+            className="pixel-border-sm bg-cream rounded w-5 h-5 flex items-center justify-center text-[10px] hover:bg-pink-light/30"
+            title="Friends"
+          >
+            👥
+          </button>
         </span>
         <div className="flex items-center gap-2">
           <button onClick={onSeeOnboarding} className="opacity-60 hover:opacity-100 underline">
@@ -559,6 +569,42 @@ export default function LobbyScreen({
           onClose={() => setVisiting(null)}
           onGiftSent={() => setSocialTick((v) => v + 1)}
         />
+      )}
+
+      {friendsOpen && profile?.friend_code && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
+          onClick={() => setFriendsOpen(false)}
+        >
+          <div
+            className="pixel-border bg-white/95 rounded-lg p-4 w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-[10px] lg:text-[11px] font-bold tracking-wide" style={{ color: "var(--pink-dark)" }}>
+                👥 FRIENDS
+              </p>
+              <button
+                onClick={() => setFriendsOpen(false)}
+                className="opacity-60 hover:opacity-100 text-[12px]"
+                title="Close"
+              >
+                ✕
+              </button>
+            </div>
+            <FriendsPanel
+              myUserId={user.id}
+              myFriendCode={profile.friend_code}
+              myDisplayName={displayName || "You"}
+              onVisit={(id, name) => {
+                setFriendsOpen(false);
+                setVisiting({ id, name });
+              }}
+              refreshTick={socialTick}
+              giftsSlot={<GiftsInbox myUserId={user.id} refreshTick={socialTick} />}
+            />
+          </div>
+        </div>
       )}
 
       {viewAllOpen && (
