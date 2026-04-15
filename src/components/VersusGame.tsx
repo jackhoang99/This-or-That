@@ -22,6 +22,7 @@ import { getRandomQuestions, fillOptionNames, topics, Question } from "@/lib/que
 import Confetti from "./Confetti";
 import SpectatorView from "./SpectatorView";
 import ReactionBar from "./ReactionBar";
+import SpriteAvatar from "./SpriteAvatar";
 
 export type PlayerSlot = 1 | 2 | 3 | 4;
 
@@ -47,6 +48,19 @@ interface VersusRoom {
   round_phase?: "answering" | "voting" | "reveal";
   round_started_at?: string | null;
   host_user_id?: string | null;
+  joiner_user_id?: string | null;
+  player3_id?: string | null;
+  player4_id?: string | null;
+  pending_swap?: { from: number; to: number; by: string } | null;
+}
+
+interface SlotProfile {
+  user_id: string;
+  gender: "male" | "female";
+  hair: number;
+  shirt: number;
+  pants: number;
+  hat: number;
 }
 
 interface AnswerRow {
@@ -547,11 +561,113 @@ function CustomizeScreen({
       [room.player1_ready, room.player2_ready, room.player3_ready, room.player4_ready] as Array<boolean | undefined>
     )[n - 1];
 
+  // Pull each slot's user_id so we can fetch their saved avatar from
+  // user_profiles. Slot 1=host, 2=joiner, 3+4=challenge link joiners.
+  const slotUserIds: Array<string | null | undefined> = [
+    room.host_user_id,
+    room.joiner_user_id,
+    room.player3_id,
+    room.player4_id,
+  ];
+  const [avatars, setAvatars] = useState<Record<string, SlotProfile>>({});
+  useEffect(() => {
+    const ids = slotUserIds.filter((x): x is string => !!x);
+    if (ids.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("user_profiles")
+        .select("user_id, gender, hair, shirt, pants, hat")
+        .in("user_id", ids);
+      if (cancelled || !data) return;
+      const map: Record<string, SlotProfile> = {};
+      for (const row of data as SlotProfile[]) map[row.user_id] = row;
+      setAvatars(map);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.host_user_id, room.joiner_user_id, room.player3_id, room.player4_id]);
+
   // Build the share URL: ?challenge=<token>
   const shareUrl =
     typeof window !== "undefined" && room.challenge_token
       ? `${window.location.origin}/?challenge=${room.challenge_token}`
       : "";
+
+  // ----- Slot move / swap -----
+  // Move into an empty slot (no confirm needed — empty slots are free
+  // game). The DB update copies all my player-row fields to the target
+  // slot and clears mine. Because we keyed off slot number throughout,
+  // ready/avatar/name follow me automatically.
+  const moveToEmptySlot = async (target: PlayerSlot) => {
+    if (target === myPlayerNumber) return;
+    if (slotName(target) !== "—") return; // not empty
+    const my = myPlayerNumber;
+    const updates: Record<string, unknown> = {
+      [`player${target}_name`]: room[`player${my}_name` as keyof VersusRoom] ?? null,
+      [`player${target}_id`]:
+        my === 1 ? room.host_user_id
+        : my === 2 ? room.joiner_user_id
+        : my === 3 ? room.player3_id
+        : room.player4_id,
+      [`player${target}_ready`]: ready ?? false,
+      [`player${my}_name`]: null,
+      [`player${my}_ready`]: false,
+    };
+    // host_user_id/joiner_user_id only exist for slots 1+2; clear/set
+    // the right pointer column too.
+    if (my === 1) updates.host_user_id = null;
+    if (my === 2) updates.joiner_user_id = null;
+    if (my === 3) updates.player3_id = null;
+    if (my === 4) updates.player4_id = null;
+    if (target === 1) updates.host_user_id = updates[`player${target}_id`];
+    if (target === 2) updates.joiner_user_id = updates[`player${target}_id`];
+    if (target === 3) updates.player3_id = updates[`player${target}_id`];
+    if (target === 4) updates.player4_id = updates[`player${target}_id`];
+    await supabase.from("game_rooms").update(updates).eq("id", room.id);
+  };
+
+  // Request a swap with another occupied slot. Writes pending_swap;
+  // the target sees a confirm banner and accepts/declines.
+  const requestSwap = async (target: PlayerSlot) => {
+    if (target === myPlayerNumber) return;
+    await supabase
+      .from("game_rooms")
+      .update({ pending_swap: { from: myPlayerNumber, to: target, by: myName } })
+      .eq("id", room.id);
+  };
+
+  // Accept the pending swap (only the target may do this). Reads all 4
+  // player fields, swaps them, writes back atomically in one update.
+  const acceptSwap = async () => {
+    const sw = room.pending_swap;
+    if (!sw) return;
+    if (sw.to !== myPlayerNumber) return;
+    const a = sw.from;
+    const b = sw.to;
+    const fields = ["name", "id", "ready"] as const;
+    const updates: Record<string, unknown> = { pending_swap: null };
+    for (const f of fields) {
+      const ka = f === "id"
+        ? (a === 1 ? "host_user_id" : a === 2 ? "joiner_user_id" : `player${a}_id`)
+        : `player${a}_${f}`;
+      const kb = f === "id"
+        ? (b === 1 ? "host_user_id" : b === 2 ? "joiner_user_id" : `player${b}_id`)
+        : `player${b}_${f}`;
+      updates[ka] = (room as unknown as Record<string, unknown>)[kb];
+      updates[kb] = (room as unknown as Record<string, unknown>)[ka];
+    }
+    await supabase.from("game_rooms").update(updates).eq("id", room.id);
+  };
+
+  const declineSwap = async () => {
+    await supabase.from("game_rooms").update({ pending_swap: null }).eq("id", room.id);
+  };
+
+  const sw = room.pending_swap;
+  const incomingSwap = sw && sw.to === myPlayerNumber;
 
   return (
     <div className="w-full max-w-md mx-auto z-10 space-y-3">
@@ -559,24 +675,109 @@ function CustomizeScreen({
         <div className="text-center text-[10px] font-bold" style={{ color: "var(--pink-dark)" }}>
           ⚔️ Couple vs Couple
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          {([1, 2, 3, 4] as PlayerSlot[]).map((n) => (
-            <div
-              key={n}
-              className={`pixel-border-sm rounded p-2 text-center text-[9px] ${
-                n === myPlayerNumber ? "bg-pink-light/40 ring-2 ring-pink" : "bg-cream"
-              }`}
-            >
-              <div className="opacity-50">{n <= 2 ? "Couple A" : "Couple B"} · P{n}</div>
-              <div className="font-bold truncate">{slotName(n)}</div>
-              <div className="text-[8px] mt-1">{slotReady(n) ? "✅ ready" : "…"}</div>
+
+        {incomingSwap && (
+          <div className="pixel-border-sm bg-pink-light/60 rounded p-2 text-center text-[9px] space-y-1">
+            <div>
+              <b>{sw.by}</b> wants to swap slots with you.
             </div>
-          ))}
+            <div className="flex gap-1 justify-center">
+              <button
+                onClick={acceptSwap}
+                className="pixel-border-sm bg-pink text-white rounded px-3 py-1 text-[9px]"
+              >
+                Accept
+              </button>
+              <button
+                onClick={declineSwap}
+                className="pixel-border-sm bg-cream rounded px-3 py-1 text-[9px]"
+              >
+                Decline
+              </button>
+            </div>
+          </div>
+        )}
+        {sw && sw.from === myPlayerNumber && (
+          <div className="pixel-border-sm bg-cream rounded p-2 text-center text-[9px]">
+            Waiting on P{sw.to} to confirm swap…{" "}
+            <button onClick={declineSwap} className="underline opacity-70">
+              cancel
+            </button>
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          {([1, 2, 3, 4] as PlayerSlot[]).map((n) => {
+            const uid = slotUserIds[n - 1];
+            const av = uid ? avatars[uid] : undefined;
+            const name = slotName(n);
+            const filled = name !== "—";
+            const isMe = n === myPlayerNumber;
+            // Empty slot: tap to move myself there. Occupied (not me):
+            // tap to request a confirmed swap. My own slot: no action.
+            const onClick = isMe
+              ? undefined
+              : filled
+              ? () => requestSwap(n)
+              : () => moveToEmptySlot(n);
+            const Tag: "button" | "div" = onClick ? "button" : "div";
+            return (
+              <Tag
+                key={n}
+                onClick={onClick}
+                disabled={onClick === undefined ? undefined : false}
+                className={`pixel-border-sm rounded p-2 text-center text-[9px] flex flex-col items-center gap-1 ${
+                  isMe ? "bg-pink-light/40 ring-2 ring-pink" : "bg-cream"
+                } ${onClick ? "hover:bg-pink-light/30 cursor-pointer" : ""}`}
+                title={
+                  isMe
+                    ? "You"
+                    : filled
+                    ? `Request swap with ${name}`
+                    : "Move to this slot"
+                }
+              >
+                <div className="opacity-50">{n <= 2 ? "Couple A" : "Couple B"} · P{n}</div>
+                <div className="h-14 flex items-center justify-center">
+                  {av ? (
+                    <SpriteAvatar
+                      gender={av.gender}
+                      hairIdx={av.hair}
+                      shirtIdx={av.shirt}
+                      pantsIdx={av.pants}
+                      hatIdx={av.hat}
+                      scale={1.5}
+                    />
+                  ) : filled ? (
+                    <span className="text-[18px] opacity-60">👤</span>
+                  ) : (
+                    <span className="text-[18px] opacity-30">＋</span>
+                  )}
+                </div>
+                <div className="font-bold truncate w-full">{name}</div>
+                <div className="text-[8px]">{slotReady(n) ? "✅ ready" : filled ? "…" : "open"}</div>
+              </Tag>
+            );
+          })}
+        </div>
+
+        {/* Room code — short joinable handle. The full challenge URL
+            still appears below for one-tap share, but a typed code is
+            handy when sharing in person. */}
+        <div className="pixel-border-sm bg-cream rounded p-2 text-center">
+          <p className="text-[8px] opacity-60">ROOM CODE</p>
+          <button
+            onClick={() => navigator.clipboard?.writeText(room.room_code)}
+            className="text-[18px] tracking-[0.3em] font-bold hover:opacity-70"
+            style={{ color: "var(--pink-dark)" }}
+            title="Tap to copy"
+          >
+            {room.room_code}
+          </button>
         </div>
 
         {shareUrl && (
           <div className="text-center space-y-1">
-            <p className="text-[8px] opacity-60">Share with the other couple</p>
+            <p className="text-[8px] opacity-60">…or share the link</p>
             <button
               onClick={() => {
                 navigator.clipboard?.writeText(shareUrl);

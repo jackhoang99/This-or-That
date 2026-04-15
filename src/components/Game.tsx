@@ -1171,6 +1171,54 @@ export default function Game() {
       return;
     }
 
+    // Versus rooms have 4 slots — route the joiner into the next free
+    // one (slot 3 then 4) instead of the classic 2-player path. They'll
+    // be able to switch slots from the customize screen.
+    if (existingRoom.mode === "versus") {
+      const slot3Free = !existingRoom.player3_name;
+      const slot4Free = !existingRoom.player4_name;
+      const claim: 3 | 4 | null = slot3Free ? 3 : slot4Free ? 4 : null;
+      if (!claim) {
+        setError("Both challenger slots filled. Try the challenge link to spectate.");
+        return;
+      }
+      const updates: Record<string, unknown> = {
+        [`player${claim}_name`]: name,
+        [`player${claim}_id`]: authUser?.id ?? null,
+      };
+      const { data: updated } = await supabase
+        .from("game_rooms")
+        .update(updates)
+        .eq("id", existingRoom.id)
+        .select()
+        .single();
+      if (!updated) {
+        setError("Couldn't claim slot. Try again.");
+        return;
+      }
+      setRoom(updated as GameRoom);
+      setPlayerNumber(claim as 1 | 2); // PlayerSlot is widened in VersusGame
+      setStatus("customizing");
+      saveSession(updated.id, claim as 1 | 2, code);
+      return;
+    }
+
+    // Group rooms append to the roster (capped at 8).
+    if (existingRoom.mode === "group") {
+      const roster = (existingRoom.group_players as GameRoom["group_players"]) ?? [];
+      if (roster.length >= 8) {
+        setError("Group is full (8/8).");
+        return;
+      }
+      const next = [...roster, { user_id: authUser?.id ?? null, name, avatar: null }];
+      await supabase.from("game_rooms").update({ group_players: next }).eq("id", existingRoom.id);
+      setRoom({ ...existingRoom, group_players: next } as GameRoom);
+      setPlayerNumber(1);
+      setStatus("customizing");
+      saveSession(existingRoom.id, 1, code);
+      return;
+    }
+
     // If room is full, show pick-player screen to let them choose who
     // they are — unless we can identify them automatically: a signed-in
     // user rejoining a room they hosted is obviously player 1, so we
