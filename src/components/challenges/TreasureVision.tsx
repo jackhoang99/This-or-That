@@ -198,9 +198,6 @@ function SenderView({
 
   return (
     <div className="space-y-3">
-      <div className="text-center text-[9px] opacity-70">
-        YOUR ROLE: <b>NAVIGATOR</b> — guide them to the chest
-      </div>
       <GridView
         grid={grid}
         explorerPos={explorerPos}
@@ -244,9 +241,6 @@ function ReceiverView({
 }) {
   return (
     <div className="space-y-3">
-      <div className="text-center text-[9px] opacity-70">
-        YOUR ROLE: <b>EXPLORER</b> — listen to your partner
-      </div>
       <GridView
         grid={grid}
         explorerPos={explorerPos}

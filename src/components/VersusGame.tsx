@@ -122,7 +122,7 @@ interface Props {
 // Match structure — see src/lib/versusChallenges.ts for the round-type
 // layout. 9 rounds total: 6 A/B + 2 challenges (rounds 4, 8) + 1 finale.
 const TOTAL_ROUNDS = CHALLENGE_TOTAL_ROUNDS;
-const ANSWER_TIMEOUT_MS = 15_000;
+const ANSWER_TIMEOUT_MS = 7_000;
 const CHALLENGE_TIMEOUT_MS = 60_000;
 const COUNTDOWN_FROM = 3;
 // Challenge splash shows for 3.5s before the challenge starts. Kept in
@@ -865,25 +865,24 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
 
   // Challenge-round timeout: if neither couple completes within
   // CHALLENGE_TIMEOUT_MS, force-advance with a "timeout" winner.
-  // Any online client fires this (previously host-only), guarded by
-  // the alreadyLogged check so concurrent firings are idempotent.
+  // Any online client fires this, guarded by alreadyLogged +
+  // .eq("status","playing") so concurrent firings are idempotent.
+  // Retries at T+65s + re-fetches room state in case the DB already
+  // advanced but the realtime echo stalled on our tab.
   useEffect(() => {
     if (isSpectator) return;
     if (room.status !== "playing") return;
     if (!isChallengeRound) return;
     const startedAtMs = room.round_started_at ? new Date(room.round_started_at).getTime() : Date.now();
     const deadline = startedAtMs + CHALLENGE_TIMEOUT_MS;
-    const t = setTimeout(() => {
+
+    const fire = async (label: string) => {
       const alreadyLogged = (room.versus_rounds ?? []).some((r) => r.questionIndex === qIdx);
       if (alreadyLogged) return;
       const cs = room.challenge_state ?? {};
       const completedA = (cs.completed_A as string | null) ?? null;
       const completedB = (cs.completed_B as string | null) ?? null;
-      // If a completion just raced in, let the completion effect handle it.
       if (completedA || completedB) return;
-      // Neither finished → tie for now (Phase 1 simplification; spec
-      // calls for closest-progress tiebreaker which we'll add in Phase 2
-      // once each challenge exposes a progress metric).
       const poolIdx = challengePoolIndex(qIdx);
       const challengeType = poolIdx != null ? room.challenge_pool?.[poolIdx] : undefined;
       const nextRounds = [
@@ -899,17 +898,35 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
           challengeWinner: "timeout" as const,
         },
       ];
-      supabase
+      const { data, error } = await supabase
         .from("game_rooms")
         .update({
           versus_rounds: nextRounds,
           status: "revealing",
           round_phase: "reveal",
         })
-        .eq("id", room.id);
-    }, Math.max(0, deadline - Date.now()));
-    return () => clearTimeout(t);
-  }, [isHost, room.status, isChallengeRound, room.round_started_at, qIdx, room.id, room.versus_rounds, room.challenge_pool, room.challenge_state]);
+        .eq("id", room.id)
+        .eq("status", "playing")
+        .select();
+      console.log(`[versus] challenge→timeout (${label}) rows=${data?.length ?? 0}`, error ?? "");
+      if (!error && (data?.length ?? 0) === 0) {
+        // DB already advanced — re-fetch to catch up.
+        const { data: fresh } = await supabase
+          .from("game_rooms")
+          .select("*")
+          .eq("id", room.id)
+          .single();
+        if (fresh) setRoom((prev) => ({ ...prev, ...(fresh as Partial<VersusRoom>) }));
+      }
+    };
+
+    const t = setTimeout(() => fire("deadline"), Math.max(0, deadline - Date.now()));
+    const retry = setTimeout(() => fire("retry-5s"), Math.max(0, deadline - Date.now()) + 5000);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(retry);
+    };
+  }, [isSpectator, room.status, isChallengeRound, room.round_started_at, qIdx, room.id, room.versus_rounds, room.challenge_pool, room.challenge_state]);
 
   // ----- Render branches -----
   if (room.status === "finished") {
@@ -1560,8 +1577,12 @@ function CoupleRoomCorner({
 
   // Answer letter for each player's avatar badge: unsubmitted = no
   // badge, submitted but pre-reveal = "?", revealed = actual A/B, null
-  // revealed = "–" (auto-submitted / timeout).
+  // revealed = "–" (auto-submitted / timeout). Suppressed entirely on
+  // challenge rounds — those use challenge_state for progress, not the
+  // answers table, and the placeholder question id collides with the
+  // round-1 id so stale answers could leak a misleading badge.
   const letterForSlot = (i: 0 | 1): string | null => {
+    if (hideAnswers) return null;
     if (!submitted[i]) return null;
     if (!showAnswers) return "?";
     const a = answers[i];
@@ -1920,7 +1941,7 @@ function WaitingForOthers({
   if (!submittedSet.has(4) && room.player4_name) missing.push(room.player4_name);
   return (
     <p className="text-[9px] opacity-70">
-      Waiting for <b>{missing.join(", ") || "others"}</b>… (auto-submits at 0s)
+      Waiting for <b>{missing.join(", ") || "others"}</b>…
     </p>
   );
 }
