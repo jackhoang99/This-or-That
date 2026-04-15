@@ -773,32 +773,71 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
         </div>
       )}
 
-      {/* A/B round body fallback — if currentQ is missing (legacy
-          room with short questions array, or a race where realtime
-          hasn't delivered the questions update yet) show a recovery
-          card rather than a blank screen. */}
+      {/* A/B round body fallback — if currentQ is missing (the room
+          predates the 9-round schema, or a previous game-start write
+          failed mid-flight) show a recovery card. Host gets a
+          "Restart match" action that re-seeds questions +
+          challenge_pool + roles and bounces everyone back to the
+          countdown. Non-hosts just see a message to wait. */}
       {!isChallengeRound && !currentQ && (
         <div className="pixel-border bg-white/95 rounded-lg p-4 text-center space-y-2 text-[10px]">
           <p className="font-bold" style={{ color: "var(--pink-dark)" }}>
-            Question not loaded yet
+            This match is missing its questions
           </p>
           <p className="opacity-70 text-[9px]">
-            Round {qIdx + 1} of {TOTAL_ROUNDS}. This usually auto-heals in a second.
-            If it stays stuck, try refreshing.
+            Round {qIdx + 1} of {TOTAL_ROUNDS}. The room was likely started
+            on an older version. {isHost ? "Restart to re-seed." : "Waiting for the host to restart…"}
           </p>
-          <button
-            onClick={async () => {
-              const { data } = await supabase
-                .from("game_rooms")
-                .select("*")
-                .eq("id", room.id)
-                .single();
-              if (data) setRoom((prev) => ({ ...prev, ...(data as Partial<VersusRoom>) }));
-            }}
-            className="pixel-btn py-1.5 px-3 text-[9px] bg-cream rounded"
-          >
-            Refresh
-          </button>
+          {isHost && (
+            <button
+              onClick={async () => {
+                // Re-seed like the initial game-start effect. Reuses
+                // existing topics if set, otherwise a sensible default.
+                const picked = (room.selected_topics?.length ? room.selected_topics : ["food", "lifestyle", "scenarios", "dreams"]) as string[];
+                const abQuestions = getRandomQuestions(picked, 6, []);
+                const finale = pickFinaleQuestion();
+                const placeholder: Question = abQuestions[0] ?? {
+                  id: -1,
+                  topic: "placeholder",
+                  question: "(challenge round)",
+                  optionA: "",
+                  optionB: "",
+                };
+                const questions9: Question[] = [
+                  abQuestions[0] ?? placeholder,
+                  abQuestions[1] ?? placeholder,
+                  abQuestions[2] ?? placeholder,
+                  placeholder,
+                  abQuestions[3] ?? placeholder,
+                  abQuestions[4] ?? placeholder,
+                  abQuestions[5] ?? placeholder,
+                  placeholder,
+                  finale as Question,
+                ];
+                const pool = pickChallengePool();
+                const roles = assignRoles(pool);
+                await supabase
+                  .from("game_rooms")
+                  .update({
+                    status: "countdown",
+                    selected_topics: picked,
+                    questions: questions9,
+                    current_question: 0,
+                    round_phase: "answering",
+                    versus_score: { coupleA: 0, coupleB: 0 },
+                    versus_rounds: [],
+                    challenge_pool: pool,
+                    challenge_roles: roles,
+                    challenge_state: initialStateFor(pool[0], false),
+                    round_started_at: null,
+                  })
+                  .eq("id", room.id);
+              }}
+              className="pixel-btn py-2 px-3 text-[10px] bg-pink text-white rounded"
+            >
+              ↻ Restart match
+            </button>
+          )}
         </div>
       )}
 
