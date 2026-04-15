@@ -411,21 +411,24 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.status, room.round_started_at, currentQ?.id, myAnswer, isSpectator, qIdx]);
 
-  // Host-driven auto-submit for AFK players. The per-client effect
-  // above only submits each client's own answer, so if a player's tab
-  // is closed/backgrounded the round stalls. Host covers for them:
-  // at deadline, upsert null answers for any slot that hasn't
-  // submitted. Idempotent via the existing upsert onConflict.
+  // Blanket auto-submit for AFK players. Per-client effect above only
+  // covers each client's own answer — if a player's tab is closed/
+  // backgrounded the round would stall. This runs on every ONLINE
+  // client after a 1s grace past the normal deadline: whoever's
+  // awake upserts null answers for any slot that still hasn't
+  // submitted. Idempotent via the existing answers upsert onConflict,
+  // so a race between multiple clients just overwrites with identical
+  // null — safe.
   useEffect(() => {
-    if (!isHost) return;
+    if (isSpectator) return;
     if (room.status !== "playing" || !currentQ) return;
     if (getRoundType(qIdx) === "challenge") return;
     if (allFour) return;
     const startedAtMs = room.round_started_at
       ? new Date(room.round_started_at).getTime()
       : Date.now();
-    // Give my-own-client auto-submit a 1s head start so the host
-    // doesn't submit null before a local user's legitimate tap lands.
+    // 1s grace past ANSWER_TIMEOUT_MS so a client's own legitimate
+    // submission (from the per-client effect) lands before we blanket.
     const deadline = startedAtMs + ANSWER_TIMEOUT_MS + 1000;
     const remaining = Math.max(0, deadline - Date.now());
     const t = setTimeout(async () => {
@@ -450,23 +453,31 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     }, remaining);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHost, room.status, room.round_started_at, currentQ?.id, allFour, qIdx]);
+  }, [isSpectator, room.status, room.round_started_at, currentQ?.id, allFour, qIdx]);
 
   // --- Round-type helpers (stable within a render) ---
   const roundType = getRoundType(qIdx);
   const isChallengeRound = roundType === "challenge";
   const isFinaleRound = roundType === "finale";
 
-  // Once all 4 have answered (or timed out), host advances AB/finale
-  // rounds to reveal. Challenge rounds skip this effect — they advance
-  // via the challenge-completion effect below.
+  // Once all 4 have answered (or timed out), advance AB/finale
+  // rounds to reveal. Any online client can drive this — the
+  // .eq("status", "playing") guard makes the update idempotent so
+  // concurrent writes from multiple clients just no-op for all but
+  // the first. Not host-only because a backgrounded host would
+  // otherwise stall the round. Challenge rounds skip this effect —
+  // they advance via the challenge-completion effect below.
   useEffect(() => {
-    if (!isHost) return;
+    if (isSpectator) return;
     if (room.status !== "playing") return;
     if (isChallengeRound) return;
     if (!allFour) return;
-    supabase.from("game_rooms").update({ status: "revealing", round_phase: "reveal" }).eq("id", room.id);
-  }, [isHost, allFour, room.status, room.id, isChallengeRound]);
+    supabase
+      .from("game_rooms")
+      .update({ status: "revealing", round_phase: "reveal" })
+      .eq("id", room.id)
+      .eq("status", "playing");
+  }, [isSpectator, allFour, room.status, room.id, isChallengeRound]);
 
   // Challenge-round completion: whichever couple wrote completed_X
   // first wins the round. Host detects this via realtime updates to
@@ -595,7 +606,7 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
   // After 5 seconds of reveal, host advances to next question or to
   // the finished podium.
   useEffect(() => {
-    if (!isHost) return;
+    if (isSpectator) return;
     if (room.status !== "revealing") return;
     const t = setTimeout(async () => {
       const nextIdx = qIdx + 1;
@@ -607,11 +618,14 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       if (nextIdx >= finishAt) {
         // Versus rooms have no return-to-play surface — archive on
         // finish so they drop out of the active YOUR ROOMS list and
-        // appear only under "View all" → Archived.
+        // appear only under "View all" → Archived. Idempotent —
+        // .eq("status","revealing") guard means concurrent writes
+        // from multiple clients just no-op for all but the first.
         await supabase
           .from("game_rooms")
           .update({ status: "finished", archived: true })
-          .eq("id", room.id);
+          .eq("id", room.id)
+          .eq("status", "revealing");
       } else {
         // Next-round seeding. If the upcoming round is a challenge,
         // initialize its challenge_state from the pool (hard mode on
@@ -635,12 +649,19 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
         } else {
           patch.challenge_state = {};
         }
-        await supabase.from("game_rooms").update(patch).eq("id", room.id);
+        // Idempotent: only the first client to fire actually advances
+        // current_question (via the .eq guard on the current index).
+        await supabase
+          .from("game_rooms")
+          .update(patch)
+          .eq("id", room.id)
+          .eq("current_question", qIdx)
+          .eq("status", "revealing");
         setRevealBanner(null);
       }
     }, 5000);
     return () => clearTimeout(t);
-  }, [isHost, room.status, qIdx, room.id, room.challenge_pool]);
+  }, [isSpectator, room.status, qIdx, room.id, room.challenge_pool]);
 
   // Challenge-round timeout: if neither couple completes within
   // CHALLENGE_TIMEOUT_MS, the host force-advances with a "timeout"
