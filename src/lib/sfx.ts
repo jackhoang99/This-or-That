@@ -76,6 +76,14 @@ export const sfx = {
   click() {
     blip({ freq: 800, duration: 0.04, type: "square", volume: 0.03 }, 0);
   },
+  // Finale round chime — six-note ascending arpeggio, longer sustain.
+  // Used for the special round-9 reveal in Vs Mode. Distinct from
+  // tierUp() so the ear can tell "this is the match-deciding reveal."
+  finale() {
+    [523, 659, 784, 988, 1175, 1397].forEach((f, i) => {
+      blip({ freq: f, duration: 0.26, type: "sine", volume: 0.09, release: 0.1 }, i * 0.08);
+    });
+  },
 };
 
 export default sfx;

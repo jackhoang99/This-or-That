@@ -23,12 +23,23 @@ import Confetti from "./Confetti";
 import SpectatorView from "./SpectatorView";
 import ReactionBar from "./ReactionBar";
 import SpriteAvatar from "./SpriteAvatar";
+import ShareResultCard from "./ShareResultCard";
+import ChallengeAnnouncement from "./challenges/ChallengeAnnouncement";
+import ChallengeArena from "./challenges/ChallengeArena";
+import {
+  TOTAL_ROUNDS as CHALLENGE_TOTAL_ROUNDS,
+  getRoundType,
+  challengePoolIndex,
+  pointsForRound,
+  pickChallengePool,
+  assignRoles,
+  initialStateFor,
+  pickFinaleQuestion,
+  getRoleForPlayer,
+  ChallengeRoles,
+  VersusChallengeType,
+} from "@/lib/versusChallenges";
 import sfx from "@/lib/sfx";
-
-// Double-points rounds — a versus-only strategic twist. Classic rounds
-// count for 1 point per couple; these rounds count for 2. Picked at
-// fixed indexes (3 and 6) so players can plan around them.
-const DOUBLE_POINTS_ROUNDS = new Set<number>([2, 5]); // 0-indexed
 
 export type PlayerSlot = 1 | 2 | 3 | 4;
 
@@ -50,14 +61,28 @@ interface VersusRoom {
   questions?: Question[];
   current_question?: number;
   versus_score?: { coupleA: number; coupleB: number };
-  versus_rounds?: Array<{ questionIndex: number; winner: "A" | "B" | "tie"; matchesA: number; matchesB: number }>;
-  round_phase?: "answering" | "voting" | "reveal";
+  versus_rounds?: Array<{
+    questionIndex: number;
+    winner: "A" | "B" | "tie";
+    matchesA: number;
+    matchesB: number;
+    // Phase 1 additions — optional so legacy rows without these stay valid.
+    type?: "ab" | "challenge" | "finale";
+    challengeType?: VersusChallengeType;
+    challengeCompletedAt?: { A: string | null; B: string | null };
+    challengeWinner?: "A" | "B" | "timeout";
+  }>;
+  round_phase?: "answering" | "voting" | "reveal" | "challenge" | "finale";
   round_started_at?: string | null;
   host_user_id?: string | null;
   joiner_user_id?: string | null;
   player3_id?: string | null;
   player4_id?: string | null;
   pending_swap?: { from: number; to: number; by: string } | null;
+  // Phase 1 challenge columns (jsonb defaults on the DB side).
+  challenge_pool?: VersusChallengeType[];
+  challenge_state?: Record<string, unknown>;
+  challenge_roles?: ChallengeRoles;
 }
 
 interface SlotProfile {
@@ -83,9 +108,15 @@ interface Props {
   onLeave: () => void;
 }
 
-const TOTAL_ROUNDS = 8;
+// Match structure — see src/lib/versusChallenges.ts for the round-type
+// layout. 9 rounds total: 6 A/B + 2 challenges (rounds 4, 8) + 1 finale.
+const TOTAL_ROUNDS = CHALLENGE_TOTAL_ROUNDS;
 const ANSWER_TIMEOUT_MS = 30_000;
+const CHALLENGE_TIMEOUT_MS = 60_000;
 const COUNTDOWN_FROM = 3;
+// Challenge splash shows for 3.5s before the challenge starts. Kept in
+// sync with ChallengeAnnouncement's default.
+const CHALLENGE_SPLASH_MS = 3500;
 
 export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlayerNumber, myName, onLeave }: Props) {
   const [room, setRoom] = useState<VersusRoom>(initialRoom);
@@ -181,23 +212,65 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
   // When everyone's customized + ready and we're still in customizing,
   // the host kicks off the synchronized countdown. Only the host writes
   // to avoid 4 concurrent updates racing.
+  //
+  // This is where the full 9-round match gets provisioned:
+  //   - 6 A/B questions for rounds 1, 2, 3, 5, 6, 7 (plus the finale at
+  //     position 8). Challenge rounds (indices 3 and 7) get placeholder
+  //     Q entries so the questions array has a stable length of 9 —
+  //     those slots are never read (ChallengeArena takes over).
+  //   - challenge_pool: 2 distinct shipped challenge types
+  //   - challenge_roles: sender/receiver per player per challenge round,
+  //     flipped between round 4 and round 8
+  //   - challenge_state: initial state for the round-4 challenge so the
+  //     arena renders immediately when the round starts
   useEffect(() => {
     if (!isHost) return;
     if (room.status !== "customizing") return;
     if (!allReady || !hasAllPlayers) return;
     (async () => {
       const picked = topicsDraft.length ? topicsDraft : ["food", "lifestyle", "scenarios", "dreams"];
-      const qs = getRandomQuestions(picked, TOTAL_ROUNDS, []);
+      const abQuestions = getRandomQuestions(picked, 6, []);
+      const finale = pickFinaleQuestion();
+      // Slot the questions into a 9-element array matching round indices.
+      // Positions 3 and 7 get placeholder copies — never rendered in AB UI
+      // because getRoundType() returns "challenge" there, but keeps the
+      // array dense so array-index access is safe.
+      const placeholder: Question = abQuestions[0] ?? {
+        id: -1,
+        topic: "placeholder",
+        question: "(challenge round)",
+        optionA: "",
+        optionB: "",
+      };
+      const questions9: Question[] = [
+        abQuestions[0] ?? placeholder,
+        abQuestions[1] ?? placeholder,
+        abQuestions[2] ?? placeholder,
+        placeholder, // index 3 — challenge
+        abQuestions[3] ?? placeholder,
+        abQuestions[4] ?? placeholder,
+        abQuestions[5] ?? placeholder,
+        placeholder, // index 7 — challenge
+        finale as Question, // index 8 — finale
+      ];
+      const pool = pickChallengePool();
+      const roles = assignRoles(pool);
       await supabase
         .from("game_rooms")
         .update({
           status: "countdown",
           selected_topics: picked,
-          questions: qs,
+          questions: questions9,
           current_question: 0,
           round_phase: "answering",
           versus_score: { coupleA: 0, coupleB: 0 },
           versus_rounds: [],
+          challenge_pool: pool,
+          challenge_roles: roles,
+          // Initialize challenge_state for the first challenge so the
+          // arena has data when we arrive at round 4. (Round 8's state
+          // gets reset then.)
+          challenge_state: initialStateFor(pool[0], false),
         })
         .eq("id", room.id);
     })();
@@ -296,8 +369,11 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
 
   // 30-second auto-submit guard. Anchored on round_started_at so all
   // clients agree on the deadline regardless of when they joined.
+  // Skipped for challenge rounds — they have their own completion
+  // mechanic + a separate 60s timeout effect.
   useEffect(() => {
     if (room.status !== "playing" || isSpectator || !currentQ) return;
+    if (getRoundType(qIdx) === "challenge") return;
     if (myAnswer != null) return;
     const startedAtMs = room.round_started_at
       ? new Date(room.round_started_at).getTime()
@@ -309,21 +385,101 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     }, remaining);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room.status, room.round_started_at, currentQ?.id, myAnswer, isSpectator]);
+  }, [room.status, room.round_started_at, currentQ?.id, myAnswer, isSpectator, qIdx]);
 
-  // Once all 4 have answered (or timed out), host advances to reveal.
+  // --- Round-type helpers (stable within a render) ---
+  const roundType = getRoundType(qIdx);
+  const isChallengeRound = roundType === "challenge";
+  const isFinaleRound = roundType === "finale";
+
+  // Once all 4 have answered (or timed out), host advances AB/finale
+  // rounds to reveal. Challenge rounds skip this effect — they advance
+  // via the challenge-completion effect below.
   useEffect(() => {
     if (!isHost) return;
     if (room.status !== "playing") return;
+    if (isChallengeRound) return;
     if (!allFour) return;
     supabase.from("game_rooms").update({ status: "revealing", round_phase: "reveal" }).eq("id", room.id);
-  }, [isHost, allFour, room.status, room.id]);
+  }, [isHost, allFour, room.status, room.id, isChallengeRound]);
 
-  // Reveal: compute winner once, then host writes back the score + log.
-  // Double-points rounds (indexes in DOUBLE_POINTS_ROUNDS) award 2
-  // points to the winning couple instead of 1. Tie rounds award 0.
+  // Challenge-round completion: whichever couple wrote completed_X
+  // first wins the round. Host detects this via realtime updates to
+  // challenge_state, then writes scoring + transitions to "revealing"
+  // (so the reveal banner fires, same as AB). Idempotent guarded by
+  // the alreadyLogged check on versus_rounds.
   useEffect(() => {
-    if (room.status !== "revealing" || !currentQ) return;
+    if (!isHost) return;
+    if (room.status !== "playing") return;
+    if (!isChallengeRound) return;
+    const cs = room.challenge_state ?? {};
+    const completedA = (cs.completed_A as string | null) ?? null;
+    const completedB = (cs.completed_B as string | null) ?? null;
+    if (!completedA && !completedB) return;
+    const alreadyLogged = (room.versus_rounds ?? []).some((r) => r.questionIndex === qIdx);
+    if (alreadyLogged) return;
+
+    // Winner: whoever completed first. If exactly one has completed
+    // right now (the other may finish later for podium stats), they
+    // win the round immediately.
+    let winner: "A" | "B" | "tie";
+    if (completedA && !completedB) winner = "A";
+    else if (completedB && !completedA) winner = "B";
+    else {
+      const ta = Date.parse(completedA ?? "");
+      const tb = Date.parse(completedB ?? "");
+      winner = ta < tb ? "A" : tb < ta ? "B" : "tie";
+    }
+    const points = pointsForRound(qIdx);
+    const score = room.versus_score ?? { coupleA: 0, coupleB: 0 };
+    const nextScore = {
+      coupleA: score.coupleA + (winner === "A" ? points : 0),
+      coupleB: score.coupleB + (winner === "B" ? points : 0),
+    };
+    const poolIdx = challengePoolIndex(qIdx);
+    const challengeType = poolIdx != null ? room.challenge_pool?.[poolIdx] : undefined;
+    const nextRounds = [
+      ...(room.versus_rounds ?? []),
+      {
+        questionIndex: qIdx,
+        winner,
+        matchesA: winner === "A" ? 1 : 0,
+        matchesB: winner === "B" ? 1 : 0,
+        type: "challenge" as const,
+        challengeType,
+        challengeCompletedAt: { A: completedA, B: completedB },
+        challengeWinner: winner === "tie" ? ("timeout" as const) : winner,
+      },
+    ];
+    supabase
+      .from("game_rooms")
+      .update({
+        versus_score: nextScore,
+        versus_rounds: nextRounds,
+        status: "revealing",
+        round_phase: "reveal",
+      })
+      .eq("id", room.id);
+  }, [isHost, isChallengeRound, room.status, room.challenge_state, qIdx, room.id, room.versus_rounds, room.versus_score, room.challenge_pool]);
+
+  // Reveal: compute winner for AB + finale rounds, then host writes the
+  // score + log. Challenge rounds are scored by the effect above.
+  useEffect(() => {
+    if (room.status !== "revealing") return;
+    if (isChallengeRound) {
+      // For challenge rounds, the banner winner is already in the
+      // last versus_rounds entry (written by the effect above). Surface
+      // it as revealBanner for UI + play a sound.
+      const lastRound = (room.versus_rounds ?? []).find((r) => r.questionIndex === qIdx);
+      if (lastRound) {
+        setRevealBanner(lastRound.winner);
+        const myCouple = myPlayerNumber != null && myPlayerNumber <= 2 ? "A" : "B";
+        if (lastRound.winner === myCouple) sfx.tierUp();
+        else if (lastRound.winner !== "tie") sfx.miss();
+      }
+      return;
+    }
+    if (!currentQ) return;
     const a1 = roundAnswers.get(1);
     const a2 = roundAnswers.get(2);
     const a3 = roundAnswers.get(3);
@@ -333,31 +489,43 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     const winner: "A" | "B" | "tie" = matchesA > matchesB ? "A" : matchesB > matchesA ? "B" : "tie";
     setRevealBanner(winner);
 
-    // Audio feedback for my couple's outcome. Match sound if my couple
-    // won or tied with a match; miss if my couple lost or missed.
+    // Audio — finale uses a distinct fanfare; regular rounds use
+    // match/miss based on my couple's outcome.
     const myCouple = myPlayerNumber != null && myPlayerNumber <= 2 ? "A" : "B";
     const myMatches = myCouple === "A" ? matchesA : matchesB;
-    if (myMatches > 0) sfx.match();
-    else sfx.miss();
+    if (isFinaleRound) {
+      sfx.finale();
+    } else if (myMatches > 0) {
+      sfx.match();
+    } else {
+      sfx.miss();
+    }
 
     if (!isHost) return;
-    // Host writes the scores + round log exactly once per round. Guard
-    // against double-write by checking versus_rounds length.
     const alreadyLogged = (room.versus_rounds ?? []).some((r) => r.questionIndex === qIdx);
     if (alreadyLogged) return;
-    const multiplier = DOUBLE_POINTS_ROUNDS.has(qIdx) ? 2 : 1;
+    const points = pointsForRound(qIdx);
     const score = room.versus_score ?? { coupleA: 0, coupleB: 0 };
     const nextScore = {
-      coupleA: score.coupleA + (winner === "A" ? multiplier : 0),
-      coupleB: score.coupleB + (winner === "B" ? multiplier : 0),
+      coupleA: score.coupleA + (winner === "A" ? points : 0),
+      coupleB: score.coupleB + (winner === "B" ? points : 0),
     };
-    const nextRounds = [...(room.versus_rounds ?? []), { questionIndex: qIdx, winner, matchesA, matchesB }];
+    const nextRounds = [
+      ...(room.versus_rounds ?? []),
+      {
+        questionIndex: qIdx,
+        winner,
+        matchesA,
+        matchesB,
+        type: (isFinaleRound ? "finale" : "ab") as "ab" | "finale",
+      },
+    ];
     supabase
       .from("game_rooms")
       .update({ versus_score: nextScore, versus_rounds: nextRounds })
       .eq("id", room.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room.status, currentQ?.id]);
+  }, [room.status, currentQ?.id, isChallengeRound, isFinaleRound]);
 
   // After 5 seconds of reveal, host advances to next question or to
   // the finished podium.
@@ -366,7 +534,12 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     if (room.status !== "revealing") return;
     const t = setTimeout(async () => {
       const nextIdx = qIdx + 1;
-      if (nextIdx >= TOTAL_ROUNDS) {
+      // Back-compat: legacy 8-round rooms have a shorter questions
+      // array and no challenge_pool, so finish them at their original
+      // boundary instead of trying to load questions[8].
+      const legacyLen = room.questions?.length ?? TOTAL_ROUNDS;
+      const finishAt = Math.min(legacyLen, TOTAL_ROUNDS);
+      if (nextIdx >= finishAt) {
         // Versus rooms have no return-to-play surface — archive on
         // finish so they drop out of the active YOUR ROOMS list and
         // appear only under "View all" → Archived.
@@ -375,22 +548,82 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
           .update({ status: "finished", archived: true })
           .eq("id", room.id);
       } else {
-        // Reset answers for the next round? No — we keyed by question_id,
-        // so old rows naturally don't collide. Just advance + restart timer.
-        await supabase
-          .from("game_rooms")
-          .update({
-            status: "playing",
-            current_question: nextIdx,
-            round_phase: "answering",
-            round_started_at: new Date().toISOString(),
-          })
-          .eq("id", room.id);
+        // Next-round seeding. If the upcoming round is a challenge,
+        // initialize its challenge_state from the pool (hard mode on
+        // round 8, easy on round 4). Otherwise reset challenge_state
+        // to {} so stale data doesn't leak into a late render.
+        const nextType = getRoundType(nextIdx);
+        const patch: Record<string, unknown> = {
+          status: "playing",
+          current_question: nextIdx,
+          round_phase:
+            nextType === "challenge" ? "challenge"
+            : nextType === "finale" ? "finale"
+            : "answering",
+          round_started_at: new Date().toISOString(),
+        };
+        if (nextType === "challenge") {
+          const poolIdx = challengePoolIndex(nextIdx);
+          const type = poolIdx != null ? room.challenge_pool?.[poolIdx] : undefined;
+          const hardMode = nextIdx === 7;
+          if (type) patch.challenge_state = initialStateFor(type, hardMode);
+        } else {
+          patch.challenge_state = {};
+        }
+        await supabase.from("game_rooms").update(patch).eq("id", room.id);
         setRevealBanner(null);
       }
     }, 5000);
     return () => clearTimeout(t);
-  }, [isHost, room.status, qIdx, room.id]);
+  }, [isHost, room.status, qIdx, room.id, room.challenge_pool]);
+
+  // Challenge-round timeout: if neither couple completes within
+  // CHALLENGE_TIMEOUT_MS, the host force-advances with a "timeout"
+  // winner. Anchored on round_started_at so all clients agree on the
+  // deadline regardless of subscribe timing.
+  useEffect(() => {
+    if (!isHost) return;
+    if (room.status !== "playing") return;
+    if (!isChallengeRound) return;
+    const startedAtMs = room.round_started_at ? new Date(room.round_started_at).getTime() : Date.now();
+    const deadline = startedAtMs + CHALLENGE_TIMEOUT_MS;
+    const t = setTimeout(() => {
+      const alreadyLogged = (room.versus_rounds ?? []).some((r) => r.questionIndex === qIdx);
+      if (alreadyLogged) return;
+      const cs = room.challenge_state ?? {};
+      const completedA = (cs.completed_A as string | null) ?? null;
+      const completedB = (cs.completed_B as string | null) ?? null;
+      // If a completion just raced in, let the completion effect handle it.
+      if (completedA || completedB) return;
+      // Neither finished → tie for now (Phase 1 simplification; spec
+      // calls for closest-progress tiebreaker which we'll add in Phase 2
+      // once each challenge exposes a progress metric).
+      const poolIdx = challengePoolIndex(qIdx);
+      const challengeType = poolIdx != null ? room.challenge_pool?.[poolIdx] : undefined;
+      const nextRounds = [
+        ...(room.versus_rounds ?? []),
+        {
+          questionIndex: qIdx,
+          winner: "tie" as const,
+          matchesA: 0,
+          matchesB: 0,
+          type: "challenge" as const,
+          challengeType,
+          challengeCompletedAt: { A: null, B: null },
+          challengeWinner: "timeout" as const,
+        },
+      ];
+      supabase
+        .from("game_rooms")
+        .update({
+          versus_rounds: nextRounds,
+          status: "revealing",
+          round_phase: "reveal",
+        })
+        .eq("id", room.id);
+    }, Math.max(0, deadline - Date.now()));
+    return () => clearTimeout(t);
+  }, [isHost, room.status, isChallengeRound, room.round_started_at, qIdx, room.id, room.versus_rounds, room.challenge_pool, room.challenge_state]);
 
   // ----- Render branches -----
   if (room.status === "finished") {
@@ -436,9 +669,38 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     );
   }
 
+  // --- Splash: show the ChallengeAnnouncement overlay at z-60 on top
+  // of the arena. It self-hides after CHALLENGE_SPLASH_MS using its own
+  // internal ticker, so we don't gate the arena render on it — the
+  // arena is always mounted beneath, ready to receive input the moment
+  // the splash fades out. Anchored on round_started_at so all clients
+  // sync.
+  const needSplash =
+    room.status === "playing" && (isChallengeRound || isFinaleRound);
+
+  const myCoupleLetter: "A" | "B" | null =
+    myPlayerNumber == null ? null : myPlayerNumber <= 2 ? "A" : "B";
+  const activeChallengeType: VersusChallengeType | undefined =
+    isChallengeRound && challengePoolIndex(qIdx) != null
+      ? room.challenge_pool?.[challengePoolIndex(qIdx)!]
+      : undefined;
+  const myChallengeRole =
+    isChallengeRound && myPlayerNumber != null && room.challenge_roles
+      ? getRoleForPlayer(room.challenge_roles, qIdx === 3 ? 4 : 8, myPlayerNumber)
+      : "equal";
+
   // Playing or revealing — same scaffold, different center content.
   return (
     <div className="w-full max-w-4xl mx-auto z-10 space-y-3">
+      {needSplash && (
+        <ChallengeAnnouncement
+          kind={isFinaleRound ? "finale" : "challenge"}
+          challengeType={activeChallengeType}
+          roundStartedAt={room.round_started_at}
+          durationMs={CHALLENGE_SPLASH_MS}
+        />
+      )}
+
       <VersusHeader room={room} qIdx={qIdx} />
 
       <div className="grid grid-cols-2 gap-3">
@@ -449,6 +711,7 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
           revealed={room.status === "revealing"}
           answers={[roundAnswers.get(1), roundAnswers.get(2)]}
           color="pink"
+          hideAnswers={isChallengeRound}
         />
         <CoupleColumn
           label={`${room.player3_name ?? "?"} & ${room.player4_name ?? "?"}`}
@@ -457,13 +720,47 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
           revealed={room.status === "revealing"}
           answers={[roundAnswers.get(3), roundAnswers.get(4)]}
           color="purple"
+          hideAnswers={isChallengeRound}
         />
       </div>
 
-      {currentQ && (
+      {/* Challenge round body — arena is always mounted during a
+          challenge round. The splash overlays it at z-60 and fades
+          itself out, leaving the arena already interactive underneath.
+          Scoped to the current player's couple so the other couple's
+          progress stays hidden. */}
+      {isChallengeRound && activeChallengeType && myCoupleLetter && myPlayerNumber != null && (
+        <div className="pixel-border bg-white/95 rounded-lg p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-[9px] lg:text-[10px]">
+            <span className="pixel-border-sm bg-challenge-gold rounded px-2 py-0.5" style={{ background: "#ef9f27", color: "#3a1f02" }}>
+              ⚡ CHALLENGE · 2 PTS
+            </span>
+            <AnswerTimer roundStartedAt={room.round_started_at} timeoutMs={CHALLENGE_TIMEOUT_MS} />
+          </div>
+          <ChallengeArena
+            type={activeChallengeType}
+            roomId={room.id}
+            myPlayerNumber={myPlayerNumber}
+            myCouple={myCoupleLetter}
+            myRole={myChallengeRole}
+            challengeState={room.challenge_state ?? {}}
+            hardMode={qIdx === 7}
+          />
+        </div>
+      )}
+
+      {/* A/B round body — covers both regular and finale rounds, with
+          finale using the same UI but a 3-pt scoring badge. The splash
+          overlays it at z-60 for finale rounds. */}
+      {!isChallengeRound && currentQ && (
         <div className="pixel-border bg-white/95 rounded-lg p-4 text-center space-y-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[10px] lg:text-xs flex-1">
+              {isFinaleRound && (
+                <span className="pixel-border-sm rounded px-2 py-0.5 mr-2 inline-block" style={{ background: "#2d1a2e", color: "#ef9f27", fontSize: "0.85em" }}>
+                  👑 FINALE · 3 PTS
+                </span>
+              )}
               {fillOptionNames(currentQ.question, room.player1_name, room.player2_name)}
             </p>
             {room.status === "playing" && (
@@ -493,7 +790,7 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
       )}
 
       {room.status === "revealing" && revealBanner && (
-        <RevealBanner winner={revealBanner} score={room.versus_score} />
+        <RevealBanner winner={revealBanner} score={room.versus_score} roundType={roundType} />
       )}
 
       <ReactionBar roomId={room.id} userId={user?.id ?? null} myName={myName} asPlayer />
@@ -505,7 +802,8 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
 
 function VersusHeader({ room, qIdx }: { room: VersusRoom; qIdx: number }) {
   const score = room.versus_score ?? { coupleA: 0, coupleB: 0 };
-  const doublePoints = DOUBLE_POINTS_ROUNDS.has(qIdx);
+  const roundType = getRoundType(qIdx);
+  const points = pointsForRound(qIdx);
   return (
     <div className="pixel-border-sm bg-white/90 rounded px-3 py-2 flex items-center justify-between text-[9px] lg:text-[11px]">
       <div className="flex items-center gap-2">
@@ -522,9 +820,14 @@ function VersusHeader({ room, qIdx }: { room: VersusRoom; qIdx: number }) {
         <span className="opacity-40">—</span>
         <span>{score.coupleB}</span>
         <span className="opacity-50 ml-2">Q {qIdx + 1}/{TOTAL_ROUNDS}</span>
-        {doublePoints && (
-          <span className="pixel-border-sm bg-coral text-white rounded px-1.5 py-0.5 text-[7px] lg:text-[8px] tracking-wider animate-pulse">
-            2× POINTS
+        {roundType === "challenge" && (
+          <span className="pixel-border-sm rounded px-1.5 py-0.5 text-[7px] lg:text-[8px] tracking-wider animate-pulse" style={{ background: "#ef9f27", color: "#3a1f02" }}>
+            ⚡ {points} PTS
+          </span>
+        )}
+        {roundType === "finale" && (
+          <span className="pixel-border-sm rounded px-1.5 py-0.5 text-[7px] lg:text-[8px] tracking-wider animate-pulse" style={{ background: "#2d1a2e", color: "#ef9f27" }}>
+            👑 FINALE · {points} PTS
           </span>
         )}
       </div>
@@ -539,6 +842,7 @@ function CoupleColumn({
   revealed,
   answers,
   color,
+  hideAnswers,
 }: {
   label: string;
   isMine: boolean;
@@ -546,28 +850,35 @@ function CoupleColumn({
   revealed: boolean;
   answers: [string | null | undefined, string | null | undefined];
   color: "pink" | "purple";
+  // Challenge rounds don't have submitted A/B answers — render a
+  // compact "⚡ solving" tag instead of the 2 answer tiles.
+  hideAnswers?: boolean;
 }) {
   const tint = color === "pink" ? "border-pink" : "border-purple";
   const bg = color === "pink" ? "bg-pink-light/30" : "bg-purple/10";
   return (
     <div className={`pixel-border-sm rounded p-2 ${tint} ${bg} ${isMine ? "ring-2 ring-offset-1" : ""}`}>
       <div className="text-[9px] lg:text-[10px] font-bold text-center truncate">{label}</div>
-      <div className="grid grid-cols-2 gap-1 mt-2">
-        {[0, 1].map((i) => (
-          <div
-            key={i}
-            className="pixel-border-sm bg-white/80 rounded h-12 flex items-center justify-center text-[10px]"
-          >
-            {revealed
-              ? answers[i] == null
-                ? "—"
-                : answers[i]
-              : submitted[i]
-              ? "✓"
-              : "…"}
-          </div>
-        ))}
-      </div>
+      {hideAnswers ? (
+        <div className="mt-2 text-center text-[9px] opacity-70">⚡ solving…</div>
+      ) : (
+        <div className="grid grid-cols-2 gap-1 mt-2">
+          {[0, 1].map((i) => (
+            <div
+              key={i}
+              className="pixel-border-sm bg-white/80 rounded h-12 flex items-center justify-center text-[10px]"
+            >
+              {revealed
+                ? answers[i] == null
+                  ? "—"
+                  : answers[i]
+                : submitted[i]
+                ? "✓"
+                : "…"}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -575,14 +886,20 @@ function CoupleColumn({
 // Small shared timer chip for the answering phase. Re-renders every
 // 250ms; anchor timestamp comes from the room (so clients agree on
 // the deadline regardless of when they subscribed).
-function AnswerTimer({ roundStartedAt }: { roundStartedAt: string | null | undefined }) {
+function AnswerTimer({
+  roundStartedAt,
+  timeoutMs = ANSWER_TIMEOUT_MS,
+}: {
+  roundStartedAt: string | null | undefined;
+  timeoutMs?: number;
+}) {
   const startedAtMs = roundStartedAt ? new Date(roundStartedAt).getTime() : Date.now();
   const [nowMs, setNowMs] = useState(Date.now());
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 250);
     return () => clearInterval(id);
   }, []);
-  const remaining = Math.max(0, Math.ceil((startedAtMs + ANSWER_TIMEOUT_MS - nowMs) / 1000));
+  const remaining = Math.max(0, Math.ceil((startedAtMs + timeoutMs - nowMs) / 1000));
   return (
     <span
       className={`pixel-border-sm rounded px-2 py-1 tabular-nums text-[10px] shrink-0 ${
@@ -640,15 +957,35 @@ function WaitingForOthers({
 function RevealBanner({
   winner,
   score,
+  roundType,
 }: {
   winner: "A" | "B" | "tie";
   score?: { coupleA: number; coupleB: number };
+  roundType?: "ab" | "challenge" | "finale";
 }) {
-  const label = winner === "tie" ? "Tied round!" : winner === "A" ? "Couple A wins the round!" : "Couple B wins the round!";
+  let label: string;
+  let bg = "#fef1f5";
+  let fg = "var(--pink-dark)";
+  if (winner === "tie") {
+    label = roundType === "challenge" ? "Neither solved it — 0 points" : "Tied round!";
+  } else if (roundType === "finale") {
+    label = winner === "A" ? "👑 COUPLE A TAKES THE FINALE! +3" : "👑 COUPLE B TAKES THE FINALE! +3";
+    bg = "#2d1a2e";
+    fg = "#ef9f27";
+  } else if (roundType === "challenge") {
+    label = winner === "A" ? "⚡ COUPLE A SOLVED IT! +2" : "⚡ COUPLE B SOLVED IT! +2";
+    bg = "#faeeda";
+    fg = "#633806";
+  } else {
+    label = winner === "A" ? "Couple A wins the round!" : "Couple B wins the round!";
+  }
   return (
-    <div className="pixel-border bg-cream rounded p-3 text-center text-[11px] relative overflow-hidden">
+    <div
+      className="pixel-border rounded p-3 text-center text-[11px] relative overflow-hidden"
+      style={{ background: bg, color: fg }}
+    >
       {winner !== "tie" && <Confetti active />}
-      <div className="font-bold" style={{ color: "var(--pink-dark)" }}>{label}</div>
+      <div className="font-bold">{label}</div>
       {score && (
         <div className="text-[9px] opacity-70 mt-1 tabular-nums">
           {score.coupleA} — {score.coupleB}
@@ -1052,27 +1389,40 @@ function Podium({
           <PodiumCol label={`${room.player3_name ?? "?"} & ${room.player4_name ?? "?"}`} score={score.coupleB} crown={winner === "B"} />
         </div>
 
-        {/* Round-by-round ribbon — each cell is tinted for the winner
-            and shows a "2×" badge on double-points rounds so you can
-            see the match arc at a glance. */}
+        {/* Round-by-round ribbon — 9 cells. Regular rounds tint by
+            winning couple. Challenge cells use gold; finale is dark.
+            The winner letter (A/B) overlays non-AB cells so the match
+            arc is readable at a glance even on special rounds. */}
         <div className="pixel-border-sm bg-cream rounded p-2 mb-3">
           <div className="text-[8px] opacity-60 tracking-wide mb-1">ROUNDS</div>
-          <div className="grid grid-cols-8 gap-0.5">
+          <div className="grid grid-cols-9 gap-0.5">
             {Array.from({ length: TOTAL_ROUNDS }).map((_, i) => {
               const r = (room.versus_rounds ?? []).find((x) => x.questionIndex === i);
-              const tint =
-                r?.winner === "A" ? "bg-pink text-white"
-                : r?.winner === "B" ? "bg-purple text-white"
-                : r?.winner === "tie" ? "bg-gray-300"
-                : "bg-white";
+              const rt = getRoundType(i);
+              // Base tint by winner, overridden for challenge + finale.
+              let bg = "";
+              let fg = "";
+              let label: string = String(i + 1);
+              if (rt === "challenge") {
+                bg = r?.winner === "A" ? "#d4537e" : r?.winner === "B" ? "#7f77dd" : "#ef9f27";
+                fg = "#fff";
+                label = "⚡";
+              } else if (rt === "finale") {
+                bg = "#2d1a2e";
+                fg = "#ef9f27";
+                label = r?.winner === "A" ? "A" : r?.winner === "B" ? "B" : "👑";
+              } else {
+                bg = r?.winner === "A" ? "#d4537e" : r?.winner === "B" ? "#7f77dd" : r?.winner === "tie" ? "#d1d5db" : "#fff";
+                fg = r?.winner ? "#fff" : "#4a3548";
+              }
               return (
-                <div key={i} className={`relative rounded pixel-border-sm ${tint} h-6 flex items-center justify-center text-[7px] tabular-nums`}>
-                  {i + 1}
-                  {DOUBLE_POINTS_ROUNDS.has(i) && (
-                    <span className="absolute -top-1 -right-1 bg-coral text-white rounded-full w-3 h-3 flex items-center justify-center text-[6px]">
-                      2
-                    </span>
-                  )}
+                <div
+                  key={i}
+                  className="relative rounded pixel-border-sm h-7 flex items-center justify-center text-[8px] font-bold tabular-nums"
+                  style={{ background: bg, color: fg }}
+                  title={rt === "challenge" ? "Challenge" : rt === "finale" ? "Finale" : `Round ${i + 1}`}
+                >
+                  {label}
                 </div>
               );
             })}
@@ -1080,6 +1430,13 @@ function Podium({
         </div>
 
         <div className="space-y-2">
+          <ShareResultCard
+            mode="versus"
+            coupleA={`${room.player1_name ?? "?"} & ${room.player2_name ?? "?"}`}
+            coupleB={`${room.player3_name ?? "?"} & ${room.player4_name ?? "?"}`}
+            scoreA={score.coupleA}
+            scoreB={score.coupleB}
+          />
           <button
             onClick={async () => {
               // Rematch: reset scores and rounds, bounce back to customizing.

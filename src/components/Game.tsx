@@ -27,6 +27,7 @@ import OnboardingScreen from "./OnboardingScreen";
 import LobbyScreen from "./LobbyScreen";
 import VersusGame from "./VersusGame";
 import GroupGame from "./GroupGame";
+import ShareResultCard from "./ShareResultCard";
 import type { User } from "@supabase/supabase-js";
 import sfx from "@/lib/sfx";
 import { useLocale } from "@/lib/i18n";
@@ -3794,6 +3795,15 @@ export default function Game() {
             >
               {t("finish.seeAnswers")}
             </button>
+            {room && (
+              <ShareResultCard
+                mode="classic"
+                player1={room.player1_name}
+                player2={room.player2_name ?? "?"}
+                matches={Math.min(10, Math.round((room.heart_score ?? 0) / 10))}
+                total={10}
+              />
+            )}
             {/* Instant rematch — same topics, new questions. Only the
                 host can trigger it; P2 follows via realtime. */}
             {playerNumber === 1 && (room?.selected_topics?.length ?? 0) > 0 && (

@@ -23,32 +23,35 @@ The core mechanic across all modes is the same: players answer prompts, answers 
 
 ## 2. Core Loops
 
-### Classic (2-player)
+### Classic (2-player) `SIMPLIFIED`
 1. **Create / join** — 5-char code, share via native share sheet or `?code=` link.
-2. **Customize** — host drops straight into customizing with a share-code banner while waiting. Both pick gender, hair, shirt, pants, hat, pet, room theme.
-3. **Pick topics** — both vote; intersection is used.
-4. **Play** — 8 regular questions interleaved with 3 personal + 2 drawing challenges.
-5. **Reveal** — 2s auto-advance, match/miss sfx, partner speech bubble.
-6. **Finish** — tier roll-up, perfect rounds drop treasures, **Rematch** button re-runs with the same topics.
-7. **Rewards** — ⭐ stars accrue to the user wallet; spend in the lobby Store.
+2. **Avatar is pre-seeded** `NEW` — the game room's `player1_*` / `player2_*` columns are seeded from each user's `user_profiles` on create / join. No more mid-flow customize step.
+3. **Waiting card** — host sees a compact "share your code" card while waiting. Both players are pre-marked ready; the moment partner 2 joins, the room auto-advances.
+4. **Pick topics** — both vote; intersection is used.
+5. **Play** — 8 regular questions interleaved with 3 personal + 2 drawing challenges.
+6. **Reveal** — 2s auto-advance, match/miss sfx, partner speech bubble.
+7. **Finish** — tier roll-up, perfect rounds drop treasures, **Rematch** button re-runs with the same topics.
+8. **Rewards** — ⭐ stars accrue to the user wallet; spend in the Store.
+
+> The old in-game tabbed customize screen (body/hair/shirt/pants/hat/pet/theme) is retired for classic. Fashion + theme are now exclusively in the **🏪 Store** (accessible any time via the top-left icon during play).
 
 ### Vs Mode `NEW`
 1. **Create challenge** — generates a `challenge_token`. Share the URL with the other couple.
 2. **Lobby fills** — player 2 (couple A) joins by room code; players 3 + 4 (couple B) paste the challenge URL. Slot picker + mutual-confirm swap between occupied slots.
 3. **Ready up** — all 4 players tap ready. Host picks topics.
-4. **3-2-1 countdown** — synchronized across all 4 clients via `round_started_at`.
-5. **8 A/B rounds** — each couple answers privately. Side-by-side reveal. Round winner = whichever couple had more in-couple matches. **Rounds 3 and 6 score 2× points** (strategic variant classic doesn't have). 30s auto-submit timeout keeps slow players from stalling the match.
-6. **Podium** — couple avatars, final score, **round-by-round ribbon** (8-cell grid tinted by winner with 2× badges). Rematch + "Challenge a new couple" buttons.
-7. **Rewards** — versus W/L counter on `user_profiles`. Match logged to `game_history`.
+4. **3-2-1 countdown** — synchronized across all 4 clients. Any client can drive the `status=playing` advance (guarded idempotent by `.eq("status", "countdown")`) so a backgrounded host tab doesn't stall everyone.
+5. **8 A/B rounds** — each couple answers privately. Live `⏱ Ns` timer on the question card (pulses coral under 5s). Side-by-side reveal. Round winner = whichever couple had more in-couple matches. **Rounds 3 and 6 score 2× points** (strategic twist classic doesn't have). 30s auto-submit timeout keeps slow players from stalling the match.
+6. **Podium** — couple avatars, final score, **round-by-round ribbon** (8-cell grid tinted by winner with 2× badges on those specific rounds). Match-result sfx (match / miss per your couple's outcome) during rounds + fanfare on the podium. Rematch + "Challenge a new couple" buttons.
+7. **Rewards** — versus W/L counter on `user_profiles`. Match logged to `game_history` with `final_score = coupleA − coupleB`.
 
 ### Friend Group `NEW`
 1. **Host creates room** — sets group size (3–8). Share room code.
 2. **Players join** — each by code; roster shown as a 4×2 avatar grid. Slot positions are cosmetic (swap with any other player, reorders the array).
 3. **Host starts** — game begins once ≥3 players are in.
 4. **Per question, 3 phases with timers:**
-   - **Answering (30s)** — everyone types a free-text answer.
+   - **Answering (30s)** — everyone types a free-text answer. `⏱ Ns` timer header.
    - **Voting (20s)** — answers are anonymized + shuffled, each player guesses who wrote each.
-   - **Reveal** — attribution shown; points go to authors whose answers the most voters identified correctly. **Consensus banner** fires if everyone typed the same answer ("🎯 Unanimous — everyone picked Alice!"); "Most of the group" fallback for majority picks.
+   - **Reveal** — attribution shown; points go to authors whose answers the most voters identified correctly. **Consensus banner** fires if everyone typed the same answer ("🎯 Unanimous — everyone picked Alice!"); "Most of the group picked X" fallback for majority picks.
 5. **Timer expiry** forces host-side auto-advance on partial data. No one slow player can stall.
 6. **Finish** — podium with ranked player list, **Play again** (host-only), logged to `game_history`.
 
@@ -65,11 +68,17 @@ The core mechanic across all modes is the same: players answer prompts, answers 
 ### Hearts & Tiers (classic)
 Love Journey bar is 0–100 per tier. At 100 the bar tier-ups (1→2→3…). Display is cumulative: `points = (tier−1) × 1000 + (score/100) × 1000` so it never resets visually.
 
-### Stars Economy
-Each classic match yields +1 ⭐. Stars live on `user_profiles.stars`. Spent on furniture, fashion (hair, shirt, pants, hat), room themes, pets.
+### Stars Economy + Unified Sync `UPDATED`
+Each classic match yields +1 ⭐. Stars live on `user_profiles.stars`.
+
+**Three-way mirror** keeps wallet + fashion + theme consistent across surfaces:
+- `personalRoom → user_profiles` — Store writes to the hidden personal `game_rooms` row; a `useEffect` propagates avatar + hidden_decor + owned_fashion back to `user_profiles`.
+- `active room → user_profiles` — when the user opens the 🏪 during a classic game, changes to `player{N}_*` on that game's row also sync to `user_profiles` (no more "spent stars in-game, wallet reset next login").
+- `onboarding → personalRoom` — `finishSetup` updates both `user_profiles` and the user's personal `game_rooms` row, so the first time they open the Store they see what they just picked.
+- `user_profiles → new games` — `createRoom` / `joinRoom` seed `player{N}_*` columns from the user's profile so the in-game character matches the Store from turn 1.
 
 ### Versus W/L `NEW`
-Finished versus matches bump `versus_wins` or `versus_losses` for each player. Ties don't move the record.
+Finished versus matches bump `versus_wins` or `versus_losses` on each player's `user_profiles`. Ties don't move the record.
 
 ### Room archiving `NEW`
 `last_active_at` timestamp on every room. Rooms ≥3 days idle auto-archive on lobby mount (lazy — no cron). Waiting rooms that expire before a partner joined trigger a one-time "room expired" toast. Versus + group rooms archive immediately on finish since they have no return-to-play surface. Archived rooms live in the `View all → 📦 Archived` modal section with an **Unarchive** button that restores them.
@@ -82,8 +91,8 @@ Classic perfect rounds drop tier-themed furniture into inventory. Friend gifts t
 - **Friend requests** — add by code, accept/decline inbox.
 - **Visit room** — read-only render of a friend's personal room (theme, avatar, placed furniture).
 - **Inventory gifting** — pick a furniture item from your inventory; it moves to theirs + thank-you speech bubble.
-- **Messages inbox** `RENAMED from Gifts` — popover listing unseen friend gifts with sprite + sender + note.
-- **Friends modal** `NEW` — 👥 chip in the lobby top strip opens the full FriendsPanel in a modal (the old always-visible bottom-of-lobby panel was removed).
+- **Messages inbox** `RENAMED from Gifts` — popover listing unseen friend gifts with 💬 icon.
+- **Friends modal** `NEW` — 👥 Friends chip in the lobby top strip opens the full FriendsPanel in a modal (the old always-visible bottom-of-lobby panel was removed).
 
 ### Couple profile page `NEW`
 Route: `/profile/[coupleId]`. `coupleId` = canonical `friendships.pair_key`. Gates on the friendship being accepted. Shows:
@@ -128,12 +137,13 @@ Route: `/profile/[coupleId]`. `coupleId` = canonical `friendships.pair_key`. Gat
   - `SpectatorView.tsx` `NEW` — read-only spectator UI.
   - `ReactionBar.tsx` `NEW` — broadcast reactions.
   - `LobbyScreen.tsx` — signed-in lobby with the segmented mode card + contextual sub-panel.
-  - `PixelRoom.tsx`, `Store.tsx`, `OnboardingScreen.tsx`, `FriendsPanel.tsx`, `GiftsInbox.tsx`, `VisitRoomModal.tsx`.
+  - `OnboardingScreen.tsx` `EXPANDED` — 6-step first-sign-in walkthrough.
+  - `PixelRoom.tsx`, `Store.tsx`, `FriendsPanel.tsx`, `GiftsInbox.tsx`, `VisitRoomModal.tsx`.
 - `src/lib/` — questions, group questions, challenges, sfx, i18n, supabase client.
-- `supabase/migrations/` — 32 SQL migrations (latest: `20260417020000_drop_profile_public.sql`).
+- `supabase/migrations/` — 33 SQL migrations (latest: `20260417020000_drop_profile_public.sql`).
 
 ### State machine (`Game.status`)
-`onboarding → home → lobby → creating | joining → customizing (host skips waiting) → selecting_topics → playing ⇄ revealing → finished`. Plus: `pick_player` (ambiguous rejoin) and `countdown` (versus synchronized countdown). When `room.mode === "versus" | "group"`, Game.tsx hands off rendering to VersusGame / GroupGame — classic render paths are untouched.
+`onboarding → home → lobby → creating | joining → customizing (waiting card for classic) → selecting_topics → playing ⇄ revealing → finished`. Plus: `pick_player` (ambiguous rejoin) and `countdown` (versus synchronized countdown). When `room.mode === "versus" | "group"`, Game.tsx hands off rendering to VersusGame / GroupGame — classic render paths are untouched.
 
 ### Data model (additions since last summary)
 | Table / column | Purpose |
@@ -156,22 +166,34 @@ Route: `/profile/[coupleId]`. `coupleId` = canonical `friendships.pair_key`. Gat
 
 ## 6. Key UX Flows
 
+### First-sign-in onboarding `EXPANDED`
+6-step walkthrough (up from 4): welcome → name → gender → hair → **shirt** → **pants** → done. Live `<SpriteAvatar>` preview above each step so the outfit assembles as you pick. Starter fashion pool only (shirts 0–2, pants 0–1) — the copy at each step reads "More styles unlock in the 🏪 Store". **Skip button removed** — new users see the full flow end-to-end; Back appears from step 2 onward.
+
+`finishSetup` writes to **both** `user_profiles` and the user's personal `game_rooms` row, so the Store and the in-game avatar both reflect the picks immediately.
+
 ### Lobby (signed-in) `REVAMPED`
-- **Top strip** — "Hi, name" + 👥 Friends chip + how to play + log out.
+- **Top strip** — "Hi, name" + **👥 Friends** chip (opens FriendsPanel in a modal) + how to play + log out.
 - **Left column** — YOUR ROOM card: theme, avatar, pet, **placed furniture** overlaid (matches the Store's My Room tab). Stretches to fill the column height; PixelRoom scales to full width.
 - **Right column**
   - **YOUR ROOMS** panel — 2 most recent active rooms (sorted by `last_active_at`), each a card with pink accent + status badge (waiting / in progress / finished) + "▶ resume" + delete. "expires soon" pill for rooms 2–3 days idle. Pulsing dot on the most-recent active room. **View all →** modal paginates 10/page with a collapsible 📦 Archived section (Unarchive button per row).
   - **Create/Join card** — three segmented mode cards (Classic / Vs Mode / Friend Group), hint line, **contextual sub-panel**:
     - Classic → "YOUR RELATIONSHIP" (Couple / Friends with active-state elevation)
     - Vs Mode → "MATCH TYPE" (3 horizontal tiles)
-    - Friend Group → "GROUP SIZE" stepper (3–8) + avatar dots
+    - Friend Group → "GROUP SIZE" stepper (3–8, default 3) + avatar dots
   - Dynamic CREATE button (`CREATE ROOM` / `CREATE CHALLENGE` / `CREATE GROUP ROOM`), then an inline JOIN ROOM below.
+
+### Classic customize card `SIMPLIFIED`
+Previously a 280-line tabbed body/hair/shirt/pants/hat/pet/theme picker with a ready button. Now a compact waiting card:
+- Shows the share code + dots animation while partner 2 joins.
+- "✨ Fashion & theme live in the 🏪 Store — tap the top-left icon anytime."
+- Both players are pre-marked ready on create/join, so the moment partner 2 arrives the room auto-advances to topic select.
+- Legacy rooms (created before this change) are rescued by a host-only effect that auto-flips both ready flags when both names are present.
 
 ### Versus customize + play
 - 2×2 slot grid. Each slot shows the player's saved avatar (loaded from `user_profiles`), couple label, ready status.
 - Tap an empty slot → instant move. Tap another occupied slot → request swap; target sees accept/decline banner.
 - Big tap-to-copy **ROOM CODE** + full **challenge link** share row.
-- Once all 4 ready → 3-2-1 countdown (any client can drive the `status=playing` transition once it hits 0, guarded idempotent via `.eq("status", "countdown")`).
+- Once all 4 ready → 3-2-1 countdown (any client can drive the `status=playing` transition once it hits 0).
 - Play: `⏱ Ns` live timer on the question card (pulses coral under 5s). `2× POINTS` badge on double-points rounds. Reveal: side-by-side answers, round-winner banner, confetti on decided rounds.
 - Match-life sfx (`match()` / `miss()` based on your couple's outcome), fanfare on podium.
 
@@ -216,6 +238,7 @@ Hand-rolled dict (en + vi) in `src/lib/i18n.ts`. Every UI string keyed, includin
 
 - **Three distinct gameplay shapes** — A/B couple quiz, head-to-head couple-vs-couple with strategic 2× rounds, and a party-game "who would..." voting loop. One game, three nights out.
 - **Persistence as reward** — room, pet, stars, outfits, friendships, gifts, versus W/L all survive across games.
+- **One source of truth for customization** — `user_profiles` is authoritative; Store / onboarding / in-game flows all sync to it via bidirectional mirrors.
 - **Zero-friction guests** — no account required to play; signup is a finish-screen nudge.
 - **Three answer modalities in classic** — A/B, free-text personal, drawing challenges.
 - **Spectator layer** — versus matches aren't siloed to 4 people; friends can watch and react live.
@@ -238,6 +261,15 @@ Hand-rolled dict (en + vi) in `src/lib/i18n.ts`. Every UI string keyed, includin
 11. `NEW` **Store themes tab** — preview now renders placed furniture too.
 12. `NEW` **Click-away to deselect furniture** — action toolbar closes on outside-click.
 13. `RENAMED` **Messages** (was "Gifts") — friends panel pill relabeled with 💬 icon.
+14. `SIMPLIFIED` **Classic in-game customize retired** `NEW` — tabbed body/hair/shirt/pants/hat/pet/theme picker removed; fashion + theme live exclusively in the Store. Replaced by a compact waiting card during room join. Both players auto-marked ready so the room auto-advances the moment partner joins.
+15. `EXPANDED` **Onboarding to 6 steps** `NEW` — added shirt + pants pickers; removed Skip button; live avatar preview assembles as the user walks through.
+16. `NEW` **Unified customization sync** — three mirror effects keep `user_profiles` ↔ personal room ↔ active classic room consistent. Stars spent in-game now persist; Store picks propagate back to the lobby avatar; onboarding writes to both tables so the Store opens with the user's actual look.
+17. `NEW` **Versus double-points rounds** — rounds 3 + 6 score 2× points; `2× POINTS` pulse badge in the header during those rounds.
+18. `NEW` **Versus podium round ribbon** — 8-cell recap grid tinted by round winner with `2` badges on double-points cells.
+19. `NEW` **Versus + group SFX** — `match()` / `miss()` / `tierUp()` wired into reveals + podiums.
+20. `NEW` **Versus + group game_history parity** — finished matches log with couple-vs-couple labels or "X + N friends" so past rooms surface them alongside classic.
+21. `NEW` **Group per-phase timer + consensus banner** — 30s answer / 20s vote with auto-advance on timeout. "🎯 Unanimous — everyone picked Alice!" when answers converge.
+22. `NEW` **Versus live answer timer** — `⏱ Ns` chip on the question card, pulses coral under 5s, plus the auto-submit countdown now shows live seconds instead of a hardcoded `30s`.
 
 ---
 
@@ -259,6 +291,7 @@ Hand-rolled dict (en + vi) in `src/lib/i18n.ts`. Every UI string keyed, includin
 - Group typing indicator ("Jack is typing…").
 - Mobile haptics.
 - Keyboard navigation pass on segmented UI.
+- Refresh `infoOnly` onboarding slides to mention versus / group / spectators.
 
 ### Still deferred
 - Tournament bracket (originally spec'd, dropped until user base warrants it).

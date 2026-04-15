@@ -9,6 +9,12 @@ import type { User } from "@supabase/supabase-js";
 import type { Question } from "@/lib/questions";
 import { fillOptionNames } from "@/lib/questions";
 import ReactionBar from "./ReactionBar";
+import {
+  getRoundType,
+  challengePoolIndex,
+  getChallengeDef,
+  VersusChallengeType,
+} from "@/lib/versusChallenges";
 
 interface VersusRoomLike {
   id: string;
@@ -19,6 +25,8 @@ interface VersusRoomLike {
   status: string;
   versus_score?: { coupleA: number; coupleB: number };
   current_question?: number;
+  challenge_pool?: VersusChallengeType[];
+  challenge_state?: Record<string, unknown>;
 }
 
 interface Props {
@@ -44,6 +52,20 @@ export default function SpectatorView({
 }: Props) {
   const score = room.versus_score ?? { coupleA: 0, coupleB: 0 };
   const showAnswers = room.status === "revealing";
+  // Round-type awareness for the spectator — hide the AB question
+  // body on challenge/finale rounds, show an abstract "in progress"
+  // card instead. Phase 1: just the challenge name + tagline + "who
+  // solved it" banner when one couple completes. Detailed progress
+  // indicators (moves count, color distance, etc.) are Phase 5 polish.
+  const qIdx = room.current_question ?? 0;
+  const roundType = getRoundType(qIdx);
+  const poolIdx = challengePoolIndex(qIdx);
+  const activeType: VersusChallengeType | undefined =
+    poolIdx != null ? room.challenge_pool?.[poolIdx] : undefined;
+  const activeDef = activeType ? getChallengeDef(activeType) : undefined;
+  const cs = room.challenge_state ?? {};
+  const solvedA = cs.completed_A as string | null;
+  const solvedB = cs.completed_B as string | null;
 
   return (
     <div className="w-full max-w-3xl mx-auto z-10 space-y-3">
@@ -63,8 +85,39 @@ export default function SpectatorView({
         </div>
       )}
 
-      {currentQ && room.status !== "customizing" && (
+      {/* Challenge round: abstract "in progress" card. Spectators
+          don't see live challenge state (that'd be a spoiler) — just
+          the challenge name + which couple solved it, if any. */}
+      {roundType === "challenge" && room.status !== "customizing" && (
+        <div className="pixel-border bg-white/95 rounded-lg p-4 space-y-3 text-center">
+          <p className="text-[8px] tracking-wider" style={{ color: "#ef9f27" }}>
+            ⚡ CHALLENGE ROUND · 2 PTS
+          </p>
+          <p className="text-[11px] font-bold">{activeDef?.name ?? "Challenge"}</p>
+          {activeDef?.tagline && (
+            <p className="text-[9px] opacity-70">{activeDef.tagline}</p>
+          )}
+          <div className="grid grid-cols-2 gap-2 text-[9px]">
+            <div className={`pixel-border-sm rounded p-2 ${solvedA ? "bg-pink text-white" : "bg-pink-light/30"}`}>
+              {room.player1_name} & {room.player2_name ?? "?"}
+              <div className="text-[8px] opacity-80 mt-1">{solvedA ? "✓ solved it!" : "solving…"}</div>
+            </div>
+            <div className={`pixel-border-sm rounded p-2 ${solvedB ? "bg-purple text-white" : "bg-purple/10"}`}>
+              {room.player3_name ?? "?"} & {room.player4_name ?? "?"}
+              <div className="text-[8px] opacity-80 mt-1">{solvedB ? "✓ solved it!" : "solving…"}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* AB + Finale round: question body as before. */}
+      {currentQ && roundType !== "challenge" && room.status !== "customizing" && (
         <div className="pixel-border bg-white/95 rounded-lg p-4 space-y-3">
+          {roundType === "finale" && (
+            <p className="text-center text-[8px] tracking-wider" style={{ color: "#ef9f27" }}>
+              👑 FINALE · 3 PTS
+            </p>
+          )}
           <p className="text-[10px] text-center">{fillOptionNames(currentQ.question, room.player1_name, room.player2_name ?? null)}</p>
           <div className="grid grid-cols-2 gap-3">
             <SpecCouple

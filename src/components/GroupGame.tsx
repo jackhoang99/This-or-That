@@ -19,6 +19,7 @@ import { supabase } from "@/lib/supabase";
 import { groupQuestions, pickGroupQuestions, GroupQuestion } from "@/lib/groupQuestions";
 import Confetti from "./Confetti";
 import SpriteAvatar from "./SpriteAvatar";
+import ShareResultCard from "./ShareResultCard";
 import sfx from "@/lib/sfx";
 
 // Per-phase time limits for group rounds. Answering is 30s (time to
@@ -758,6 +759,14 @@ function GroupFinal({
           ))}
         </div>
         <div className="space-y-2">
+          <ShareResultCard
+            mode="group"
+            winner={top?.name ?? "—"}
+            ranked={ranked.map((p) => ({
+              name: p.name,
+              score: scores[p.user_id ?? p.name] ?? 0,
+            }))}
+          />
           {isHost && (
             <button
               onClick={async () => {

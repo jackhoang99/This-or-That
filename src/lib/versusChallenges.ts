@@ -1,0 +1,374 @@
+// Registry + utilities for the Vs Mode cooperative challenge mini-games.
+//
+// Phase 1 ships two types: "treasure" (Treasure Vision — sender navigates
+// the explorer toward a hidden chest on a 7×7 grid) and "wordsync"
+// (Word Sync — both players independently type answers to a category
+// prompt, pure telepathy).
+//
+// Keeping this in a dedicated file rather than overloading
+// `src/lib/challenges.ts` (which serves classic mode's personal + drawing
+// prompts) so the two systems stay conceptually separate.
+
+export type VersusChallengeType =
+  | "treasure"
+  | "wordsync"
+  // Phase 2+ slots — the full 10 listed in the spec. Keeping the union
+  // here so the rest of the codebase can type-check against unknown
+  // types early. Each one below ships in a later phase.
+  | "colormix"
+  | "stopwatch"
+  | "memory"
+  | "hotcold"
+  | "sentence"
+  | "mirrordraw"
+  | "password"
+  | "rhythm";
+
+export interface VersusChallengeDef {
+  id: VersusChallengeType;
+  name: string;
+  tagline: string;
+  // Phase 1 challenges are fully wired; others are stubbed and filtered
+  // out of the random pool until their components ship.
+  shipped: boolean;
+}
+
+export const VERSUS_CHALLENGES: VersusChallengeDef[] = [
+  { id: "treasure",   name: "Treasure Vision", tagline: "Guide your partner to the hidden chest.", shipped: true },
+  { id: "wordsync",   name: "Word Sync",       tagline: "Both type the same word. No peeking.",    shipped: true },
+  // --- Phase 2+ ---
+  { id: "colormix",   name: "Color Mix",       tagline: "Match the color — one guides, one mixes.", shipped: false },
+  { id: "stopwatch",  name: "Stop at the Same Time", tagline: "Tap stop together. No timer visible.", shipped: false },
+  { id: "memory",     name: "Memory Relay",    tagline: "Remember the sequence — one relays, one taps.", shipped: false },
+  { id: "hotcold",    name: "Hot / Cold",      tagline: "Find the star with only warmth hints.",   shipped: false },
+  { id: "sentence",   name: "Sentence Scramble", tagline: "You each hold half the words.",         shipped: false },
+  { id: "mirrordraw", name: "Mirror Draw",     tagline: "Draw the same thing. Let the crowd judge.", shipped: false },
+  { id: "password",   name: "Password Crack",  tagline: "Guess the code — keeper scores each try.", shipped: false },
+  { id: "rhythm",     name: "Rhythm Sync",     tagline: "Perform, then mirror. Match the beat.",   shipped: false },
+];
+
+const BY_ID = new Map(VERSUS_CHALLENGES.map((c) => [c.id, c]));
+
+export function getChallengeDef(id: VersusChallengeType): VersusChallengeDef | undefined {
+  return BY_ID.get(id);
+}
+
+// Pick two DIFFERENT shipped challenge types at room creation. Returned
+// in positions [round4, round8]. Roles flip between the two slots so
+// every player experiences both sender and receiver within a match.
+export function pickChallengePool(): [VersusChallengeType, VersusChallengeType] {
+  const available = VERSUS_CHALLENGES.filter((c) => c.shipped).map((c) => c.id);
+  if (available.length < 2) {
+    // Phase 1: only 2 shipped, so there's no variance — round 4 is the
+    // first, round 8 is the second. The random shuffle still matters
+    // for later phases.
+    return [available[0] ?? "wordsync", available[1] ?? "treasure"];
+  }
+  const shuffled = [...available].sort(() => Math.random() - 0.5);
+  return [shuffled[0], shuffled[1]];
+}
+
+// ---------- Round-type helpers ----------
+//
+// Match arc (9 rounds, 0-indexed as current_question):
+//   idx 0, 1, 2 — A/B  (round 1, 2, 3)
+//   idx 3       — challenge [0]  (round 4)
+//   idx 4, 5, 6 — A/B  (round 5, 6, 7)
+//   idx 7       — challenge [1]  (round 8)
+//   idx 8       — finale         (round 9)
+// Total rounds: TOTAL_ROUNDS = 9.
+
+export const TOTAL_ROUNDS = 9;
+
+export type RoundType = "ab" | "challenge" | "finale";
+
+export function getRoundType(currentQuestion: number): RoundType {
+  if (currentQuestion === 3 || currentQuestion === 7) return "challenge";
+  if (currentQuestion === 8) return "finale";
+  return "ab";
+}
+
+// Which challenge-pool index is active on the given round. Only valid
+// for challenge rounds (3 and 7); returns null otherwise.
+export function challengePoolIndex(currentQuestion: number): 0 | 1 | null {
+  if (currentQuestion === 3) return 0;
+  if (currentQuestion === 7) return 1;
+  return null;
+}
+
+// Points awarded for winning the given round.
+export function pointsForRound(currentQuestion: number): number {
+  const t = getRoundType(currentQuestion);
+  if (t === "challenge") return 2;
+  if (t === "finale") return 3;
+  return 1;
+}
+
+// ---------- Role assignment ----------
+//
+// Each challenge round assigns one of {sender, receiver, equal} to each
+// of the 4 players. Roles flip between rounds 4 and 8 so each player
+// experiences both. "equal" is used by symmetric challenges (Word Sync,
+// Stopwatch, Mirror Draw) where both players in a couple share the
+// same role.
+
+export type ChallengeRole = "sender" | "receiver" | "equal";
+export type PlayerSlotNum = 1 | 2 | 3 | 4;
+
+export interface ChallengeRolesForRound {
+  p1: ChallengeRole;
+  p2: ChallengeRole;
+  p3: ChallengeRole;
+  p4: ChallengeRole;
+}
+
+export interface ChallengeRoles {
+  round4: ChallengeRolesForRound;
+  round8: ChallengeRolesForRound;
+}
+
+// Which challenges are asymmetric (sender / receiver) vs symmetric (both
+// players same role). Used by role assignment + UI.
+const SYMMETRIC: Record<VersusChallengeType, boolean> = {
+  treasure: false,
+  wordsync: true,
+  colormix: false,
+  stopwatch: true,
+  memory: false,
+  hotcold: false,
+  sentence: true,
+  mirrordraw: true,
+  password: false,
+  rhythm: false,
+};
+
+export function isSymmetric(id: VersusChallengeType): boolean {
+  return SYMMETRIC[id];
+}
+
+// Assign roles for both challenge rounds when a versus room is created.
+// Symmetric challenges get "equal" for all 4 slots. Asymmetric
+// challenges get sender/receiver split per couple, with the pairing
+// flipped between round 4 and round 8.
+export function assignRoles(pool: [VersusChallengeType, VersusChallengeType]): ChallengeRoles {
+  const r4Symmetric = isSymmetric(pool[0]);
+  const r8Symmetric = isSymmetric(pool[1]);
+  // Randomize who gets sender in round 4 per couple; the other player
+  // gets it in round 8.
+  const aSenderInR4: 1 | 2 = Math.random() < 0.5 ? 1 : 2;
+  const bSenderInR4: 3 | 4 = Math.random() < 0.5 ? 3 : 4;
+  const aSenderInR8: 1 | 2 = aSenderInR4 === 1 ? 2 : 1;
+  const bSenderInR8: 3 | 4 = bSenderInR4 === 3 ? 4 : 3;
+
+  const round4: ChallengeRolesForRound = r4Symmetric
+    ? { p1: "equal", p2: "equal", p3: "equal", p4: "equal" }
+    : {
+        p1: aSenderInR4 === 1 ? "sender" : "receiver",
+        p2: aSenderInR4 === 2 ? "sender" : "receiver",
+        p3: bSenderInR4 === 3 ? "sender" : "receiver",
+        p4: bSenderInR4 === 4 ? "sender" : "receiver",
+      };
+
+  const round8: ChallengeRolesForRound = r8Symmetric
+    ? { p1: "equal", p2: "equal", p3: "equal", p4: "equal" }
+    : {
+        p1: aSenderInR8 === 1 ? "sender" : "receiver",
+        p2: aSenderInR8 === 2 ? "sender" : "receiver",
+        p3: bSenderInR8 === 3 ? "sender" : "receiver",
+        p4: bSenderInR8 === 4 ? "sender" : "receiver",
+      };
+
+  return { round4, round8 };
+}
+
+export function getRoleForPlayer(
+  roles: ChallengeRoles | null | undefined,
+  round: 4 | 8,
+  slot: PlayerSlotNum,
+): ChallengeRole {
+  if (!roles) return "equal";
+  const key = (`p${slot}` as const);
+  const r = round === 4 ? roles.round4 : roles.round8;
+  return r?.[key] ?? "equal";
+}
+
+// ---------- State initializers ----------
+//
+// Each challenge type gets its own starting state shape. The host
+// writes this to game_rooms.challenge_state when transitioning into a
+// challenge round. Keeping the shape here + hardMode flag derived
+// from "is this round 8?" (the spec calls round 8 "hard mode").
+
+export function initialStateFor(type: VersusChallengeType, hardMode: boolean): Record<string, unknown> {
+  switch (type) {
+    case "treasure":
+      return initialTreasureState(hardMode);
+    case "wordsync":
+      return initialWordSyncState(hardMode);
+    default:
+      // Unshipped types: empty state. The component for these will
+      // render a "coming soon" placeholder; they never reach the random
+      // pool in Phase 1.
+      return {};
+  }
+}
+
+function initialTreasureState(hardMode: boolean): Record<string, unknown> {
+  const width = hardMode ? 7 : 7;
+  const height = hardMode ? 7 : 7;
+  const randCell = (): [number, number] => [
+    Math.floor(Math.random() * width),
+    Math.floor(Math.random() * height),
+  ];
+  const treasure: [number, number] = randCell();
+  // Hard mode: 3 decoys. None may coincide with the real treasure or
+  // the explorer's starting cell (center).
+  const decoys: Array<[number, number]> = [];
+  if (hardMode) {
+    const exclusion = new Set<string>([`${treasure[0]},${treasure[1]}`, "3,3"]);
+    while (decoys.length < 3) {
+      const c = randCell();
+      const k = `${c[0]},${c[1]}`;
+      if (exclusion.has(k)) continue;
+      exclusion.add(k);
+      decoys.push(c);
+    }
+  }
+  return {
+    grid: { width, height, treasureCell: treasure },
+    explorerPos_A: [3, 3],
+    explorerPos_B: [3, 3],
+    decoys,
+    completed_A: null,
+    completed_B: null,
+  };
+}
+
+const WORDSYNC_CATEGORIES_EASY = [
+  "A breakfast food",
+  "Something you find at the beach",
+  "A type of weather",
+  "Something soft",
+  "A color",
+  "An animal",
+  "Something you do on a Sunday",
+  "A city",
+  "A fruit",
+  "A drink",
+  "A sport",
+  "A movie genre",
+  "A vegetable",
+  "A kitchen tool",
+  "A musical instrument",
+  "A piece of furniture",
+  "A day of the week",
+  "A cozy activity",
+  "A form of transport",
+  "A flower",
+];
+
+const WORDSYNC_CATEGORIES_HARD = [
+  "A feeling",
+  "A color you can smell",
+  "A sound you remember from childhood",
+  "Something invisible",
+  "A word that sounds like what it means",
+  "A moment that feels like home",
+  "Something that only happens at dawn",
+  "A smell that means Sunday",
+  "A memory with a specific texture",
+  "A word that feels warm",
+];
+
+function initialWordSyncState(hardMode: boolean): Record<string, unknown> {
+  const pool = hardMode ? WORDSYNC_CATEGORIES_HARD : WORDSYNC_CATEGORIES_EASY;
+  const category = pool[Math.floor(Math.random() * pool.length)];
+  return {
+    category,
+    attempts_A: [],
+    attempts_B: [],
+    pending_A: {}, // { p1: "eggs", p2: null } — staged submissions per couple
+    pending_B: {},
+    completed_A: null,
+    completed_B: null,
+  };
+}
+
+// ---------- Win evaluation ----------
+//
+// Called on every challenge_state update. Returns "A" | "B" | null.
+// Never evaluates after a completion — that race is prevented by the
+// .is(completed_X, null) guard in the writer.
+
+export function evaluateChallengeWin(
+  type: VersusChallengeType,
+  state: Record<string, unknown>,
+): "A" | "B" | null {
+  switch (type) {
+    case "treasure":
+      return evalTreasure(state);
+    case "wordsync":
+      return evalWordSync(state);
+    default:
+      return null;
+  }
+}
+
+function evalTreasure(state: Record<string, unknown>): "A" | "B" | null {
+  const grid = state.grid as { treasureCell: [number, number] } | undefined;
+  if (!grid) return null;
+  const [tx, ty] = grid.treasureCell;
+  const a = state.explorerPos_A as [number, number] | undefined;
+  const b = state.explorerPos_B as [number, number] | undefined;
+  if (state.completed_A == null && a && a[0] === tx && a[1] === ty) return "A";
+  if (state.completed_B == null && b && b[0] === tx && b[1] === ty) return "B";
+  return null;
+}
+
+interface WordSyncAttempt {
+  p1: string;
+  p2: string;
+  synced: boolean;
+}
+function evalWordSync(state: Record<string, unknown>): "A" | "B" | null {
+  const aAttempts = (state.attempts_A as WordSyncAttempt[]) ?? [];
+  const bAttempts = (state.attempts_B as WordSyncAttempt[]) ?? [];
+  if (state.completed_A == null && aAttempts.some((a) => a.synced)) return "A";
+  if (state.completed_B == null && bAttempts.some((a) => a.synced)) return "B";
+  return null;
+}
+
+// ---------- Finale question pool ----------
+//
+// Finale is a special A/B round — not a challenge — but it draws from
+// a more emotionally resonant pool than the general classic questions.
+// Living here so the versus layer owns the finale content.
+
+export interface FinaleQuestion {
+  id: number;
+  question: string;
+  optionA: string;
+  optionB: string;
+}
+
+export const FINALE_QUESTIONS: FinaleQuestion[] = [
+  { id: 9001, question: "What would a perfect last day together look like?", optionA: "Quiet morning at home, slow walk, favorite meal together", optionB: "One more adventure somewhere new, doing something we've never done" },
+  { id: 9002, question: "What do you want to be remembered for most?", optionA: "How kind I was to the people close to me", optionB: "The things I built and the marks I left on the world" },
+  { id: 9003, question: "When you think of home, what comes first?", optionA: "A specific person's face", optionB: "A specific place or feeling of quiet" },
+  { id: 9004, question: "If we could freeze one year of our life together, which would you pick?", optionA: "The year we first started — all the discovery", optionB: "Whichever year we're in right now" },
+  { id: 9005, question: "What scares you more?", optionA: "Losing the people I love", optionB: "Running out of time to become who I want to be" },
+  { id: 9006, question: "What's the real reason we work?", optionA: "We laugh at the same things and forgive easily", optionB: "We push each other to be a little better every day" },
+  { id: 9007, question: "How would you want us to handle one of us getting everything we dreamed of?", optionA: "Keep it quiet, celebrate privately, stay grounded", optionB: "Go loud, tell everyone, live in it fully" },
+  { id: 9008, question: "In 20 years, which version of us do you hope we are?", optionA: "Still making each other laugh in small ways", optionB: "Still taking risks and starting new chapters" },
+  { id: 9009, question: "What's the one promise worth making out loud?", optionA: "I'll never make you feel alone", optionB: "I'll never stop trying to grow with you" },
+  { id: 9010, question: "If we could give younger us one piece of advice, what would it be?", optionA: "Slow down. The ordinary days are the good ones.", optionB: "Be braver. The things you're scared of become the best memories." },
+  { id: 9011, question: "What's the thing you'd be most proud to watch us build together?", optionA: "A small, steady, beautiful life", optionB: "Something bigger than either of us alone" },
+  { id: 9012, question: "Which one do you trust more?", optionA: "The feeling in my gut", optionB: "The thing I've thought through carefully" },
+];
+
+export function pickFinaleQuestion(excludeIds: number[] = []): FinaleQuestion {
+  const excluded = new Set(excludeIds);
+  const pool = FINALE_QUESTIONS.filter((q) => !excluded.has(q.id));
+  const source = pool.length > 0 ? pool : FINALE_QUESTIONS;
+  return source[Math.floor(Math.random() * source.length)];
+}
