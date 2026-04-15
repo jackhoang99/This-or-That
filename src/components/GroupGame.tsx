@@ -18,6 +18,7 @@ import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { groupQuestions, pickGroupQuestions, GroupQuestion } from "@/lib/groupQuestions";
 import Confetti from "./Confetti";
+import SpriteAvatar from "./SpriteAvatar";
 
 interface GroupRoom {
   id: string;
@@ -126,6 +127,15 @@ export default function GroupGame({ user, initialRoom, myKey, myName, onLeave }:
   return <GroupRound room={room} roster={roster} myKey={myKey} myName={myName} isHost={isHost} setRoom={setRoom} />;
 }
 
+interface GroupSlotProfile {
+  user_id: string;
+  gender: "male" | "female";
+  hair: number;
+  shirt: number;
+  pants: number;
+  hat: number;
+}
+
 function Lobby({
   room,
   roster,
@@ -143,44 +153,122 @@ function Lobby({
   onStart: () => void;
   onLeave: () => void;
 }) {
+  const players = roster ?? [];
+
+  // Pull saved avatars for each occupied slot's signed-in user. Guests
+  // have null user_ids and fall back to the 👤 placeholder.
+  const ids = players
+    .map((p) => p.user_id)
+    .filter((x): x is string => !!x);
+  const [avatars, setAvatars] = useState<Record<string, GroupSlotProfile>>({});
+  useEffect(() => {
+    if (ids.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("user_profiles")
+        .select("user_id, gender, hair, shirt, pants, hat")
+        .in("user_id", ids);
+      if (cancelled || !data) return;
+      const map: Record<string, GroupSlotProfile> = {};
+      for (const row of data as GroupSlotProfile[]) map[row.user_id] = row;
+      setAvatars(map);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // ids is recomputed every render but its identity doesn't matter
+    // for the dep — joining as an effect key by length + last id keeps
+    // it stable across roster reorders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids.length, ids[ids.length - 1] ?? ""]);
+
   const shareUrl =
     typeof window !== "undefined" && room.challenge_token
       ? `${window.location.origin}/?challenge=${room.challenge_token}`
       : "";
+
+  // Render exactly MAX_PLAYERS slots so the grid shape is stable as
+  // people join. Empty slots show the open-slot placeholder.
+  const slots = Array.from({ length: MAX_PLAYERS }).map((_, i) => players[i] ?? null);
+
   return (
     <div className="w-full max-w-md mx-auto z-10 space-y-3">
       <div className="pixel-border bg-white/90 rounded-lg p-4 space-y-3">
         <div className="text-center text-[10px] font-bold" style={{ color: "var(--pink-dark)" }}>
-          👥 Friend Group ({(roster ?? []).length}/{MAX_PLAYERS})
+          👥 Friend Group ({players.length}/{MAX_PLAYERS})
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          {(roster ?? []).map((p, i) => (
-            <div
-              key={i}
-              className={`pixel-border-sm rounded p-2 text-center text-[9px] ${
-                (p.user_id ?? "") === myKey ? "bg-pink-light/40 ring-2 ring-pink" : "bg-cream"
-              }`}
-            >
-              <div className="font-bold truncate">{p.name}</div>
-            </div>
-          ))}
+
+        {/* 4×2 grid of player slots, mirroring the versus 2×2 layout
+            but extended to 8 seats. Each slot shows the avatar (when
+            available), name, and a small badge for the host. */}
+        <div className="grid grid-cols-4 gap-1.5">
+          {slots.map((p, i) => {
+            const isMe = p && (p.user_id ?? p.name) === myKey;
+            const av = p?.user_id ? avatars[p.user_id] : undefined;
+            return (
+              <div
+                key={i}
+                className={`pixel-border-sm rounded p-1.5 text-center text-[8px] flex flex-col items-center gap-0.5 ${
+                  isMe ? "bg-pink-light/40 ring-2 ring-pink" : "bg-cream"
+                }`}
+              >
+                <div className="opacity-50 text-[7px]">P{i + 1}</div>
+                <div className="h-12 flex items-center justify-center">
+                  {av ? (
+                    <SpriteAvatar
+                      gender={av.gender}
+                      hairIdx={av.hair}
+                      shirtIdx={av.shirt}
+                      pantsIdx={av.pants}
+                      hatIdx={av.hat}
+                      scale={1.2}
+                    />
+                  ) : p ? (
+                    <span className="text-[16px] opacity-60">👤</span>
+                  ) : (
+                    <span className="text-[16px] opacity-25">＋</span>
+                  )}
+                </div>
+                <div className="font-bold truncate w-full leading-tight">{p?.name ?? "open"}</div>
+              </div>
+            );
+          })}
         </div>
-        {shareUrl && (
+
+        {/* Room code — short joinable handle, prominent like versus. */}
+        <div className="pixel-border-sm bg-cream rounded p-2 text-center">
+          <p className="text-[8px] opacity-60">ROOM CODE</p>
           <button
-            onClick={() => navigator.clipboard?.writeText(shareUrl)}
-            className="pixel-border-sm bg-cream rounded px-2 py-1 text-[9px] w-full truncate"
-            title="Copy join link"
+            onClick={() => navigator.clipboard?.writeText(room.room_code)}
+            className="text-[18px] tracking-[0.3em] font-bold hover:opacity-70"
+            style={{ color: "var(--pink-dark)" }}
+            title="Tap to copy"
           >
-            {shareUrl}
+            {room.room_code}
           </button>
+        </div>
+
+        {shareUrl && (
+          <div className="text-center space-y-1">
+            <p className="text-[8px] opacity-60">…or share the link</p>
+            <button
+              onClick={() => navigator.clipboard?.writeText(shareUrl)}
+              className="pixel-border-sm bg-cream rounded px-2 py-1 text-[9px] tracking-wide w-full truncate"
+              title="Copy join link"
+            >
+              {shareUrl}
+            </button>
+          </div>
         )}
+
         {isHost ? (
           <button
             disabled={!canStart}
             onClick={onStart}
             className="pixel-btn w-full py-2 text-[10px] bg-pink text-white rounded disabled:opacity-50"
           >
-            {canStart ? "▶ Start" : `Need ${MIN_PLAYERS}+ players`}
+            {canStart ? "▶ Start game" : `Need ${MIN_PLAYERS}+ players`}
           </button>
         ) : (
           <p className="text-[9px] text-center opacity-60">Waiting for host to start…</p>
