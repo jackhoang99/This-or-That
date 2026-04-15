@@ -547,18 +547,9 @@ export default function LobbyScreen({
       </div>
       </div>
 
-      {/* Friends — full-width row below both columns so it spans the
-          lobby instead of being cramped under the join/create card. */}
-      {profile?.friend_code && (
-        <FriendsPanel
-          myUserId={user.id}
-          myFriendCode={profile.friend_code}
-          myDisplayName={displayName || "You"}
-          onVisit={(id, name) => setVisiting({ id, name })}
-          refreshTick={socialTick}
-          giftsSlot={<GiftsInbox myUserId={user.id} refreshTick={socialTick} />}
-        />
-      )}
+      {/* Full-width FriendsPanel below the lobby removed — replaced by
+          the 👥 icon in the top profile strip which opens the same
+          panel in a modal. */}
 
       {visiting && (
         <VisitRoomModal
