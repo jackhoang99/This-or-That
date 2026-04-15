@@ -229,24 +229,6 @@ export default function LobbyScreen({
           {t("lobby.hi")} <b style={{ color: "var(--pink-dark)" }}>{displayName}</b>
         </span>
         <div className="flex items-center gap-2">
-          {/* Profile public opt-in. When on, /profile/<pair_key> renders
-              for any accepted friendship pair this user is part of. */}
-          {profile && (
-            <label className="flex items-center gap-1 opacity-70 cursor-pointer" title="Make /profile/<pair> visible">
-              <input
-                type="checkbox"
-                checked={!!profile.profile_public}
-                onChange={async (e) => {
-                  await supabase
-                    .from("user_profiles")
-                    .update({ profile_public: e.target.checked })
-                    .eq("user_id", user.id);
-                }}
-                className="accent-pink-500"
-              />
-              public profile
-            </label>
-          )}
           <button onClick={onSeeOnboarding} className="opacity-60 hover:opacity-100 underline">
             {t("home.howToPlay")}
           </button>
@@ -428,9 +410,11 @@ export default function LobbyScreen({
           })}
         </div>
 
-        {/* Hint line — points the user at the contextual sub-panel
-            below. Updates per selected mode. */}
-        <p className="text-[8px] lg:text-[9px] opacity-50 text-center -my-1">
+        {/* Hint + sub-panel pulled tight to the mode cards above via a
+            negative margin and reduced internal gap so the contextual
+            panel reads as a direct child of the selected card. */}
+        <div className="space-y-1.5 -mt-2">
+        <p className="text-[8px] lg:text-[9px] opacity-50 text-center">
           {roomKind === "classic"
             ? "↓ your relationship type?"
             : roomKind === "versus"
@@ -535,6 +519,7 @@ export default function LobbyScreen({
               </p>
             </>
           )}
+        </div>
         </div>
 
         <button
