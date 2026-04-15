@@ -223,10 +223,15 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
     };
   }, [room.id, room.current_question]);
 
-  // Reset my local answer draft each round.
+  // Reset my local answer draft each round. Keyed on the actual
+  // question id (not current_question) so a restart mid-round — which
+  // keeps current_question at 0 but regenerates questions — still
+  // triggers the reset. Also clear any lingering reveal banner.
+  const currentQId = room.questions?.[room.current_question ?? 0]?.id ?? -1;
   useEffect(() => {
     setMyAnswer(null);
-  }, [room.current_question]);
+    setRevealBanner(null);
+  }, [currentQId]);
 
   const allReady =
     !!room.player1_ready && !!room.player2_ready && !!room.player3_ready && !!room.player4_ready;
@@ -369,11 +374,20 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
   for (const [pn] of roundAnswers) submittedSet.add(pn);
   const allFour = submittedSet.size >= 4;
 
-  // Submit my answer (or auto-submit null on timeout).
+  // Submit my answer (or auto-submit null on timeout). Optimistically
+  // updates local `answers` state so my tile flips to ✓ immediately
+  // without waiting on realtime echo (some Supabase configs don't
+  // echo the submitter's own writes reliably).
   const submitAnswer = async (choice: string | null) => {
     if (isSpectator || !currentQ || !myPlayerNumber) return;
     if (myAnswer != null) return;
     setMyAnswer(choice);
+    setAnswers((prev) => {
+      const filtered = prev.filter(
+        (a) => !(a.question_id === currentQ.id && a.player_number === myPlayerNumber),
+      );
+      return [...filtered, { question_id: currentQ.id, player_number: myPlayerNumber, answer: choice }];
+    });
     await supabase.from("answers").upsert(
       {
         room_id: room.id,
