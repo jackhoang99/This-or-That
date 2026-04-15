@@ -27,6 +27,87 @@ html, body {
   --yellow: #ffe66d;
   --bg-gradient-start: #fce4ec;
   --bg-gradient-end: #f3e5f5;
+  /* Couple team palette used by Vs Mode visual polish. */
+  --couple-a-light: #fff0f5;
+  --couple-a-mid: #d4537e;
+  --couple-a-dark: #993556;
+  --couple-b-light: #f5f0ff;
+  --couple-b-mid: #7f77dd;
+  --couple-b-dark: #534ab7;
+  --challenge-gold: #ef9f27;
+  --challenge-gold-dark: #633806;
+  --finale-dark: #2d1a2e;
+}
+
+/* ----- Vs Mode polish keyframes ----- */
+
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-4px); }
+}
+
+@keyframes versusFloatUp {
+  0%   { transform: translateY(0);     opacity: 0.7; }
+  100% { transform: translateY(-80px); opacity: 0; }
+}
+
+@keyframes versusPopIn {
+  0%   { transform: scale(0.5); opacity: 0; }
+  70%  { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(1);   opacity: 1; }
+}
+
+@keyframes scorePop {
+  0%   { transform: scale(1); }
+  50%  { transform: scale(1.45); }
+  100% { transform: scale(1); }
+}
+
+@keyframes avatarBounce {
+  0%, 100% { transform: translateY(0); }
+  40%      { transform: translateY(-6px); }
+  60%      { transform: translateY(-3px); }
+}
+
+@keyframes avatarShake {
+  0%, 100% { transform: translateX(0); }
+  25%      { transform: translateX(-4px); }
+  75%      { transform: translateX(4px); }
+}
+
+@keyframes scanDown {
+  from { top: -3px; }
+  to   { top: 100%; }
+}
+
+@keyframes dotPulse {
+  0%, 100% { outline-color: var(--challenge-gold); }
+  50%      { outline-color: transparent; }
+}
+
+@keyframes roomFlashGreen {
+  0%, 100% { background-color: var(--room-bg, #fff0f5); }
+  30%      { background-color: #e1f5ee; }
+}
+
+@keyframes roomFlashGray {
+  0%, 100% { background-color: var(--room-bg, #f5f0ff); }
+  30%      { background-color: #f0eff0; }
+}
+
+@keyframes cardSlideIn {
+  0%   { transform: translateY(-24px); opacity: 0; }
+  100% { transform: translateY(0);     opacity: 1; }
+}
+
+/* Accessibility — cut animation duration to near-zero for users who
+   prefer reduced motion. Applies globally to every keyframe + transition. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @theme inline {

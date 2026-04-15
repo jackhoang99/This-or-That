@@ -57,6 +57,17 @@ interface VersusRoom {
   player2_ready?: boolean;
   player3_ready?: boolean;
   player4_ready?: boolean;
+  // Avatar fields already stored on game_rooms (seeded from
+  // user_profiles on join). Read directly for the room-corner render —
+  // no new query needed.
+  player1_gender?: "male" | "female" | null;
+  player2_gender?: "male" | "female" | null;
+  player3_gender?: "male" | "female" | null;
+  player4_gender?: "male" | "female" | null;
+  player1_hair?: number | null; player2_hair?: number | null; player3_hair?: number | null; player4_hair?: number | null;
+  player1_shirt?: number | null; player2_shirt?: number | null; player3_shirt?: number | null; player4_shirt?: number | null;
+  player1_pants?: number | null; player2_pants?: number | null; player3_pants?: number | null; player4_pants?: number | null;
+  player1_hat?: number | null; player2_hat?: number | null; player3_hat?: number | null; player4_hat?: number | null;
   selected_topics?: string[];
   questions?: Question[];
   current_question?: number;
@@ -142,6 +153,27 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
   const [myAnswer, setMyAnswer] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [revealBanner, setRevealBanner] = useState<"A" | "B" | "tie" | null>(null);
+  // Visual polish state — all ephemeral, no DB side-effects.
+  const [roundResult, setRoundResult] = useState<
+    null | "match-A" | "miss-A" | "match-B" | "miss-B"
+  >(null);
+  const [scorePopSide, setScorePopSide] = useState<null | "A" | "B">(null);
+  const [revealedB, setRevealedB] = useState(false);
+  const [speechBubble, setSpeechBubble] = useState<null | { couple: "A" | "B"; text: string }>(null);
+  // Ambient + burst particle layer. Each particle is a one-shot DOM
+  // element keyed by id; they self-remove after their animation ends.
+  const [particles, setParticles] = useState<
+    Array<{ id: number; left: number; color: string; size: number; duration: number }>
+  >([]);
+  const particleIdRef = useRef(0);
+  const spawnParticle = (left: number, color: string, size = 4, duration = 1.4) => {
+    particleIdRef.current += 1;
+    const id = particleIdRef.current;
+    setParticles((prev) => [...prev, { id, left, color, size, duration }]);
+    setTimeout(() => {
+      setParticles((prev) => prev.filter((p) => p.id !== id));
+    }, duration * 1000 + 100);
+  };
   const [topicsDraft, setTopicsDraft] = useState<string[]>(initialRoom.selected_topics ?? []);
   const isSpectator = myPlayerNumber === null;
   const isHost = !!user && room.host_user_id === user.id;
@@ -226,12 +258,126 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
   // Reset my local answer draft each round. Keyed on the actual
   // question id (not current_question) so a restart mid-round — which
   // keeps current_question at 0 but regenerates questions — still
-  // triggers the reset. Also clear any lingering reveal banner.
+  // triggers the reset. Also clear any lingering reveal banner and
+  // per-round polish state.
   const currentQId = room.questions?.[room.current_question ?? 0]?.id ?? -1;
   useEffect(() => {
     setMyAnswer(null);
     setRevealBanner(null);
+    setRoundResult(null);
+    setRevealedB(false);
+    setSpeechBubble(null);
   }, [currentQId]);
+
+  // Staggered reveal — Couple A's tiles show immediately when status
+  // flips to "revealing"; Couple B's are held for 500ms so the match
+  // outcome lands with a beat instead of all at once.
+  useEffect(() => {
+    if (room.status !== "revealing") {
+      setRevealedB(false);
+      return;
+    }
+    const t = setTimeout(() => setRevealedB(true), 500);
+    return () => clearTimeout(t);
+  }, [room.status, currentQId]);
+
+  // Post-reveal visual beats (run client-side only — no DB writes).
+  // Watches versus_rounds for a new log entry matching current qIdx
+  // and fires: roundResult flash on rooms, score pop on winner, burst
+  // particles, and a randomized speech bubble above the winning couple.
+  const polishFiredForRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (room.status !== "revealing") return;
+    const lastRound = (room.versus_rounds ?? []).find((r) => r.questionIndex === (room.current_question ?? 0));
+    if (!lastRound) return;
+    if (polishFiredForRef.current === lastRound.questionIndex) return;
+    polishFiredForRef.current = lastRound.questionIndex;
+
+    // Couple-A room flash: match (both picked same) → green, else gray.
+    // Same independently for Couple B.
+    const aMatched = lastRound.matchesA > 0;
+    const bMatched = lastRound.matchesB > 0;
+    // Only fire the A-side flash after the A tiles have revealed (0ms),
+    // and the B-side flash after the B tiles have revealed (500ms).
+    setTimeout(() => setRoundResult(aMatched ? "match-A" : "miss-A"), 0);
+    setTimeout(() => setRoundResult(bMatched ? "match-B" : "miss-B"), 500);
+    // Clear after 600ms so the rooms return to resting state.
+    setTimeout(() => setRoundResult(null), 1100);
+
+    // Score-pop on the winning couple's number.
+    if (lastRound.winner === "A" || lastRound.winner === "B") {
+      setScorePopSide(lastRound.winner);
+      setTimeout(() => setScorePopSide(null), 300);
+    }
+
+    // Burst particles (8 pixels from the winner's room corner).
+    if (lastRound.winner !== "tie") {
+      const leftZone = lastRound.winner === "A" ? () => Math.random() * 30 + 5 : () => Math.random() * 25 + 65;
+      const color = lastRound.winner === "A" ? "#d4537e" : "#7f77dd";
+      for (let i = 0; i < 8; i++) {
+        setTimeout(() => spawnParticle(leftZone(), color, 6, 0.9), i * 50);
+      }
+    }
+
+    // Speech bubble — winner's side celebrates, or the losing side
+    // talks trash if they're down by 3+. Tie = no bubble.
+    const scoreA = room.versus_score?.coupleA ?? 0;
+    const scoreB = room.versus_score?.coupleB ?? 0;
+    if (lastRound.winner === "A" || lastRound.winner === "B") {
+      const winLines = [
+        "WE READ MINDS!",
+        "TOO EASY!",
+        "PERFECT SYNC ✓",
+        "UNSTOPPABLE!",
+        "CALLED IT!",
+        "THAT'S US! ♥",
+      ];
+      const comebackLines = [
+        "NOT DONE YET!",
+        "WATCH THE COMEBACK!",
+        "OUR ROUND NEXT!",
+        "WE'RE JUST WARMING UP",
+      ];
+      // Priority: if losing couple is down by 3+ pick from their side.
+      const deficit = Math.abs(scoreA - scoreB);
+      const leader: "A" | "B" = scoreA >= scoreB ? "A" : "B";
+      const loser: "A" | "B" = leader === "A" ? "B" : "A";
+      if (deficit >= 3) {
+        const text = comebackLines[Math.floor(Math.random() * comebackLines.length)];
+        setSpeechBubble({ couple: loser, text });
+      } else {
+        const text = winLines[Math.floor(Math.random() * winLines.length)];
+        setSpeechBubble({ couple: lastRound.winner as "A" | "B", text });
+      }
+      setTimeout(() => setSpeechBubble(null), 2500);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.status, room.versus_rounds?.length, currentQId]);
+
+  // Ambient particles — tiny drifts from the leading couple's side.
+  // Fires every 1200ms while a match is in a playing/reveal state.
+  useEffect(() => {
+    if (room.status !== "playing" && room.status !== "revealing") return;
+    const id = setInterval(() => {
+      const scoreA = room.versus_score?.coupleA ?? 0;
+      const scoreB = room.versus_score?.coupleB ?? 0;
+      let left: number;
+      let color: string;
+      if (scoreA > scoreB) {
+        left = Math.random() * 40;
+        color = "#d4537e";
+      } else if (scoreB > scoreA) {
+        left = 60 + Math.random() * 40;
+        color = "#7f77dd";
+      } else {
+        left = Math.random() * 100;
+        color = "#d4537e";
+      }
+      spawnParticle(left, color);
+    }, 1200);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.status, room.versus_score?.coupleA, room.versus_score?.coupleB]);
 
   const allReady =
     !!room.player1_ready && !!room.player2_ready && !!room.player3_ready && !!room.player4_ready;
@@ -854,7 +1000,31 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
 
   // Playing or revealing — same scaffold, different center content.
   return (
-    <div className="w-full max-w-4xl mx-auto z-10 space-y-3">
+    <div className="w-full max-w-4xl mx-auto z-10 space-y-3 relative">
+      {/* Ambient particle layer — behind gameplay UI, pointer-events
+          none. Particles drift up from the leading couple's side. */}
+      <div
+        className="absolute inset-0 overflow-hidden pointer-events-none"
+        style={{ zIndex: -1 }}
+        aria-hidden
+      >
+        {particles.map((p) => (
+          <span
+            key={p.id}
+            className="absolute"
+            style={{
+              left: `${p.left}%`,
+              bottom: 0,
+              width: p.size,
+              height: p.size,
+              background: p.color,
+              opacity: 0.5,
+              animation: `versusFloatUp ${p.duration}s ease-out forwards`,
+            }}
+          />
+        ))}
+      </div>
+
       {needSplash && (
         <ChallengeAnnouncement
           kind={isFinaleRound ? "finale" : "challenge"}
@@ -864,26 +1034,58 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
         />
       )}
 
-      <VersusHeader room={room} qIdx={qIdx} />
+      <VersusHeader room={room} qIdx={qIdx} scorePopSide={scorePopSide} />
 
-      <div className="grid grid-cols-2 gap-3">
-        <CoupleColumn
+      <div className="grid grid-cols-2 gap-2">
+        <CoupleRoomCorner
           label={`${room.player1_name} & ${room.player2_name ?? "?"}`}
           isMine={myPlayerNumber === 1 || myPlayerNumber === 2}
           submitted={[submittedSet.has(1), submittedSet.has(2)]}
-          revealed={room.status === "revealing"}
           answers={[roundAnswers.get(1), roundAnswers.get(2)]}
-          color="pink"
+          side="A"
+          avatarP1={{
+            gender: (room.player1_gender ?? "male") as "male" | "female",
+            hair: room.player1_hair ?? 0,
+            shirt: room.player1_shirt ?? 1,
+            pants: room.player1_pants ?? 0,
+            hat: room.player1_hat ?? -1,
+          }}
+          avatarP2={{
+            gender: (room.player2_gender ?? "female") as "male" | "female",
+            hair: room.player2_hair ?? 16,
+            shirt: room.player2_shirt ?? 5,
+            pants: room.player2_pants ?? 1,
+            hat: room.player2_hat ?? -1,
+          }}
+          showAnswers={room.status === "revealing"}
           hideAnswers={isChallengeRound}
+          roundResult={roundResult}
+          speech={speechBubble?.couple === "A" ? speechBubble.text : null}
         />
-        <CoupleColumn
+        <CoupleRoomCorner
           label={`${room.player3_name ?? "?"} & ${room.player4_name ?? "?"}`}
           isMine={myPlayerNumber === 3 || myPlayerNumber === 4}
           submitted={[submittedSet.has(3), submittedSet.has(4)]}
-          revealed={room.status === "revealing"}
           answers={[roundAnswers.get(3), roundAnswers.get(4)]}
-          color="purple"
+          side="B"
+          avatarP1={{
+            gender: (room.player3_gender ?? "male") as "male" | "female",
+            hair: room.player3_hair ?? 0,
+            shirt: room.player3_shirt ?? 1,
+            pants: room.player3_pants ?? 0,
+            hat: room.player3_hat ?? -1,
+          }}
+          avatarP2={{
+            gender: (room.player4_gender ?? "female") as "male" | "female",
+            hair: room.player4_hair ?? 16,
+            shirt: room.player4_shirt ?? 5,
+            pants: room.player4_pants ?? 1,
+            hat: room.player4_hat ?? -1,
+          }}
+          showAnswers={revealedB && room.status === "revealing"}
           hideAnswers={isChallengeRound}
+          roundResult={roundResult}
+          speech={speechBubble?.couple === "B" ? speechBubble.text : null}
         />
       </div>
 
@@ -940,9 +1142,25 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
 
       {/* A/B round body — covers both regular and finale rounds, with
           finale using the same UI but a 3-pt scoring badge. The splash
-          overlays it at z-60 for finale rounds. */}
+          overlays it at z-60 for finale rounds. `key={currentQId}`
+          remounts the card on each question change, triggering the
+          slide-in + scan-line flash via CSS animations. */}
       {!isChallengeRound && currentQ && (
-        <div className="pixel-border bg-white/95 rounded-lg p-4 text-center space-y-3">
+        <div
+          key={currentQId}
+          className="pixel-border bg-white/95 rounded-lg p-4 text-center space-y-3 relative overflow-hidden"
+          style={{ animation: "cardSlideIn 350ms cubic-bezier(.34,1.56,.64,1)" }}
+        >
+          {/* Scan-line flash — fires once on entrance, then fades out. */}
+          <span
+            aria-hidden
+            className="absolute left-0 right-0 pointer-events-none"
+            style={{
+              height: 3,
+              background: "rgba(212,83,126,0.35)",
+              animation: "scanDown 400ms linear forwards",
+            }}
+          />
           <div className="flex items-center justify-between gap-2">
             <p className="text-[10px] lg:text-xs flex-1">
               {isFinaleRound && (
@@ -982,7 +1200,17 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
         <RevealBanner winner={revealBanner} score={room.versus_score} roundType={roundType} />
       )}
 
-      <ReactionBar roomId={room.id} userId={user?.id ?? null} myName={myName} asPlayer />
+      <ReactionBar
+        roomId={room.id}
+        userId={user?.id ?? null}
+        myName={myName}
+        asPlayer
+        side={
+          myCoupleLetter === "A" ? "left"
+          : myCoupleLetter === "B" ? "right"
+          : "center"
+        }
+      />
 
       {/* Dev / testing chip — visible to the host only. Jumps the
           match back to countdown with a fresh question pool so we can
@@ -1008,37 +1236,491 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
 
 // ---------- Subcomponents ----------
 
-function VersusHeader({ room, qIdx }: { room: VersusRoom; qIdx: number }) {
+function VersusHeader({
+  room,
+  qIdx,
+  scorePopSide,
+}: {
+  room: VersusRoom;
+  qIdx: number;
+  scorePopSide: null | "A" | "B";
+}) {
   const score = room.versus_score ?? { coupleA: 0, coupleB: 0 };
   const roundType = getRoundType(qIdx);
   const points = pointsForRound(qIdx);
+  const MAX_PTS = 13;
+  const pctA = Math.min(100, (score.coupleA / MAX_PTS) * 100);
+  const pctB = Math.min(100, (score.coupleB / MAX_PTS) * 100);
+  // Normalize so the tug bar's two sides together total 100% (not
+  // additive — they represent relative tug). scoreA / (scoreA+scoreB)
+  // with a min of 10/90 so one team's slice is always visible.
+  const total = Math.max(1, score.coupleA + score.coupleB);
+  const rawTug = (score.coupleA / total) * 100;
+  const tugA = Math.min(90, Math.max(10, rawTug));
+  const maxed = score.coupleA >= MAX_PTS || score.coupleB >= MAX_PTS;
+  const maxedWinner = score.coupleA >= MAX_PTS ? "A" : score.coupleB >= MAX_PTS ? "B" : null;
+  const borderColor = maxed
+    ? maxedWinner === "A"
+      ? "#993556"
+      : "#534ab7"
+    : "#4a3548";
+
   return (
-    <div className="pixel-border-sm bg-white/90 rounded px-3 py-2 flex items-center justify-between text-[9px] lg:text-[11px]">
-      <div className="flex items-center gap-2">
-        <span className="font-bold" style={{ color: "var(--pink-dark)" }}>
-          {room.player1_name} & {room.player2_name ?? "?"}
-        </span>
-        <span className="opacity-50">vs</span>
-        <span className="font-bold text-purple">
-          {room.player3_name ?? "?"} & {room.player4_name ?? "?"}
-        </span>
-      </div>
-      <div className="flex items-center gap-2 tabular-nums">
-        <span>{score.coupleA}</span>
-        <span className="opacity-40">—</span>
-        <span>{score.coupleB}</span>
-        <span className="opacity-50 ml-2">Q {qIdx + 1}/{TOTAL_ROUNDS}</span>
+    <div className="pixel-border-sm bg-white/90 rounded px-3 py-2 space-y-1.5">
+      {/* Top row: badge for round type + round number */}
+      <div className="flex items-center justify-between text-[8px] tracking-wider">
+        <span className="opacity-50 uppercase">Q {qIdx + 1}/{TOTAL_ROUNDS}</span>
         {roundType === "challenge" && (
-          <span className="pixel-border-sm rounded px-1.5 py-0.5 text-[7px] lg:text-[8px] tracking-wider animate-pulse" style={{ background: "#ef9f27", color: "#3a1f02" }}>
+          <span
+            className="pixel-border-sm rounded px-1.5 py-0.5 animate-pulse"
+            style={{ background: "#ef9f27", color: "#3a1f02" }}
+          >
             ⚡ {points} PTS
           </span>
         )}
         {roundType === "finale" && (
-          <span className="pixel-border-sm rounded px-1.5 py-0.5 text-[7px] lg:text-[8px] tracking-wider animate-pulse" style={{ background: "#2d1a2e", color: "#ef9f27" }}>
+          <span
+            className="pixel-border-sm rounded px-1.5 py-0.5 animate-pulse"
+            style={{ background: "#2d1a2e", color: "#ef9f27" }}
+          >
             👑 FINALE · {points} PTS
           </span>
         )}
       </div>
+
+      {/* Tug-of-war row: name | score | bar | score | name */}
+      <div className="flex items-center gap-2">
+        <span
+          className="truncate tracking-wide"
+          style={{ fontSize: 7, color: "#d4537e", maxWidth: 90 }}
+        >
+          {room.player1_name} & {room.player2_name ?? "?"}
+        </span>
+        <span
+          className="tabular-nums font-bold"
+          style={{
+            color: "#d4537e",
+            fontSize: 16,
+            minWidth: 24,
+            textAlign: "center",
+            display: "inline-block",
+            animation: scorePopSide === "A" ? "scorePop 300ms ease-out" : undefined,
+          }}
+        >
+          {score.coupleA}
+        </span>
+        {/* Tug bar */}
+        <div
+          className="flex-1 flex overflow-hidden"
+          style={{
+            height: 12,
+            border: `2px solid ${borderColor}`,
+            borderRadius: 2,
+            minWidth: 40,
+            transition: "border-color 400ms ease-out",
+          }}
+          aria-label={`Score bar ${score.coupleA} to ${score.coupleB}`}
+        >
+          <div
+            style={{
+              width: `${tugA}%`,
+              background: "#d4537e",
+              transition: "width 1s cubic-bezier(.34,1.56,.64,1)",
+            }}
+          />
+          <div
+            style={{
+              width: `${100 - tugA}%`,
+              background: "#7f77dd",
+              transition: "width 1s cubic-bezier(.34,1.56,.64,1)",
+            }}
+          />
+        </div>
+        <span
+          className="tabular-nums font-bold"
+          style={{
+            color: "#7f77dd",
+            fontSize: 16,
+            minWidth: 24,
+            textAlign: "center",
+            display: "inline-block",
+            animation: scorePopSide === "B" ? "scorePop 300ms ease-out" : undefined,
+          }}
+        >
+          {score.coupleB}
+        </span>
+        <span
+          className="truncate tracking-wide text-right"
+          style={{ fontSize: 7, color: "#7f77dd", maxWidth: 90 }}
+        >
+          {room.player3_name ?? "?"} & {room.player4_name ?? "?"}
+        </span>
+      </div>
+      {/* Round dot ribbon — 9 cells. AB rounds are small circles
+          colored by winner; challenge rounds are gold squares with
+          ⚡; finale is a big lavender square with ♛ on completion.
+          The currently active round gets a pulsing gold outline. */}
+      <div className="flex items-center justify-center gap-1.5 pt-0.5">
+        {Array.from({ length: TOTAL_ROUNDS }).map((_, i) => {
+          const rt = getRoundType(i);
+          const r = (room.versus_rounds ?? []).find((x) => x.questionIndex === i);
+          const isCurrent = i === qIdx;
+          const outline = isCurrent
+            ? { outline: "2px solid #ef9f27", outlineOffset: 2, animation: "dotPulse 1.2s ease-in-out infinite" }
+            : {};
+          if (rt === "finale") {
+            const done = r != null;
+            return (
+              <span
+                key={i}
+                className="inline-flex items-center justify-center tabular-nums"
+                style={{
+                  width: 16,
+                  height: 16,
+                  borderRadius: 2,
+                  background: done ? "#c8a2e8" : "#2d1a2e",
+                  border: done ? "2px solid #7f77dd" : undefined,
+                  color: done ? "#2d1a2e" : "#c8a2e8",
+                  fontSize: done ? 10 : 9,
+                  ...outline,
+                }}
+                title="Finale"
+              >
+                {done ? "♛" : "?"}
+              </span>
+            );
+          }
+          if (rt === "challenge") {
+            const done = r != null;
+            return (
+              <span
+                key={i}
+                className="inline-flex items-center justify-center"
+                style={{
+                  width: 12,
+                  height: 12,
+                  borderRadius: 2,
+                  background: done ? "#ef9f27" : "#3d2118",
+                  border: done ? "1.5px solid #633806" : "1.5px solid transparent",
+                  fontSize: 7,
+                  color: done ? "#3d2118" : "#ef9f27",
+                  ...outline,
+                }}
+                title="Challenge"
+              >
+                ⚡
+              </span>
+            );
+          }
+          // AB round
+          const bg = r?.winner === "A" ? "#d4537e"
+            : r?.winner === "B" ? "#7f77dd"
+            : r?.winner === "tie" ? "#5f5e5a"
+            : "#3d2440";
+          const border = r?.winner === "A" ? "1.5px solid #993556"
+            : r?.winner === "B" ? "1.5px solid #534ab7"
+            : r?.winner === "tie" ? "1.5px solid #444"
+            : "1.5px solid rgba(255,255,255,0.15)";
+          return (
+            <span
+              key={i}
+              className="inline-block"
+              style={{
+                width: 10,
+                height: 10,
+                borderRadius: "50%",
+                background: bg,
+                border,
+                ...outline,
+              }}
+              title={`Round ${i + 1}`}
+            />
+          );
+        })}
+      </div>
+      {/* Marginal: suppress unused-var warning */}
+      <span style={{ display: "none" }}>{pctA}{pctB}</span>
+    </div>
+  );
+}
+
+// --- New polished room-corner component. Combines the room scene
+// (wall + floor + avatars + window), the couple name label, status
+// dots, staggered answer tiles, match/miss avatar badges, and a
+// speech bubble overlay. See Changes 1, 4, and 8 in the spec.
+interface AvatarSeed {
+  gender: "male" | "female";
+  hair: number;
+  shirt: number;
+  pants: number;
+  hat: number;
+}
+function CoupleRoomCorner({
+  label,
+  isMine,
+  submitted,
+  answers,
+  side,
+  avatarP1,
+  avatarP2,
+  showAnswers,
+  hideAnswers,
+  roundResult,
+  speech,
+}: {
+  label: string;
+  isMine: boolean;
+  submitted: [boolean, boolean];
+  answers: [string | null | undefined, string | null | undefined];
+  side: "A" | "B";
+  avatarP1: AvatarSeed;
+  avatarP2: AvatarSeed;
+  // True once it's this couple's turn to reveal (A: immediately on
+  // revealing status, B: after 500ms).
+  showAnswers: boolean;
+  hideAnswers?: boolean;
+  // "match-A" | "miss-A" | "match-B" | "miss-B" | null — drives the
+  // room flash + avatar bounce/shake.
+  roundResult: null | "match-A" | "miss-A" | "match-B" | "miss-B";
+  // Speech bubble for this side if set.
+  speech: string | null;
+}) {
+  const isA = side === "A";
+  const wallColor = isA ? "#ffd6e7" : "#dcc8f8";
+  const floorColor = isA ? "#c8845a" : "#8b6e9a";
+  const lightColor = isA ? "#fff0f5" : "#f5f0ff";
+  const midColor = isA ? "#d4537e" : "#7f77dd";
+  const darkColor = isA ? "#993556" : "#534ab7";
+
+  const myResult = roundResult === `match-${side}` ? "match"
+    : roundResult === `miss-${side}` ? "miss"
+    : null;
+
+  // Room flash CSS variable carries the resting bg so the keyframe
+  // knows what to return to. Apply the flash via animation only.
+  const flashAnim = myResult === "match" ? "roomFlashGreen 600ms ease-out"
+    : myResult === "miss" ? "roomFlashGray 600ms ease-out"
+    : undefined;
+
+  const avatarAnim = myResult === "match" ? "avatarBounce 500ms ease-out"
+    : myResult === "miss" ? "avatarShake 240ms ease-in-out 3"
+    : undefined;
+
+  return (
+    <div className="relative">
+      {/* Speech bubble — absolutely positioned above the panel. */}
+      {speech && (
+        <div
+          className="absolute left-1/2 -translate-x-1/2 -top-8 z-10 pointer-events-none whitespace-nowrap"
+          style={{
+            background: "#fff",
+            border: `2px solid ${midColor}`,
+            borderRadius: "6px 6px 6px 2px",
+            padding: "4px 10px",
+            fontSize: "8px",
+            color: darkColor,
+            animation: "versusPopIn 200ms ease-out",
+          }}
+        >
+          {speech}
+        </div>
+      )}
+
+      <div
+        className={`relative overflow-hidden ${isMine ? "ring-2 ring-offset-1" : ""}`}
+        style={
+          {
+            background: lightColor,
+            borderLeft: isA ? `4px solid ${midColor}` : undefined,
+            borderRight: !isA ? `4px solid ${midColor}` : undefined,
+            borderBottom: `2px solid ${midColor}`,
+            animation: flashAnim,
+            ["--room-bg" as string]: lightColor,
+          } as React.CSSProperties
+        }
+      >
+        {/* Room scene — 52px tall. Wall (34px) + floor (18px). */}
+        <div className="relative" style={{ height: 52 }}>
+          {/* Wall */}
+          <div
+            className="absolute inset-x-0 top-0"
+            style={{ height: 34, background: wallColor }}
+          >
+            {/* Pixel window — top-left area */}
+            <div
+              className="absolute"
+              style={{
+                top: 4,
+                left: 8,
+                width: 14,
+                height: 12,
+                border: "2px solid rgba(255,255,255,0.4)",
+                background: "rgba(180,230,255,0.3)",
+              }}
+            />
+          </div>
+          {/* Floor */}
+          <div
+            className="absolute inset-x-0 bottom-0"
+            style={{ height: 18, background: floorColor }}
+          />
+          {/* Avatars — centered on the floor line */}
+          <div
+            className="absolute flex items-end justify-center gap-7"
+            style={{ bottom: 4, left: 0, right: 0 }}
+          >
+            <div className="relative" style={{ animation: avatarAnim ?? "bob 2s ease-in-out infinite" }}>
+              <SpriteAvatar
+                gender={avatarP1.gender}
+                hairIdx={avatarP1.hair}
+                shirtIdx={avatarP1.shirt}
+                pantsIdx={avatarP1.pants}
+                hatIdx={avatarP1.hat}
+                scale={1}
+              />
+              {/* Match / miss overlay badge */}
+              {myResult && (
+                <span
+                  className="absolute -top-1 -right-1 flex items-center justify-center rounded-full"
+                  style={{
+                    width: 10,
+                    height: 10,
+                    background: myResult === "match" ? "#1d9e75" : "#b4b2a9",
+                    color: "#fff",
+                    fontSize: 7,
+                    border: myResult === "match" ? "1px solid #0f6e56" : "1px solid #6e6d6a",
+                    animation: "versusPopIn 200ms ease-out",
+                  }}
+                >
+                  {myResult === "match" ? "✓" : "✗"}
+                </span>
+              )}
+            </div>
+            <div
+              className="relative"
+              style={{ animation: avatarAnim ?? "bob 2s ease-in-out infinite", animationDelay: avatarAnim ? undefined : "0.3s" }}
+            >
+              <SpriteAvatar
+                gender={avatarP2.gender}
+                hairIdx={avatarP2.hair}
+                shirtIdx={avatarP2.shirt}
+                pantsIdx={avatarP2.pants}
+                hatIdx={avatarP2.hat}
+                scale={1}
+              />
+              {myResult && (
+                <span
+                  className="absolute -top-1 -right-1 flex items-center justify-center rounded-full"
+                  style={{
+                    width: 10,
+                    height: 10,
+                    background: myResult === "match" ? "#1d9e75" : "#b4b2a9",
+                    color: "#fff",
+                    fontSize: 7,
+                    border: myResult === "match" ? "1px solid #0f6e56" : "1px solid #6e6d6a",
+                    animation: "versusPopIn 200ms ease-out",
+                  }}
+                >
+                  {myResult === "match" ? "✓" : "✗"}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Name label */}
+        <div
+          className="flex items-center justify-center"
+          style={{ height: 14, color: darkColor }}
+        >
+          <span
+            className="truncate font-bold tracking-wide"
+            style={{ fontSize: 7, maxWidth: 160 }}
+          >
+            {label}
+          </span>
+        </div>
+
+        {/* Status dots */}
+        <div className="flex items-center justify-center gap-2" style={{ height: 14 }}>
+          {[0, 1].map((i) => {
+            const done = submitted[i];
+            return (
+              <span
+                key={i}
+                className="inline-block rounded-full"
+                style={{
+                  width: 8,
+                  height: 8,
+                  background: done ? "#1d9e75" : "#b4b2a9",
+                  border: done ? "1px solid #0f6e56" : "1px solid #8c8a83",
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Answer tiles — rendered below the room panel. Challenge rounds
+          hide this (arena is shown in the body instead). */}
+      {!hideAnswers && (
+        <div className="grid grid-cols-2 gap-1 mt-1">
+          {[0, 1].map((i) => {
+            const revealedTile = showAnswers;
+            const ans = answers[i];
+            const isMatch = showAnswers && answers[0] != null && answers[1] != null && answers[0] === answers[1];
+            const tileBg = !revealedTile
+              ? "#fff"
+              : ans == null
+              ? "#f5f5f5"
+              : isMatch
+              ? "#e1f5ee"
+              : "#f5f5f5";
+            const tileBorder = !revealedTile
+              ? `2px dashed ${midColor}`
+              : ans == null
+              ? "2px solid #b4b2a9"
+              : isMatch
+              ? "2px solid #5dcaa5"
+              : "2px solid #b4b2a9";
+            return (
+              <div
+                key={i}
+                className="pixel-border-sm rounded h-10 flex items-center justify-center"
+                style={{
+                  background: tileBg,
+                  border: tileBorder,
+                  fontSize: 14,
+                  fontWeight: 700,
+                  color: darkColor,
+                  opacity: revealedTile && ans == null ? 0.55 : 1,
+                  transform: revealedTile ? "scaleY(1)" : "scaleY(0.5)",
+                  transitionProperty: "transform, opacity",
+                  transitionDuration: "300ms",
+                  transitionTimingFunction: "ease-out",
+                  transformOrigin: "center",
+                }}
+              >
+                {revealedTile ? (
+                  ans == null ? "—" : (
+                    <span className="flex items-center gap-0.5">
+                      {ans}
+                      {isMatch && <span style={{ fontSize: 10, color: "#5dcaa5" }}>✓</span>}
+                    </span>
+                  )
+                ) : submitted[i] ? (
+                  "✓"
+                ) : (
+                  "···"
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {hideAnswers && (
+        <div className="mt-1 text-center text-[9px] opacity-70">⚡ solving…</div>
+      )}
     </div>
   );
 }

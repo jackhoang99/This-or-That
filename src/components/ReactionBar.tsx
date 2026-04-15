@@ -30,9 +30,13 @@ interface Props {
   myName: string;
   // Players see the bar too, but it's labeled differently.
   asPlayer: boolean;
+  // Sender side — used to route the float origin (Change 3 in the
+  // Vs Mode polish spec). "left" = Couple A, "right" = Couple B,
+  // "center" = spectator / unknown.
+  side?: "left" | "right" | "center";
 }
 
-export default function ReactionBar({ roomId, userId, myName, asPlayer }: Props) {
+export default function ReactionBar({ roomId, userId, myName, asPlayer, side = "center" }: Props) {
   const [floating, setFloating] = useState<FloatingReaction[]>([]);
   const counterRef = useRef(0);
 
@@ -40,13 +44,26 @@ export default function ReactionBar({ roomId, userId, myName, asPlayer }: Props)
     const ch = supabase
       .channel(`react:${roomId}`, { config: { broadcast: { self: true } } })
       .on("broadcast", { event: "reaction" }, (msg) => {
-        const payload = msg.payload as { emoji?: string; from?: string };
+        const payload = msg.payload as {
+          emoji?: string;
+          from?: string;
+          side?: "left" | "right" | "center";
+        };
         if (!payload?.emoji) return;
         counterRef.current += 1;
+        // Float origin depends on sender's side:
+        //   left   → 5%–35%   (Couple A side of screen)
+        //   right  → 65%–90%  (Couple B side)
+        //   center → 35%–55%  (spectators)
+        const originSide = payload.side ?? "center";
+        const x =
+          originSide === "left" ? 5 + Math.random() * 30
+          : originSide === "right" ? 65 + Math.random() * 25
+          : 35 + Math.random() * 20;
         const item: FloatingReaction = {
           key: counterRef.current,
           emoji: payload.emoji,
-          x: Math.random() * 80 + 10,
+          x,
           from: payload.from ?? "?",
         };
         setFloating((prev) => [...prev, item]);
@@ -64,7 +81,7 @@ export default function ReactionBar({ roomId, userId, myName, asPlayer }: Props)
   const send = (emoji: string) => {
     supabase
       .channel(`react:${roomId}`)
-      .send({ type: "broadcast", event: "reaction", payload: { emoji, from: myName, userId } });
+      .send({ type: "broadcast", event: "reaction", payload: { emoji, from: myName, userId, side } });
   };
 
   return (
@@ -89,7 +106,8 @@ export default function ReactionBar({ roomId, userId, myName, asPlayer }: Props)
           <button
             key={r.id}
             onClick={() => send(r.emoji)}
-            className="pixel-border-sm bg-cream rounded w-9 h-9 text-lg hover:scale-110 transition-transform"
+            className="pixel-border-sm bg-cream rounded text-lg hover:scale-110 transition-transform"
+            style={{ width: 44, height: 44 }}
             title={r.id}
           >
             {r.emoji}

@@ -145,7 +145,7 @@ export default function SpectatorView({
         </div>
       )}
 
-      <ReactionBar roomId={room.id} userId={user?.id ?? null} myName={myName} asPlayer={false} />
+      <ReactionBar roomId={room.id} userId={user?.id ?? null} myName={myName} asPlayer={false} side="center" />
 
       <button onClick={onLeave} className="pixel-btn w-full py-2 text-[9px] bg-cream rounded">
         Stop watching
