@@ -783,16 +783,34 @@ export default function VersusGame({ user, initialRoom, myPlayerNumber: propPlay
         challengeWinner: winner === "tie" ? ("timeout" as const) : winner,
       },
     ];
-    supabase
-      .from("game_rooms")
-      .update({
-        versus_score: nextScore,
-        versus_rounds: nextRounds,
-        status: "revealing",
-        round_phase: "reveal",
-      })
-      .eq("id", room.id);
-  }, [isHost, isChallengeRound, room.status, room.challenge_state, qIdx, room.id, room.versus_rounds, room.versus_score, room.challenge_pool]);
+    // Idempotent + with re-fetch fallback. .eq("status","playing")
+    // means concurrent writes from multiple online clients are safe;
+    // if the DB already moved on but our local state is stuck, we
+    // re-fetch once to catch up. Same pattern as AB advance.
+    (async () => {
+      const { data, error } = await supabase
+        .from("game_rooms")
+        .update({
+          versus_score: nextScore,
+          versus_rounds: nextRounds,
+          status: "revealing",
+          round_phase: "reveal",
+        })
+        .eq("id", room.id)
+        .eq("status", "playing")
+        .select();
+      console.log(`[versus] challenge complete → reveal rows=${data?.length ?? 0}`, error ?? "");
+      if (!error && (data?.length ?? 0) === 0) {
+        // Local state thinks we're playing but DB advanced — re-fetch.
+        const { data: fresh } = await supabase
+          .from("game_rooms")
+          .select("*")
+          .eq("id", room.id)
+          .single();
+        if (fresh) setRoom((prev) => ({ ...prev, ...(fresh as Partial<VersusRoom>) }));
+      }
+    })();
+  }, [isSpectator, isChallengeRound, room.status, room.challenge_state, qIdx, room.id, room.versus_rounds, room.versus_score, room.challenge_pool]);
 
   // Reveal: compute winner for AB + finale rounds, then host writes the
   // score + log. Challenge rounds are scored by the effect above.
