@@ -6,7 +6,7 @@
 // phase" so a mis-seeded pool doesn't hard-break the game.
 
 import { VersusChallengeType, getChallengeDef, ChallengeRole } from "@/lib/versusChallenges";
-import TreasureVision from "./TreasureVision";
+import PrisonEscape from "./PrisonEscape";
 import WordSync from "./WordSync";
 import StopwatchSync from "./StopwatchSync";
 import HotColdNavigate from "./HotColdNavigate";
@@ -41,11 +41,10 @@ export default function ChallengeArena(props: Props) {
   }
 
   // ----- Shipped types -----
-  if (props.type === "treasure") {
+  if (props.type === "prison") {
     return (
-      <TreasureVision
+      <PrisonEscape
         roomId={props.roomId}
-        myPlayerNumber={props.myPlayerNumber}
         myCouple={props.myCouple}
         myRole={props.myRole}
         challengeState={props.challengeState}
@@ -90,6 +89,7 @@ export default function ChallengeArena(props: Props) {
     return (
       <PasswordCrack
         roomId={props.roomId}
+        myPlayerNumber={props.myPlayerNumber}
         myCouple={props.myCouple}
         myRole={props.myRole}
         challengeState={props.challengeState}

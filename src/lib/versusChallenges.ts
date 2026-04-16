@@ -10,7 +10,7 @@
 // prompts) so the two systems stay conceptually separate.
 
 export type VersusChallengeType =
-  | "treasure"
+  | "prison"
   | "wordsync"
   // Phase 2+ slots — the full 10 listed in the spec. Keeping the union
   // here so the rest of the codebase can type-check against unknown
@@ -34,7 +34,7 @@ export interface VersusChallengeDef {
 }
 
 export const VERSUS_CHALLENGES: VersusChallengeDef[] = [
-  { id: "treasure",   name: "Treasure Vision", tagline: "Guide your partner to the hidden chest.", shipped: true },
+  { id: "prison",     name: "Prison Escape",   tagline: "Escape while your partner spots the guard.", shipped: true },
   { id: "wordsync",   name: "Word Sync",       tagline: "Both type the same word. No peeking.",    shipped: true },
   { id: "stopwatch",  name: "Stop at the Same Time", tagline: "Tap stop together. No timer visible.", shipped: true },
   { id: "hotcold",    name: "Hot / Cold",      tagline: "Find the star with only warmth hints.",   shipped: true },
@@ -128,7 +128,7 @@ export type ChallengeRoles = Record<string, ChallengeRolesForRound>;
 // Which challenges are asymmetric (sender / receiver) vs symmetric (both
 // players same role). Used by role assignment + UI.
 const SYMMETRIC: Record<VersusChallengeType, boolean> = {
-  treasure: false,
+  prison: false,
   wordsync: true,
   colormix: false,
   stopwatch: true,
@@ -210,8 +210,8 @@ export function getRoleForPlayer(
 
 export function initialStateFor(type: VersusChallengeType, hardMode: boolean): Record<string, unknown> {
   switch (type) {
-    case "treasure":
-      return initialTreasureState(hardMode);
+    case "prison":
+      return initialPrisonState(hardMode);
     case "wordsync":
       return initialWordSyncState(hardMode);
     case "stopwatch":
@@ -227,32 +227,23 @@ export function initialStateFor(type: VersusChallengeType, hardMode: boolean): R
   }
 }
 
-function initialTreasureState(hardMode: boolean): Record<string, unknown> {
-  const width = hardMode ? 7 : 7;
-  const height = hardMode ? 7 : 7;
-  const randCell = (): [number, number] => [
-    Math.floor(Math.random() * width),
-    Math.floor(Math.random() * height),
-  ];
-  const treasure: [number, number] = randCell();
-  // Hard mode: 3 decoys. None may coincide with the real treasure or
-  // the explorer's starting cell (center).
-  const decoys: Array<[number, number]> = [];
-  if (hardMode) {
-    const exclusion = new Set<string>([`${treasure[0]},${treasure[1]}`, "3,3"]);
-    while (decoys.length < 3) {
-      const c = randCell();
-      const k = `${c[0]},${c[1]}`;
-      if (exclusion.has(k)) continue;
-      exclusion.add(k);
-      decoys.push(c);
-    }
-  }
+function initialPrisonState(hardMode: boolean): Record<string, unknown> {
+  // Prison Escape: player starts bottom-left, exit is top-right,
+  // guard starts in the middle-ish area. Guard moves 2 cells toward
+  // the prisoner after every prisoner move (horizontal first).
+  const size = hardMode ? 8 : 7;
+  // Guard spawns somewhere in the center third of the grid.
+  const third = Math.floor(size / 3);
+  const guardX = third + Math.floor(Math.random() * third);
+  const guardY = third + Math.floor(Math.random() * third);
   return {
-    grid: { width, height, treasureCell: treasure },
-    explorerPos_A: [3, 3],
-    explorerPos_B: [3, 3],
-    decoys,
+    grid: { width: size, height: size, exit: [size - 1, 0] },
+    prisoner_A: [0, size - 1],
+    prisoner_B: [0, size - 1],
+    guard_A: [guardX, guardY],
+    guard_B: [guardX, guardY],
+    caught_A: 0,
+    caught_B: 0,
     completed_A: null,
     completed_B: null,
   };
@@ -365,8 +356,8 @@ export function evaluateChallengeWin(
   state: Record<string, unknown>,
 ): "A" | "B" | null {
   switch (type) {
-    case "treasure":
-      return evalTreasure(state);
+    case "prison":
+      return evalPrison(state);
     case "wordsync":
       return evalWordSync(state);
     case "stopwatch":
@@ -380,14 +371,9 @@ export function evaluateChallengeWin(
   }
 }
 
-function evalTreasure(state: Record<string, unknown>): "A" | "B" | null {
-  const grid = state.grid as { treasureCell: [number, number] } | undefined;
-  if (!grid) return null;
-  const [tx, ty] = grid.treasureCell;
-  const a = state.explorerPos_A as [number, number] | undefined;
-  const b = state.explorerPos_B as [number, number] | undefined;
-  if (state.completed_A == null && a && a[0] === tx && a[1] === ty) return "A";
-  if (state.completed_B == null && b && b[0] === tx && b[1] === ty) return "B";
+function evalPrison(state: Record<string, unknown>): "A" | "B" | null {
+  if (state.completed_A != null) return "A";
+  if (state.completed_B != null) return "B";
   return null;
 }
 
