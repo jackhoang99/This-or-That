@@ -65,6 +65,7 @@ export const OUTFITS: OutfitOption[] = [
 export const PETS: PetOption[] = [
   { id: "cat",     label: "Cat"     },
   { id: "dog",     label: "Dog"     },
+  { id: "pug",     label: "Hermes"  },
   { id: "bunny",   label: "Bunny"   },
   { id: "hamster", label: "Hamster" },
   { id: "fox",     label: "Fox"     },
@@ -299,6 +300,73 @@ function DogSprite() {
   );
 }
 
+// Hermes the pug — fawn body, black mask, flat face, curly tail.
+function PugSprite() {
+  const F = "#d4a574"; // fawn body
+  const DK = "#a07548"; // darker fawn shading
+  const BK = "#2a2018"; // black mask / ears
+  const P = "#ffcba4"; // pink-ish muzzle
+  const W = "#fff";
+  return (
+    <g>
+      {/* small folded ears — dark, sitting tight against the head */}
+      <rect x="1" y="1" width="3" height="2" fill={PET_OUTLINE} />
+      <rect x="10" y="1" width="3" height="2" fill={PET_OUTLINE} />
+      <rect x="2" y="1" width="2" height="1" fill={BK} />
+      <rect x="10" y="1" width="2" height="1" fill={BK} />
+
+      {/* round head — wider than tall (pug face) */}
+      <rect x="1" y="3" width="12" height="1" fill={PET_OUTLINE} />
+      <rect x="0" y="3" width="1" height="5" fill={PET_OUTLINE} />
+      <rect x="13" y="3" width="1" height="5" fill={PET_OUTLINE} />
+      <rect x="1" y="4" width="12" height="4" fill={F} />
+
+      {/* black mask — around eyes + forehead wrinkle */}
+      <rect x="2" y="4" width="10" height="2" fill={BK} />
+      {/* wrinkle line across forehead */}
+      <rect x="3" y="3" width="8" height="1" fill={DK} />
+
+      {/* BIG round eyes — 2×2 white with black pupil. Pugs have
+          wide-set, prominent eyes */}
+      <rect x="3" y="5" width="2" height="2" fill={W} />
+      <rect x="9" y="5" width="2" height="2" fill={W} />
+      <rect x="3" y="5" width="1" height="2" fill={EYE} />
+      <rect x="9" y="5" width="1" height="2" fill={EYE} />
+
+      {/* flat muzzle — pinkish, wider than dog snout */}
+      <rect x="5" y="7" width="4" height="1" fill={P} />
+      {/* nostrils */}
+      <rect x="6" y="7" width="1" height="1" fill={BK} />
+      <rect x="7" y="7" width="1" height="1" fill={BK} />
+
+      {/* bottom of head outline */}
+      <rect x="1" y="8" width="12" height="1" fill={PET_OUTLINE} />
+
+      {/* ------- body ------- */}
+      <rect x="0" y="8" width="1" height="5" fill={PET_OUTLINE} />
+      <rect x="13" y="8" width="1" height="5" fill={PET_OUTLINE} />
+      <rect x="1" y="9" width="12" height="4" fill={F} />
+      <rect x="1" y="13" width="12" height="1" fill={PET_OUTLINE} />
+
+      {/* lighter belly */}
+      <rect x="4" y="10" width="6" height="3" fill={P} />
+
+      {/* paws */}
+      <rect x="1" y="13" width="3" height="1" fill={DK} />
+      <rect x="10" y="13" width="3" height="1" fill={DK} />
+
+      {/* curly tail — pug signature! curves up and over */}
+      <rect x="13" y="8" width="1" height="1" fill={F} />
+      <rect x="13" y="7" width="1" height="1" fill={PET_OUTLINE} />
+      <rect x="12" y="7" width="1" height="1" fill={F} />
+
+      {/* subtle body shading */}
+      <rect x="1" y="9" width="1" height="4" fill={DK} opacity="0.3" />
+      <rect x="12" y="9" width="1" height="4" fill={DK} opacity="0.3" />
+    </g>
+  );
+}
+
 function BunnySprite() {
   const W = "#fafafa", G = "#bdbdbd", P = "#ffc4d8";
   return (
@@ -470,6 +538,7 @@ export function PetGroup({ petId }: { petId: string }) {
   switch (petId) {
     case "cat":     return <CatSprite />;
     case "dog":     return <DogSprite />;
+    case "pug":     return <PugSprite />;
     case "bunny":   return <BunnySprite />;
     case "hamster": return <HamsterSprite />;
     case "fox":     return <FoxSprite />;

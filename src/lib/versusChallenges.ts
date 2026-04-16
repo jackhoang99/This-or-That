@@ -38,7 +38,7 @@ export const VERSUS_CHALLENGES: VersusChallengeDef[] = [
   { id: "wordsync",   name: "Word Sync",       tagline: "Both type the same word. No peeking.",    shipped: true },
   { id: "stopwatch",  name: "Stop at the Same Time", tagline: "Tap stop together. No timer visible.", shipped: true },
   { id: "hotcold",    name: "Hot / Cold",      tagline: "Find the star with only warmth hints.",   shipped: true },
-  { id: "password",   name: "Password Crack",  tagline: "Guess the 4-digit code — mastermind style.", shipped: true },
+  { id: "password",   name: "Password Crack",  tagline: "Race to crack the code — both partners guess.", shipped: true },
   // --- Still queued ---
   { id: "colormix",   name: "Color Mix",       tagline: "Match the color — one guides, one mixes.", shipped: false },
   { id: "memory",     name: "Memory Relay",    tagline: "Remember the sequence — one relays, one taps.", shipped: false },
@@ -135,8 +135,11 @@ const SYMMETRIC: Record<VersusChallengeType, boolean> = {
   memory: false,
   hotcold: false,
   sentence: true,
+  // Password is now both-guess-at-the-same-time: no keeper role,
+  // both players in the couple have a numpad. Game auto-computes
+  // the correct-count after each submission.
+  password: true,
   mirrordraw: true,
-  password: false,
   rhythm: false,
 };
 
@@ -335,15 +338,17 @@ function initialHotColdState(hardMode: boolean): Record<string, unknown> {
 }
 
 function initialPasswordState(hardMode: boolean): Record<string, unknown> {
+  // Both players are guessers — no keeper. State holds the PIN
+  // (visible in challenge_state, but the symmetric UI never shows
+  // it to either player), and a per-couple shared guess history.
   const len = hardMode ? 5 : 4;
   let pin = "";
   for (let i = 0; i < len; i++) pin += Math.floor(Math.random() * 10);
   return {
     pin,
-    guesses_A: [],
+    pinLen: len,
+    guesses_A: [], // [{ guess, correct, by: "p1" | "p2" }]
     guesses_B: [],
-    pendingGuess_A: null,
-    pendingGuess_B: null,
     completed_A: null,
     completed_B: null,
   };
