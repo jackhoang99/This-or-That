@@ -25,9 +25,6 @@ import StarsPill from "./StarsPill";
 import AuthScreen from "./AuthScreen";
 import OnboardingScreen from "./OnboardingScreen";
 import LobbyScreen from "./LobbyScreen";
-import VersusGame from "./VersusGame";
-import GroupGame from "./GroupGame";
-import ShareResultCard from "./ShareResultCard";
 import type { User } from "@supabase/supabase-js";
 import sfx from "@/lib/sfx";
 import { useLocale } from "@/lib/i18n";
@@ -43,22 +40,7 @@ interface GameRoom {
   player2_name: string | null;
   selected_topics: string[];
   heart_score: number;
-  mode?: "couple" | "friends" | "versus" | "group";
-  challenge_token?: string | null;
-  player3_id?: string | null;
-  player4_id?: string | null;
-  player3_name?: string | null;
-  player4_name?: string | null;
-  player3_avatar?: Record<string, unknown> | null;
-  player4_avatar?: Record<string, unknown> | null;
-  player3_ready?: boolean;
-  player4_ready?: boolean;
-  versus_score?: { coupleA: number; coupleB: number };
-  versus_rounds?: Array<{ questionIndex: number; winner: "A" | "B" | "tie"; matchesA: number; matchesB: number }>;
-  group_players?: Array<{ user_id: string | null; name: string; avatar: Record<string, unknown> | null }>;
-  group_round_state?: Record<string, unknown>;
-  round_phase?: "answering" | "voting" | "reveal";
-  round_started_at?: string | null;
+  mode?: "couple" | "friends";
   room_tier?: number;
   total_score?: number;
   stars?: number;
@@ -171,21 +153,6 @@ export default function Game() {
   const [achievementToast, setAchievementToast] = useState<string | null>(null);
   const [guestChipDismissed, setGuestChipDismissed] = useState(false);
   const [mode, setMode] = useState<"couple" | "friends">("couple");
-  // Top-level room kind selected from the lobby. "classic" preserves the
-  // existing 2-player flow (uses `mode` above as the topic filter sub-
-  // toggle). "versus" and "group" route to dedicated game components and
-  // store mode='versus'/'group' on game_rooms.
-  const [roomKind, setRoomKind] = useState<"classic" | "versus" | "group">("classic");
-  // Vs Mode sub-option on the guest home + (eventually) create flow.
-  // Display-only for now — match-type doesn't yet gate topics, but
-  // having the selected state wired makes the UI feel alive instead of
-  // dead. Mirrors LobbyScreen's local state so guest + signed-in users
-  // see the same behavior.
-  const [vsMatchType, setVsMatchType] = useState<"couple_couple" | "couple_friends" | "friends_friends">("couple_couple");
-  // True when the current user joined a versus room as a spectator (both
-  // couple slots were already filled). Drives the SpectatorView render
-  // path inside VersusGame.
-  const [isSpectator, setIsSpectator] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   interface UserProfile {
@@ -271,104 +238,6 @@ export default function Game() {
       const clean = window.location.origin + window.location.pathname;
       window.history.replaceState({}, "", clean);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Versus / group challenge link handler. URL shape: ?challenge=<token>.
-  // Looks up the room, then either:
-  //   - versus: claim the next free player slot (3 then 4); if both
-  //     player slots are taken AND the user is signed in, register them
-  //     as a spectator instead.
-  //   - group: append to group_players if there's room, else spectate.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get("challenge");
-    if (!token) return;
-    const clean = window.location.origin + window.location.pathname;
-    window.history.replaceState({}, "", clean);
-    (async () => {
-      const { data: target } = await supabase
-        .from("game_rooms")
-        .select("*")
-        .eq("challenge_token", token)
-        .maybeSingle();
-      if (!target) {
-        setError("Challenge link is no longer valid.");
-        return;
-      }
-      const targetRoom = target as GameRoom;
-      const joinerName =
-        playerName.trim() ||
-        ((authUser?.user_metadata as { display_name?: string } | undefined)?.display_name
-          ?? authUser?.email?.split("@")[0]
-          ?? "Player");
-
-      if (targetRoom.mode === "versus") {
-        // Try player 3, then player 4. If both filled, become spectator.
-        const slot3Free = !targetRoom.player3_name;
-        const slot4Free = !targetRoom.player4_name;
-        const claimSlot: 3 | 4 | null = slot3Free ? 3 : slot4Free ? 4 : null;
-        if (claimSlot) {
-          const updates: Record<string, unknown> = {
-            [`player${claimSlot}_name`]: joinerName,
-            [`player${claimSlot}_id`]: authUser?.id ?? null,
-          };
-          await supabase.from("game_rooms").update(updates).eq("id", targetRoom.id);
-          const refreshed = { ...targetRoom, ...updates } as GameRoom;
-          setRoom(refreshed);
-          setPlayerNumber(claimSlot as 1 | 2);
-          setStatus("customizing");
-          saveSession(targetRoom.id, claimSlot as 1 | 2, targetRoom.room_code);
-          return;
-        }
-        // Spectate path — only signed-in users can spectate; cap at 10.
-        if (!authUser) {
-          setError("Both couple slots filled. Sign in to spectate.");
-          return;
-        }
-        const { count } = await supabase
-          .from("spectators")
-          .select("id", { count: "exact", head: true })
-          .eq("room_id", targetRoom.id);
-        if ((count ?? 0) >= 10) {
-          setError("Spectator slots are full (10/10).");
-          return;
-        }
-        await supabase.from("spectators").upsert(
-          { room_id: targetRoom.id, user_id: authUser.id, display_name: joinerName },
-          { onConflict: "room_id,user_id" },
-        );
-        setRoom(targetRoom);
-        setPlayerNumber(1); // unused but keeps types happy; isSpectator branch keys off myPlayerNumber=null
-        // Sentinel: we use a fake playerNumber=0 path in the routing
-        // below — simpler to just set status and let VersusGame's
-        // myPlayerNumber=null prop drive the spectator UI. The wrapper
-        // already handles this via a separate spectator flag.
-        // For now: store the spectator flag on a piece of state.
-        setIsSpectator(true);
-        setStatus("playing");
-        return;
-      }
-
-      if (targetRoom.mode === "group") {
-        const roster =
-          (targetRoom.group_players as GameRoom["group_players"]) ?? [];
-        if (roster.length >= 8) {
-          setError("Group is full (8/8).");
-          return;
-        }
-        const next = [
-          ...roster,
-          { user_id: authUser?.id ?? null, name: joinerName, avatar: null },
-        ];
-        await supabase.from("game_rooms").update({ group_players: next }).eq("id", targetRoom.id);
-        setRoom({ ...targetRoom, group_players: next });
-        setPlayerNumber(1);
-        setStatus("customizing");
-        saveSession(targetRoom.id, 1, targetRoom.room_code);
-      }
-    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -467,119 +336,6 @@ export default function Game() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authUser]);
-
-  // Mirror the active classic room's current-player slot back to
-  // user_profiles. The in-game Store (🏪 top-left during play) writes
-  // to game_rooms.player{N}_*, which would otherwise never reach the
-  // authoritative user_profiles row — stars spent / fashion swapped
-  // in-game would reset next login.
-  useEffect(() => {
-    if (!authUser || !room || !profile) return;
-    const isClassic = !room.mode || room.mode === "couple" || room.mode === "friends";
-    if (!isClassic) return;
-    if (playerNumber !== 1 && playerNumber !== 2) return;
-    const prefix = playerNumber === 1 ? "player1" : "player2";
-    const r = room as unknown as Record<string, unknown>;
-    const target = {
-      gender: (r[`${prefix}_gender`] as "male" | "female" | undefined) ?? profile.gender,
-      hair: (r[`${prefix}_hair`] as number | undefined) ?? profile.hair,
-      shirt: (r[`${prefix}_shirt`] as number | undefined) ?? profile.shirt,
-      pants: (r[`${prefix}_pants`] as number | undefined) ?? profile.pants,
-      hat: (r[`${prefix}_hat`] as number | undefined) ?? profile.hat,
-      pet: (r[`${prefix}_pet`] as string | undefined) ?? profile.pet,
-      room_theme: (r[`${prefix}_room`] as string | undefined) ?? profile.room_theme,
-      hidden_decor: (r[`${prefix}_hidden_decor`] as string[] | undefined) ?? profile.hidden_decor,
-      owned_fashion: (r[`${prefix}_owned_fashion`] as string[] | undefined) ?? profile.owned_fashion,
-      stars: (room.stars as number | undefined) ?? profile.stars,
-    };
-    const drifted =
-      target.gender !== profile.gender ||
-      target.hair !== profile.hair ||
-      target.shirt !== profile.shirt ||
-      target.pants !== profile.pants ||
-      target.hat !== profile.hat ||
-      target.pet !== profile.pet ||
-      target.room_theme !== profile.room_theme ||
-      target.stars !== profile.stars ||
-      JSON.stringify(target.hidden_decor) !== JSON.stringify(profile.hidden_decor) ||
-      JSON.stringify(target.owned_fashion) !== JSON.stringify(profile.owned_fashion);
-    if (!drifted) return;
-    setProfile((prev) => (prev ? { ...prev, ...target } : prev));
-    supabase
-      .from("user_profiles")
-      .update(target)
-      .eq("user_id", authUser.id)
-      .then();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    authUser,
-    playerNumber,
-    room?.mode,
-    room?.stars,
-    room?.player1_gender,
-    room?.player1_hair,
-    room?.player1_shirt,
-    room?.player1_pants,
-    room?.player1_hat,
-    room?.player1_pet,
-    room?.player1_room,
-    room?.player1_hidden_decor,
-    room?.player1_owned_fashion,
-    room?.player2_gender,
-    room?.player2_hair,
-    room?.player2_shirt,
-    room?.player2_pants,
-    room?.player2_hat,
-    room?.player2_pet,
-    room?.player2_room,
-    room?.player2_hidden_decor,
-    room?.player2_owned_fashion,
-  ]);
-
-  // Mirror personalRoom fashion/theme changes back to user_profiles.
-  // The Store writes to game_rooms (personal), but the lobby preview
-  // reads from user_profiles. Without this sync the two diverge — you
-  // see the new outfit in the Store but the old one in the lobby card.
-  useEffect(() => {
-    if (!authUser || !personalRoom || !profile) return;
-    const target = {
-      gender: (personalRoom.player1_gender ?? profile.gender) as "male" | "female",
-      hair: personalRoom.player1_hair ?? profile.hair,
-      shirt: personalRoom.player1_shirt ?? profile.shirt,
-      pants: personalRoom.player1_pants ?? profile.pants,
-      hat: personalRoom.player1_hat ?? profile.hat,
-      pet: personalRoom.player1_pet ?? profile.pet,
-      room_theme: personalRoom.player1_room ?? profile.room_theme,
-      hidden_decor: personalRoom.player1_hidden_decor ?? profile.hidden_decor,
-    };
-    const drifted =
-      target.gender !== profile.gender ||
-      target.hair !== profile.hair ||
-      target.shirt !== profile.shirt ||
-      target.pants !== profile.pants ||
-      target.hat !== profile.hat ||
-      target.pet !== profile.pet ||
-      target.room_theme !== profile.room_theme ||
-      JSON.stringify(target.hidden_decor) !== JSON.stringify(profile.hidden_decor);
-    if (!drifted) return;
-    setProfile((prev) => (prev ? { ...prev, ...target } : prev));
-    supabase
-      .from("user_profiles")
-      .update(target)
-      .eq("user_id", authUser.id)
-      .then();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    authUser,
-    personalRoom?.player1_gender,
-    personalRoom?.player1_hair,
-    personalRoom?.player1_shirt,
-    personalRoom?.player1_pants,
-    personalRoom?.player1_hat,
-    personalRoom?.player1_pet,
-    personalRoom?.player1_room,
-    personalRoom?.player1_hidden_decor,
-  ]);
 
   // Route signed-in users to the lobby (or onboarding, first time) when
   // they land on the plain "home" screen with no saved room session.
@@ -917,24 +673,6 @@ export default function Game() {
     })();
   }, [status, playerNumber, room]);
 
-  // Rescue effect for classic rooms: once both partners are present,
-  // flip both ready flags to true. Fashion + theme now live in the
-  // Store, so there's no mid-flow picker for the user to toggle ready
-  // themselves. Host-only write guards against races. Also saves
-  // legacy rooms that predate the auto-ready insert change.
-  useEffect(() => {
-    if (status !== "customizing" || !room || playerNumber !== 1) return;
-    const isClassic = !room.mode || room.mode === "couple" || room.mode === "friends";
-    if (!isClassic) return;
-    if (!room.player1_name || !room.player2_name) return;
-    if (room.player1_ready && room.player2_ready) return;
-    supabase
-      .from("game_rooms")
-      .update({ player1_ready: true, player2_ready: true })
-      .eq("id", room.id)
-      .then();
-  }, [status, playerNumber, room]);
-
   // Each signed-in player appends this game's question / challenge ids
   // to their own user_profile so they never see them again in any
   // future room (and their partner, if also signed in, skips them too).
@@ -1235,60 +973,9 @@ export default function Game() {
     setError("");
     const code = generateRoomCode();
 
-    // Translate top-level room kind into the on-disk mode value. Classic
-    // uses the user's couple/friends sub-toggle (existing behavior).
-    const dbMode: string =
-      roomKind === "versus" ? "versus" : roomKind === "group" ? "group" : mode;
-    // Versus + group rooms get a shareable challenge_token so non-hosts
-    // can join via /challenge/<token> link without typing a room code.
-    const challengeToken =
-      roomKind === "versus" || roomKind === "group"
-        ? Math.random().toString(36).slice(2, 12)
-        : null;
-
-    const insertPayload: Record<string, unknown> = {
-      room_code: code,
-      player1_name: playerName.trim(),
-      status: "customizing",
-      heart_score: 10,
-      room_tier: 1,
-      mode: dbMode,
-      stars: 10,
-      host_user_id: authUser?.id ?? null,
-    };
-    if (challengeToken) insertPayload.challenge_token = challengeToken;
-    // Seed the game room's avatar + theme from the user's saved
-    // profile so the in-game character matches what they customized
-    // in the Store. Previously these stayed at defaults and drifted.
-    if (profile) {
-      insertPayload.player1_gender = profile.gender;
-      insertPayload.player1_hair = profile.hair;
-      insertPayload.player1_shirt = profile.shirt;
-      insertPayload.player1_pants = profile.pants;
-      insertPayload.player1_hat = profile.hat;
-      insertPayload.player1_pet = profile.pet;
-      insertPayload.player1_room = profile.room_theme;
-      insertPayload.player1_hidden_decor = profile.hidden_decor ?? [];
-      insertPayload.player1_owned_fashion = profile.owned_fashion ?? [];
-    }
-    // Classic rooms skip the in-game customize screen (the Store is
-    // the canonical place for fashion + theme changes). Pre-mark the
-    // host ready so the existing "both ready → selecting_topics"
-    // effect auto-advances as soon as the partner joins.
-    if (roomKind === "classic") {
-      insertPayload.player1_ready = true;
-    }
-    // Group mode seeds the host into group_players so the roster is
-    // populated from t=0 instead of waiting for the first realtime tick.
-    if (roomKind === "group") {
-      insertPayload.group_players = [
-        { user_id: authUser?.id ?? null, name: playerName.trim(), avatar: null },
-      ];
-    }
-
     const { data, error: err } = await supabase
       .from("game_rooms")
-      .insert(insertPayload)
+      .insert({ room_code: code, player1_name: playerName.trim(), status: "customizing", heart_score: 10, room_tier: 1, mode, stars: 10, host_user_id: authUser?.id ?? null })
       .select()
       .single();
 
@@ -1329,54 +1016,6 @@ export default function Game() {
       return;
     }
 
-    // Versus rooms have 4 slots — route the joiner into the next free
-    // one (slot 3 then 4) instead of the classic 2-player path. They'll
-    // be able to switch slots from the customize screen.
-    if (existingRoom.mode === "versus") {
-      const slot3Free = !existingRoom.player3_name;
-      const slot4Free = !existingRoom.player4_name;
-      const claim: 3 | 4 | null = slot3Free ? 3 : slot4Free ? 4 : null;
-      if (!claim) {
-        setError("Both challenger slots filled. Try the challenge link to spectate.");
-        return;
-      }
-      const updates: Record<string, unknown> = {
-        [`player${claim}_name`]: name,
-        [`player${claim}_id`]: authUser?.id ?? null,
-      };
-      const { data: updated } = await supabase
-        .from("game_rooms")
-        .update(updates)
-        .eq("id", existingRoom.id)
-        .select()
-        .single();
-      if (!updated) {
-        setError("Couldn't claim slot. Try again.");
-        return;
-      }
-      setRoom(updated as GameRoom);
-      setPlayerNumber(claim as 1 | 2); // PlayerSlot is widened in VersusGame
-      setStatus("customizing");
-      saveSession(updated.id, claim as 1 | 2, code);
-      return;
-    }
-
-    // Group rooms append to the roster (capped at 8).
-    if (existingRoom.mode === "group") {
-      const roster = (existingRoom.group_players as GameRoom["group_players"]) ?? [];
-      if (roster.length >= 8) {
-        setError("Group is full (8/8).");
-        return;
-      }
-      const next = [...roster, { user_id: authUser?.id ?? null, name, avatar: null }];
-      await supabase.from("game_rooms").update({ group_players: next }).eq("id", existingRoom.id);
-      setRoom({ ...existingRoom, group_players: next } as GameRoom);
-      setPlayerNumber(1);
-      setStatus("customizing");
-      saveSession(existingRoom.id, 1, code);
-      return;
-    }
-
     // If room is full, show pick-player screen to let them choose who
     // they are — unless we can identify them automatically: a signed-in
     // user rejoining a room they hosted is obviously player 1, so we
@@ -1392,33 +1031,17 @@ export default function Game() {
       return;
     }
 
-    // Seed partner's avatar from their saved profile so the in-game
-    // character matches the Store. Both players are auto-marked ready
-    // for classic — the "both ready → selecting_topics" effect will
-    // immediately advance, skipping the old in-game customize screen.
-    const joinPayload: Record<string, unknown> = {
-      player2_name: name,
-      status: "customizing",
-      player1_ready: true,
-      player2_ready: true,
-      // Stash the joiner's auth id so we can look up their played
-      // question/challenge history when the couple starts a game.
-      joiner_user_id: authUser?.id ?? null,
-    };
-    if (profile) {
-      joinPayload.player2_gender = profile.gender;
-      joinPayload.player2_hair = profile.hair;
-      joinPayload.player2_shirt = profile.shirt;
-      joinPayload.player2_pants = profile.pants;
-      joinPayload.player2_hat = profile.hat;
-      joinPayload.player2_pet = profile.pet;
-      joinPayload.player2_room = profile.room_theme;
-      joinPayload.player2_hidden_decor = profile.hidden_decor ?? [];
-      joinPayload.player2_owned_fashion = profile.owned_fashion ?? [];
-    }
     const { data, error: err } = await supabase
       .from("game_rooms")
-      .update(joinPayload)
+      .update({
+        player2_name: name,
+        status: "customizing",
+        player1_ready: false,
+        player2_ready: false,
+        // Stash the joiner's auth id so we can look up their played
+        // question/challenge history when the couple starts a game.
+        joiner_user_id: authUser?.id ?? null,
+      })
       .eq("id", existingRoom.id)
       .is("player2_name", null)
       .select()
@@ -1659,16 +1282,6 @@ export default function Game() {
         player_number: playerNumber,
         answer,
       });
-
-      if (!insertErr) {
-        // Touch the room so the 3-day archive timer resets on activity.
-        // Fire-and-forget — failure here is non-fatal for gameplay.
-        supabase
-          .from("game_rooms")
-          .update({ last_active_at: new Date().toISOString() })
-          .eq("id", room!.id)
-          .then();
-      }
 
       if (insertErr) {
         setMyAnswer(null);
@@ -1940,114 +1553,6 @@ export default function Game() {
   };
 
   // (derived helpers declared earlier, near the top of the component)
-
-  // Versus/group rooms run on a separate state machine inside their own
-  // components. Hand off the entire screen as soon as the room exists
-  // and we're past the lobby — classic flow ('couple'/'friends') is
-  // unaffected.
-  const isMultiplayerMode = room?.mode === "versus" || room?.mode === "group";
-  const handedOff =
-    !!room &&
-    isMultiplayerMode &&
-    !["home", "lobby", "joining", "creating", "pick_player"].includes(status);
-  if (handedOff && room) {
-    return (
-      <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 pt-20 lg:pt-6 pb-10 gap-2 z-10">
-        <FloatingHearts />
-        <PixelClouds />
-
-        {/* Consistent top chrome — Store + Stars on the left, room code +
-            close on the right. Mirrors the classic gameplay header so the
-            top of the screen looks the same across all modes. */}
-        <div className="absolute top-3 left-3 z-30 flex items-center gap-1">
-          <button
-            onClick={() => setStoreOpen(true)}
-            className="pixel-border-sm bg-white/95 rounded w-7 h-7 flex items-center justify-center text-[14px] hover:bg-pink-light/30 transition"
-            title="Store"
-          >
-            🏪
-          </button>
-          <StarsPill count={room?.stars ?? 0} />
-        </div>
-        <div className="absolute top-3 right-3 z-30 flex items-center gap-1">
-          <button
-            onClick={() => navigator.clipboard?.writeText(room.room_code)}
-            className="pixel-border-sm bg-white/95 rounded h-7 px-2 flex items-center text-[10px] tracking-[0.2em] font-bold hover:bg-pink-light/30"
-            style={{ color: "var(--pink-dark)" }}
-            title="Tap to copy room code"
-          >
-            {room.room_code}
-          </button>
-          <button
-            onClick={() => {
-              if (!window.confirm("Leave this room?")) return;
-              clearSession();
-              setRoom(null);
-              setStatus(authUser ? "lobby" : "home");
-            }}
-            className="pixel-border-sm bg-white/95 rounded w-7 h-7 flex items-center justify-center text-[12px] hover:bg-coral/30 transition"
-            title="Leave room"
-          >
-            ✕
-          </button>
-        </div>
-
-        {room.mode === "versus" ? (
-          <VersusGame
-            user={authUser}
-            initialRoom={room as unknown as Parameters<typeof VersusGame>[0]["initialRoom"]}
-            myPlayerNumber={isSpectator ? null : ((playerNumber as 1 | 2 | 3 | 4) ?? null)}
-            myName={playerName || (authUser?.email?.split("@")[0] ?? "Player")}
-            onLeave={() => {
-              clearSession();
-              setRoom(null);
-              setStatus(authUser ? "lobby" : "home");
-            }}
-          />
-        ) : (
-          <GroupGame
-            user={authUser}
-            initialRoom={room as unknown as Parameters<typeof GroupGame>[0]["initialRoom"]}
-            myKey={authUser?.id ?? `guest:${playerName}`}
-            myName={playerName || (authUser?.email?.split("@")[0] ?? "Player")}
-            onLeave={() => {
-              clearSession();
-              setRoom(null);
-              setStatus(authUser ? "lobby" : "home");
-            }}
-          />
-        )}
-
-        {/* Store overlay — shared with the classic flow but mounted
-            here too because the multiplayer return short-circuits the
-            main render. Uses the same room as the backing storage so
-            star spends/furniture purchases land on the active game. */}
-        {storeOpen && room && (() => {
-          const isP1 = playerNumber === 1;
-          return (
-            <Store
-              roomId={room.id}
-              playerNumber={playerNumber}
-              stars={room.stars ?? 0}
-              onClose={() => setStoreOpen(false)}
-              themeId={isP1 ? (room.player1_room || "pink_cozy") : (room.player2_room || "blue_chill")}
-              petId={isP1 ? (room.player1_pet || "cat") : (room.player2_pet || "dog")}
-              gender={isP1 ? ((room.player1_gender ?? "male") as "male" | "female") : ((room.player2_gender ?? "female") as "male" | "female")}
-              hairIdx={isP1 ? (room.player1_hair ?? 0) : (room.player2_hair ?? 16)}
-              shirtIdx={isP1 ? (room.player1_shirt ?? 1) : (room.player2_shirt ?? 5)}
-              pantsIdx={isP1 ? (room.player1_pants ?? 0) : (room.player2_pants ?? 1)}
-              hatIdx={isP1 ? (room.player1_hat ?? -1) : (room.player2_hat ?? -1)}
-              playerName={isP1 ? room.player1_name : (room.player2_name || "")}
-              heartScore={room.heart_score ?? 10}
-              hiddenDecor={isP1 ? (room.player1_hidden_decor ?? []) : (room.player2_hidden_decor ?? [])}
-              ownedFashion={isP1 ? (room.player1_owned_fashion ?? []) : (room.player2_owned_fashion ?? [])}
-              onPatch={(patch) => setRoom((prev) => (prev ? { ...prev, ...patch } as GameRoom : prev))}
-            />
-          );
-        })()}
-      </div>
-    );
-  }
 
   return (
     <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-start p-4 sm:p-6 lg:p-6 pt-20 sm:pt-20 lg:pt-3 pb-10 gap-2 lg:gap-3 z-10">
@@ -2322,19 +1827,9 @@ export default function Game() {
           onPlayerNameChange={setPlayerName}
           mode={mode}
           onModeChange={setMode}
-          roomKind={roomKind}
-          onRoomKindChange={setRoomKind}
           onCreate={createRoom}
           onJoinClick={() => { setError(""); setStatus("joining"); }}
           onRejoin={async (id, code) => {
-            // Touch last_active_at on resume — counts as activity that
-            // resets the 3-day archive timer. Also flips archived=false
-            // so a previously archived room comes back to the active list.
-            const nowIso = new Date().toISOString();
-            await supabase
-              .from("game_rooms")
-              .update({ last_active_at: nowIso, archived: false })
-              .eq("id", id);
             const { data: existing } = await supabase
               .from("game_rooms")
               .select("*")
@@ -2411,15 +1906,25 @@ export default function Game() {
             )}
           </div>
 
-          <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4">
+          <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-7 space-y-4 lg:space-y-5">
             <input
               type="text"
               placeholder={t("home.yourName")}
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               maxLength={15}
-              className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream text-pink-dark placeholder:text-pink-dark/60 focus:outline-none focus:border-pink focus:ring-2 focus:ring-pink"
+              className="w-full px-4 py-3 text-[10px] sm:text-xs lg:text-sm pixel-border-sm rounded bg-cream focus:outline-none focus:border-pink"
             />
+
+            {/* Join first — if a friend already shared a code, this is
+                the most common path and they don't need to pick a mode
+                (the host already did). */}
+            <button
+              onClick={() => { setError(""); setStatus("joining"); }}
+              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
+            >
+              {t("home.joinRoom")}
+            </button>
 
             <div className="flex items-center gap-2 text-[8px] lg:text-[10px] opacity-50">
               <div className="flex-1 h-px bg-pink-dark/30" />
@@ -2427,143 +1932,37 @@ export default function Game() {
               <div className="flex-1 h-px bg-pink-dark/30" />
             </div>
 
-            {/* Top-level room kind — same 3 cards as the lobby so guest
-                home and signed-in lobby offer the same game modes. */}
-            <div className="grid grid-cols-3 gap-1.5">
-              {([
-                { id: "classic", label: t("home.classic"), desc: t("home.classicDesc"), color: "bg-pink" },
-                { id: "versus",  label: t("home.versus"),  desc: t("home.versusDesc"),  color: "bg-coral" },
-                { id: "group",   label: t("home.group"),   desc: t("home.groupDesc"),   color: "bg-purple" },
-              ] as const).map((opt) => {
-                const selected = roomKind === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    onClick={() => setRoomKind(opt.id)}
-                    className={`pixel-border-sm rounded p-2 text-left transition-all ${
-                      selected
-                        ? `${opt.color} text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]`
-                        : "bg-cream/60 hover:bg-cream"
-                    }`}
-                  >
-                    <div className="text-[8px] lg:text-[9px] font-bold tracking-wide leading-tight">
-                      {opt.label}
-                    </div>
-                    <div className={`text-[6px] lg:text-[7px] mt-0.5 leading-snug ${selected ? "opacity-95" : "opacity-55"}`}>
-                      {opt.desc}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Hint + contextual sub-panel, pulled tight to the cards
-                above so the configure → create flow reads as one group. */}
-            <div className="space-y-1.5 -mt-2">
-              <p className="text-[8px] lg:text-[9px] opacity-50 text-center">
-                {roomKind === "classic"
-                  ? "↓ your relationship type?"
-                  : roomKind === "versus"
-                  ? "↓ who's competing?"
-                  : "↓ how many friends?"}
-              </p>
-              <div className="pixel-border-sm bg-white rounded p-3 space-y-2">
-                {roomKind === "classic" && (
-                  <>
-                    <p className="text-[8px] lg:text-[9px] opacity-60 tracking-wide">YOUR RELATIONSHIP</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        onClick={() => setMode("couple")}
-                        className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide transition-all ${
-                          mode === "couple"
-                            ? "bg-pink text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]"
-                            : "bg-cream/60 text-pink-dark hover:bg-cream"
-                        }`}
-                      >
-                        💕 Couple
-                      </button>
-                      <button
-                        onClick={() => setMode("friends")}
-                        className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide transition-all ${
-                          mode === "friends"
-                            ? "bg-purple text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]"
-                            : "bg-cream/60 text-purple hover:bg-cream"
-                        }`}
-                      >
-                        🤝 Friends
-                      </button>
-                    </div>
-                  </>
-                )}
-
-                {roomKind === "versus" && (
-                  <>
-                    <p className="text-[8px] lg:text-[9px] opacity-60 tracking-wide">MATCH TYPE</p>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {([
-                        { id: "couple_couple",   label: "Couple vs Couple" },
-                        { id: "couple_friends",  label: "Couple vs Friends" },
-                        { id: "friends_friends", label: "Friends vs Friends" },
-                      ] as const).map((opt) => {
-                        const selected = vsMatchType === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            onClick={() => setVsMatchType(opt.id)}
-                            className={`pixel-border-sm rounded p-1.5 text-center text-[7px] lg:text-[8px] leading-snug tracking-wide transition-all ${
-                              selected
-                                ? "bg-coral text-white shadow-[0_0_0_2px_var(--pink-dark)] scale-[1.02]"
-                                : "bg-cream/60 hover:bg-cream"
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="text-[7px] lg:text-[8px] opacity-50 text-center">
-                      invite the other couple with a share link.
-                    </p>
-                  </>
-                )}
-
-                {roomKind === "group" && (
-                  <>
-                    <p className="text-[8px] lg:text-[9px] opacity-60 tracking-wide">GROUP SIZE</p>
-                    <p className="text-[7px] lg:text-[8px] opacity-60">
-                      3–8 solo players. Others will join with a room code.
-                    </p>
-                  </>
-                )}
-              </div>
+            {/* Mode toggle is grouped with Create Room since only the
+                host's choice matters; the joiner inherits it. */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setMode("couple")}
+                className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
+                  mode === "couple" ? "bg-pink text-white" : "bg-cream"
+                }`}
+              >
+                {t("home.couple")}
+              </button>
+              <button
+                onClick={() => setMode("friends")}
+                className={`pixel-border-sm rounded py-2 text-[9px] lg:text-xs tracking-wide ${
+                  mode === "friends" ? "bg-purple text-white" : "bg-cream"
+                }`}
+              >
+                {t("home.friends")}
+              </button>
             </div>
 
             <button
               onClick={createRoom}
               className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-pink text-white rounded"
             >
-              {roomKind === "versus"
-                ? "CREATE CHALLENGE"
-                : roomKind === "group"
-                ? "CREATE GROUP ROOM"
-                : t("home.createRoom").toUpperCase()}
-            </button>
-
-            <div className="flex items-center gap-2 text-[8px] lg:text-[10px] opacity-50">
-              <div className="flex-1 h-px bg-pink-dark/30" />
-              <span>or join with a code</span>
-              <div className="flex-1 h-px bg-pink-dark/30" />
-            </div>
-            <button
-              onClick={() => { setError(""); setStatus("joining"); }}
-              className="pixel-btn w-full py-3 text-[10px] sm:text-xs lg:text-sm bg-purple text-white rounded"
-            >
-              {t("home.joinRoom")}
+              {t("home.createRoom")}
             </button>
           </div>
 
           {error && (
-            <div className="pixel-border-sm bg-coral text-white rounded px-3 py-2 text-[9px] text-center shadow-[0_0_0_2px_var(--pink-dark)]">⚠ {error}</div>
+            <p className="text-[9px] text-center text-coral">{error}</p>
           )}
         </div>
       )}
@@ -2594,7 +1993,7 @@ export default function Game() {
               Back
             </button>
           </div>
-          {error && <div className="pixel-border-sm bg-coral text-white rounded px-3 py-2 text-[9px] text-center shadow-[0_0_0_2px_var(--pink-dark)]">⚠ {error}</div>}
+          {error && <p className="text-[9px] text-center text-coral">{error}</p>}
         </div>
       )}
 
@@ -2632,7 +2031,7 @@ export default function Game() {
               Back
             </button>
           </div>
-          {error && <div className="pixel-border-sm bg-coral text-white rounded px-3 py-2 text-[9px] text-center shadow-[0_0_0_2px_var(--pink-dark)]">⚠ {error}</div>}
+          {error && <p className="text-[9px] text-center text-coral">{error}</p>}
         </div>
       )}
 
@@ -2724,62 +2123,8 @@ export default function Game() {
         </div>
       )}
 
-      {/* CUSTOMIZING (Scene 2) — for classic rooms the big tabbed
-          picker below is retired. Fashion + theme now live exclusively
-          in the Store (🏪 top-left); the game room's avatar is seeded
-          from user_profiles on create/join. Render a compact waiting
-          card for classic that auto-advances as soon as the partner
-          joins (both are pre-marked ready). The original picker UI
-          stays for any legacy rows / non-classic modes. */}
-      {status === "customizing" && room && (room.mode === "couple" || room.mode === "friends" || !room.mode) && (
-        <div className="w-full max-w-md mx-auto space-y-3 z-10">
-          <div className="pixel-border bg-white/90 rounded-lg p-5 text-center space-y-3">
-            <p className="text-[10px] lg:text-xs" style={{ color: "var(--pink-dark)" }}>
-              {room.player2_name
-                ? `Starting game with ${room.player2_name}…`
-                : "Share your code — the game starts as soon as they join."}
-            </p>
-            {!room.player2_name && (
-              <button
-                onClick={async () => {
-                  try {
-                    if (navigator.share) {
-                      const url = `${window.location.origin}?code=${roomCode}`;
-                      await navigator.share({
-                        title: "Join my Soulbond game",
-                        text: `Join my room with code ${roomCode}`,
-                        url,
-                      });
-                      return;
-                    }
-                  } catch {}
-                  try {
-                    await navigator.clipboard.writeText(roomCode);
-                    setAchievementToast(`📋 Code "${roomCode}" copied to clipboard!`);
-                    setTimeout(() => setAchievementToast(null), 2200);
-                  } catch {}
-                }}
-                className="w-full pixel-border-sm bg-yellow/30 rounded py-3 px-4 text-xl tracking-[0.4em] font-bold hover:bg-yellow/50 transition"
-                style={{ color: "var(--pink-dark)" }}
-                title="Tap to share / copy"
-              >
-                {roomCode}
-              </button>
-            )}
-            <div className="flex justify-center gap-1">
-              <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0s" }} />
-              <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
-              <span className="w-1.5 h-1.5 bg-pink rounded-full animate-bounce" style={{ animationDelay: "0.4s" }} />
-            </div>
-            <p className="text-[8px] opacity-60">
-              ✨ Fashion & theme live in the 🏪 Store — tap the top-left icon anytime.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* CUSTOMIZING (Scene 2) — legacy picker for non-classic modes. */}
-      {status === "customizing" && room && !(room.mode === "couple" || room.mode === "friends" || !room.mode) && (() => {
+      {/* CUSTOMIZING (Scene 2) */}
+      {status === "customizing" && room && (() => {
         // Helpers to read each player's customization with sensible defaults
         const p1Gender = (room.player1_gender ?? "male") as "male" | "female";
         const p2Gender = (room.player2_gender ?? "female") as "male" | "female";
@@ -2810,7 +2155,7 @@ export default function Game() {
           <div className="w-full max-w-md lg:max-w-3xl space-y-3 z-10">
             <div className="text-center">
               <p className="text-[9px] lg:text-xs" style={{ color: "var(--pink-dark)" }}>
-                {((room?.mode ?? mode) as string) === "friends" ? t("custom.squadUp") : t("custom.connecting")}
+                {(room?.mode ?? mode) === "friends" ? t("custom.squadUp") : t("custom.connecting")}
               </p>
               <p className="text-[7px] lg:text-[10px] opacity-60 mt-0.5">
                 {t("custom.mixMatch")}
@@ -3160,7 +2505,7 @@ export default function Game() {
               Leave room
             </button>
           </div>
-          {error && <div className="pixel-border-sm bg-coral text-white rounded px-3 py-2 text-[9px] text-center shadow-[0_0_0_2px_var(--pink-dark)]">⚠ {error}</div>}
+          {error && <p className="text-[9px] text-center text-coral">{error}</p>}
         </div>
       )}
 
@@ -3808,15 +3153,6 @@ export default function Game() {
             >
               {t("finish.seeAnswers")}
             </button>
-            {room && (
-              <ShareResultCard
-                mode="classic"
-                player1={room.player1_name}
-                player2={room.player2_name ?? "?"}
-                matches={Math.min(10, Math.round((room.heart_score ?? 0) / 10))}
-                total={10}
-              />
-            )}
             {/* Instant rematch — same topics, new questions. Only the
                 host can trigger it; P2 follows via realtime. */}
             {playerNumber === 1 && (room?.selected_topics?.length ?? 0) > 0 && (
@@ -3843,9 +3179,10 @@ export default function Game() {
         </div>
       )}
 
-      {/* Footer credit moved to the root layout so it appears on every
-          screen (multiplayer, profile pages, etc.) instead of only the
-          classic Game.tsx render path. */}
+      {/* Footer */}
+      <footer className="pt-8 pb-4 text-center z-10">
+        <p className="text-[7px] opacity-40">Made with love by Jack Hoang ♥</p>
+      </footer>
     </div>
   );
 }

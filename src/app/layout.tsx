@@ -33,12 +33,6 @@ export default function RootLayout({
     <html lang="en" className={pixelFont.variable}>
       <body style={{ fontFamily: "var(--font-pixel), monospace" }}>
         {children}
-        {/* Global credit — pinned bottom on every route so it shows up
-            in versus/group/profile screens too, not just the classic
-            Game.tsx footer. fixed + low z keeps it under modals. */}
-        <footer className="fixed inset-x-0 bottom-1 text-center pointer-events-none z-0">
-          <p className="text-[7px] opacity-40">Made with love by Jack Hoang ♥</p>
-        </footer>
       </body>
     </html>
   );

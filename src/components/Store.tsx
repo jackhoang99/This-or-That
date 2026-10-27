@@ -325,29 +325,6 @@ export default function Store({
     await supabase.from("room_furniture").update({ rotation: next }).eq("id", id);
   };
 
-  // Click outside a placed furniture item (or its action toolbar)
-  // deselects it, closing the ✋ / 🔄 / 🗄 / 🗑 popover. The visible
-  // selected ring is marked with `data-furn-toolbar` / `data-furn-item`
-  // so we can test whether the click landed inside either.
-  useEffect(() => {
-    if (!selectedId) return;
-    const onDocClick = (ev: MouseEvent) => {
-      const target = ev.target as HTMLElement | null;
-      if (!target) return;
-      if (target.closest("[data-furn-item], [data-furn-toolbar]")) return;
-      setSelectedId(null);
-    };
-    // Delay one tick so the click that selected the item doesn't
-    // immediately clear it via bubbling.
-    const t = setTimeout(() => {
-      window.addEventListener("click", onDocClick);
-    }, 0);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("click", onDocClick);
-    };
-  }, [selectedId]);
-
   // ---- Moving / dragging -----------------------------------------------
 
   useEffect(() => {
@@ -568,28 +545,6 @@ export default function Store({
                     onStarterClick={tab === "room" ? (id) => setPendingStarter(id) : undefined}
                   />
                 </div>
-                {/* Themes tab shows the same placed furniture as My Room,
-                    but read-only (no drag / select / rotate). Mirrors
-                    the lobby preview so the user can judge a theme
-                    swap against their actual decor. */}
-                {tab === "themes" && (
-                  <>
-                    {placedItems.map((it) => (
-                      <div
-                        key={it.id}
-                        className="absolute pointer-events-none"
-                        style={{
-                          left: `${it.x}%`,
-                          top: `${it.y}%`,
-                          transform: `translate(-50%, -50%) rotate(${it.rotation}deg)`,
-                        }}
-                      >
-                        <FurnitureSprite itemId={it.item_id} size={48} />
-                      </div>
-                    ))}
-                  </>
-                )}
-
                 {showRoomCanvas && (
                   <>
                     {pendingStarter && (
@@ -619,7 +574,6 @@ export default function Store({
                       return (
                         <div key={it.id}>
                           <div
-                            data-furn-item
                             onPointerDown={(e) => { setSelectedId(it.id); startDrag(e, it.id); }}
                             onDoubleClick={() => remove(it.id)}
                             className={`absolute cursor-grab active:cursor-grabbing ${isSelected ? "ring-2 ring-pink-dark rounded" : ""}`}
@@ -630,7 +584,6 @@ export default function Store({
                           </div>
                           {isSelected && (
                             <div
-                              data-furn-toolbar
                               className="absolute z-30 flex gap-1 pixel-border-sm bg-white/95 rounded px-1 py-1"
                               style={{ left: `${it.x}%`, top: `${it.y}%`, transform: "translate(-50%, calc(-100% - 28px))" }}
                               onPointerDown={(e) => e.stopPropagation()}

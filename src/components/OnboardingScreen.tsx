@@ -3,14 +3,8 @@
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import type { User } from "@supabase/supabase-js";
-import SpriteAvatar, { HairTile, ShirtTile, PantsTile } from "./SpriteAvatar";
+import SpriteAvatar, { HairTile } from "./SpriteAvatar";
 import { HAIR_COUNT, HAT_NONE } from "./SpriteData";
-
-// Starter fashion pool seeded in user_profiles.owned_fashion — used in
-// the onboarding so first-run users pick from what they already own,
-// not the full catalog (shirts especially would overwhelm: 128 entries).
-const STARTER_SHIRTS = [0, 1, 2];
-const STARTER_PANTS = [0, 1];
 
 export interface OnboardingProfile {
   user_id: string;
@@ -40,8 +34,6 @@ type Step =
   | { kind: "name" }
   | { kind: "gender" }
   | { kind: "hair" }
-  | { kind: "shirt" }
-  | { kind: "pants" }
   | { kind: "done" };
 
 const INFO_SLIDES: Step[] = [
@@ -51,17 +43,14 @@ const INFO_SLIDES: Step[] = [
   { kind: "info", icon: "🏪", title: "Build your shared room", body: "Every match earns a ⭐ star. Spend them in the Store on furniture, decorations, and gifts — then drag pieces around your own pixel bedroom." },
 ];
 
-// Setup covers the starter fashion (body + hair + shirt + pants) so
-// first-run users leave with a complete outfit instead of defaults.
-// Hat, pet, and theme stay gated on the Store — the "done" step flags
-// those as unlockable there.
+// Trimmed to the essentials — shirt/pants/pet/theme/hat are deferred to
+// the Store so users get into their first game fast. The "done" step
+// flags that more customization is unlockable there.
 const SETUP_STEPS: Step[] = [
   INFO_SLIDES[0],
   { kind: "name" },
   { kind: "gender" },
   { kind: "hair" },
-  { kind: "shirt" },
-  { kind: "pants" },
   { kind: "done" },
 ];
 
@@ -78,10 +67,10 @@ export default function OnboardingScreen({ user, profile, onDone, infoOnly = fal
   const [name, setName] = useState(inferredName);
   const [gender, setGender] = useState<"male" | "female">(profile?.gender ?? "male");
   const [hair, setHair] = useState(profile?.hair ?? 0);
-  const [shirt, setShirt] = useState(profile?.shirt ?? 1);
-  const [pants, setPants] = useState(profile?.pants ?? 0);
-  // pet + theme are still deferred to the Store — the walkthrough
-  // focuses on "the character you take into your first game".
+  // shirt/pants/pet/theme are left at the user's existing profile
+  // values (or the server-seeded defaults) — unlockable in the Store.
+  const shirt = profile?.shirt ?? 1;
+  const pants = profile?.pants ?? 0;
   const pet = profile?.pet ?? "cat";
   const theme = profile?.room_theme ?? "pink_cozy";
 
@@ -116,34 +105,6 @@ export default function OnboardingScreen({ user, profile, onDone, infoOnly = fal
       supabase.auth.updateUser({ data: { display_name: displayName, seen_onboarding: true } }),
       supabase.from("user_profiles").upsert(next, { onConflict: "user_id" }),
     ]);
-    // Sync the avatar into the user's personal game_room too so the
-    // Store (which reads from player1_*) reflects the onboarding
-    // picks immediately. Without this, the first time the user opens
-    // the Store they'd see stale defaults from when the row was seeded.
-    const { data: personal } = await supabase
-      .from("game_rooms")
-      .select("id")
-      .eq("host_user_id", user.id)
-      .eq("status", "personal")
-      .maybeSingle();
-    if (personal?.id) {
-      await supabase
-        .from("game_rooms")
-        .update({
-          player1_name: displayName,
-          player1_gender: gender,
-          player1_hair: hair,
-          player1_shirt: shirt,
-          player1_pants: pants,
-          player1_hat: profile?.hat ?? HAT_NONE,
-          player1_pet: pet,
-          player1_room: theme,
-          player1_hidden_decor: profile?.hidden_decor ?? [],
-          player1_owned_fashion: next.owned_fashion,
-          stars: next.stars,
-        })
-        .eq("id", personal.id);
-    }
     setSaving(false);
     onDone(next);
   };
@@ -157,6 +118,10 @@ export default function OnboardingScreen({ user, profile, onDone, infoOnly = fal
     }
   };
   const back = () => setIdx((i) => Math.max(0, i - 1));
+  const skip = async () => {
+    if (infoOnly) return finishInfoOnly();
+    return finishSetup();
+  };
 
   const nameReady = (step.kind !== "name") || name.trim().length > 0;
 
@@ -190,25 +155,18 @@ export default function OnboardingScreen({ user, profile, onDone, infoOnly = fal
           name={name} setName={setName}
           gender={gender} setGender={setGender}
           hair={hair} setHair={setHair}
-          shirt={shirt} setShirt={setShirt}
-          pants={pants} setPants={setPants}
           displayName={name.trim() || inferredName || "friend"}
         />
 
-        {/* Controls — no skip on step 0; new users should see the
-            full walkthrough. Back appears from step 2 onward. */}
+        {/* Controls */}
         <div className="grid grid-cols-3 gap-2 pt-1">
-          {isFirst ? (
-            <div />
-          ) : (
-            <button
-              onClick={back}
-              disabled={saving}
-              className="pixel-btn py-2 text-[9px] lg:text-[11px] bg-gray-200 rounded disabled:opacity-50"
-            >
-              ← Back
-            </button>
-          )}
+          <button
+            onClick={isFirst ? skip : back}
+            disabled={saving}
+            className="pixel-btn py-2 text-[9px] lg:text-[11px] bg-gray-200 rounded disabled:opacity-50"
+          >
+            {isFirst ? "Skip" : "← Back"}
+          </button>
           <div />
           <button
             onClick={next}
@@ -228,13 +186,11 @@ interface StepBodyProps {
   name: string; setName: (v: string) => void;
   gender: "male" | "female"; setGender: (v: "male" | "female") => void;
   hair: number; setHair: (v: number) => void;
-  shirt: number; setShirt: (v: number) => void;
-  pants: number; setPants: (v: number) => void;
   displayName: string;
 }
 
 function StepBody({
-  step, name, setName, gender, setGender, hair, setHair, shirt, setShirt, pants, setPants, displayName,
+  step, name, setName, gender, setGender, hair, setHair, displayName,
 }: StepBodyProps) {
   if (step.kind === "info") {
     return (
@@ -307,48 +263,6 @@ function StepBody({
             </button>
           ))}
         </div>
-      </StepChoice>
-    );
-  }
-  if (step.kind === "shirt") {
-    return (
-      <StepChoice title="Pick a shirt">
-        <div className="flex flex-wrap gap-1.5 justify-center">
-          {STARTER_SHIRTS.map((i) => (
-            <button
-              key={i}
-              onClick={() => setShirt(i)}
-              className={tileClass(shirt === i)}
-              title={`Shirt ${i}`}
-            >
-              <ShirtTile shirtIdx={i} scale={2} />
-            </button>
-          ))}
-        </div>
-        <p className="text-[8px] opacity-50 text-center mt-2">
-          More styles unlock in the 🏪 Store.
-        </p>
-      </StepChoice>
-    );
-  }
-  if (step.kind === "pants") {
-    return (
-      <StepChoice title="Pick pants">
-        <div className="flex flex-wrap gap-1.5 justify-center">
-          {STARTER_PANTS.map((i) => (
-            <button
-              key={i}
-              onClick={() => setPants(i)}
-              className={tileClass(pants === i)}
-              title={`Pants ${i}`}
-            >
-              <PantsTile pantsIdx={i} gender="male" scale={2} />
-            </button>
-          ))}
-        </div>
-        <p className="text-[8px] opacity-50 text-center mt-2">
-          More styles unlock in the 🏪 Store.
-        </p>
       </StepChoice>
     );
   }

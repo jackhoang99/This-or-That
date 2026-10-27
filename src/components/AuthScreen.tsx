@@ -94,27 +94,22 @@ export default function AuthScreen({ onAuthed, onGuest, modal = false, onClose }
 
   const body = (
     <div className="w-full max-w-sm lg:max-w-md space-y-4 z-10 my-auto">
-      {/* Header — only shown in the standalone page variant. When
-          rendered as a modal over the home screen, the home header is
-          already visible behind the overlay, so duplicating it here
-          reads as doubled branding. */}
-      {!modal && (
-        <header className="text-center">
-          <h1
-            className="text-xl sm:text-3xl lg:text-4xl tracking-tight flex items-center justify-center gap-1 lg:gap-2"
-            style={{ color: "var(--pink-dark)" }}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
-            {" Soulbond "}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
-          </h1>
-          <p className="text-[8px] sm:text-[10px] lg:text-sm mt-2 opacity-70">
-            {tab === "signin" ? t("auth.welcomeBack") : t("auth.makeAccount")}
-          </p>
-        </header>
-      )}
+      {/* Header — mirrors the home-screen style. */}
+      <header className="text-center">
+        <h1
+          className="text-xl sm:text-3xl lg:text-4xl tracking-tight flex items-center justify-center gap-1 lg:gap-2"
+          style={{ color: "var(--pink-dark)" }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
+          {" Soulbond "}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/pixel-heart.gif" alt="" className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
+        </h1>
+        <p className="text-[8px] sm:text-[10px] lg:text-sm mt-2 opacity-70">
+          {tab === "signin" ? t("auth.welcomeBack") : t("auth.makeAccount")}
+        </p>
+      </header>
 
       <div className="pixel-border bg-white/90 rounded-lg p-5 lg:p-6 space-y-4">
         {/* Google sign-in — one-tap OAuth. Falls back gracefully with
